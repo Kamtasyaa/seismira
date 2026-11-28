@@ -374,11 +374,20 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     Vs30 göl kodu (iç havzalarda sahte taşma nehri olmasın diye göller
     havuz; Vs30 göl kodu geniş nehir yataklarını da kapsıyor, bu yüzden
     Amazon gibi havzalar parçalanıyor: en büyük havza 3,08 milyon km²).
-  - Nehir: yukarı havza ≥ 10 km² (VARSAYIM, HydroRIVERS ölçütü), iç su
-    hücresi ya da Natural Earth 10m nehir orta hattı (büyük nehirlerin
-    konumunu sabitler; D8 hattı New Orleans'ta Mississippi'den ~2 km
-    kaymıştı). Kara hücrelerinin %17,3'ü; ~38 milyon km, HydroRIVERS'ın
-    toplam uzunluğuyla (~35,9 milyon km, aynı eşik) uyumlu. Akarsu yatakları
+  - Nehir: yukarı havza ≥ 25 adet 30″ hücre (ekvatorda 21,5 km²,
+    cos(enlem) ile küçülür), iç su hücresi ya da Natural Earth 10m nehir
+    orta hattı (büyük nehirlerin konumunu sabitler; D8 hattı New Orleans'ta
+    Mississippi'den ~2 km kaymıştı). Kara hücrelerinin %15,0'i.
+    EŞİK KAYNAĞI (2026-11-28): Zhu 2017 nehirleri HydroSHEDS'ten almış
+    (J. Zhu, "Improvements on Mapping Soil Liquefaction at a Regional
+    Scale", doktora tezi, Tufts Üniversitesi 2017, dl.tufts.edu/concern/
+    pdfs/76537d01j; Bölüm 3 = BSSA 2017 makalesi, "Data and Resources":
+    HydroSHEDS, Şubat 2014). O tarihte dağıtılan nehir katmanı v1.0 RIV:
+    HydroSHEDS Technical Documentation v1.4 (Nisan 2022) Bölüm 5.8, 30″'te
+    25, 15″'te 100 yukarı hücre eşiği (ikisi aynı alan). Zhu hangi
+    çözünürlüğü kullandıysa eşik aynı. Önceki VARSAYIM 10 km² idi
+    (kara %17,3); değişikliğin doğrulamaya etkisi docs/dogrulama.md.
+    Kalan fark: HydroSHEDS SRTM'den akarsu yakmayla, bizimki GMTED md30'dan. Akarsu yatakları
     düz deltalarda kayabilir (HydroSHEDS gibi akarsu yakma yok; ör. Kahire'de
     Nil'e ~3 km). Adım 5'te USGS ile karşılaştırılacak.
   - CTI: HYDRO1k tanımı (belge doğrulandı, docs/veri.md); FA = 0 için

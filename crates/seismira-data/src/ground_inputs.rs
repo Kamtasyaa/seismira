@@ -13,10 +13,14 @@
 //!   HYDRO1k eğimi tam sayı derece en büyük komşu eğimi, burada Horn eğimi.
 //!   Jessee CTI'yi 0–19'a kırpıyor; katman 0–25 saklar.
 //! - `dr_km`: en yakın nehre uzaklık (km). Nehir = yukarı havza alanı
-//!   ≥ [`RIVER_KM2`] olan hücre (VARSAYIM: HydroRIVERS'ın 10 km² ölçütü;
-//!   Zhu 2017 HydroSHEDS kullanmış, eşiği doğrulanmadı), iç su hücresi
-//!   (Vs30 göl kodu) ya da Natural Earth 10m nehir orta hattı (kamu malı;
-//!   düz deltalarda D8 hattının kaymasını büyük nehirlerde düzeltir).
+//!   ≥ [`river_km2`] olan hücre, iç su hücresi (Vs30 göl kodu) ya da Natural
+//!   Earth 10m nehir orta hattı (kamu malı; düz deltalarda D8 hattının
+//!   kaymasını büyük nehirlerde düzeltir). Eşik kaynağı: Zhu 2017 nehirleri
+//!   HydroSHEDS'ten almış (Zhu 2017, Tufts doktora tezi Bölüm 3, "Data and
+//!   Resources": HydroSHEDS, Şubat 2014; o tarihte dağıtılan katman v1.0
+//!   RIV). HydroSHEDS Technical Documentation v1.4 (Nisan 2022) Bölüm 5.8:
+//!   RIV, 30″'te 25, 15″'te 100 yukarı hücre eşiğiyle seçilmiş (ikisi de
+//!   aynı alan: ekvatorda ~21,5 km², cos(enlem) ile küçülür).
 //! - `dc_km`: en yakın kıyıya (okyanus hücresine) uzaklık (km).
 //! - `precip_mm`: yıllık yağış (CHELSA V2.1 bio12, 1981–2010; Zhu 2017
 //!   WorldClim 1950–2000 kullanmış, fark docs/veri.md'de).
@@ -41,8 +45,16 @@ use std::path::Path;
 
 /// Ortalama Dünya yarıçapı (km), IUGG R1.
 const R_KM: f64 = 6371.0088;
-/// Nehir eşiği: yukarı havza alanı (km²). VARSAYIM (bkz. modül belgesi).
-pub const RIVER_KM2: f32 = 10.0;
+/// HydroSHEDS v1.0 RIV nehir eşiği, 30″ hücre sayısı (TechDoc v1.4 5.8).
+pub const RIVER_CELLS_30S: f64 = 25.0;
+
+/// Nehir eşiği (km²), enlem `lat_deg`'de: 25 adet 30″ hücrenin alanı
+/// (HydroSHEDS eşiği hücre sayısıyla tanımlı, bu yüzden enlemle küçülür).
+/// Bizim ızgaranın hücre boyundan bağımsızdır.
+pub fn river_km2(lat_deg: f64) -> f32 {
+    let c = (30.0f64 / 3600.0).to_radians();
+    (RIVER_CELLS_30S * R_KM * R_KM * c * c * lat_deg.to_radians().cos()) as f32
+}
 /// Uzaklık katmanlarının üst sınırı (km). Zhu 2017'de −0,2054/km:
 /// 50 km'de terim −10,3, olasılık ~0; ötesi kırpılır.
 pub const DIST_MAX_KM: f32 = 50.0;
@@ -498,11 +510,13 @@ pub fn run(
     // Mississippi'ye ~2 km); büyük nehirlerin konumunu bunlar sabitler.
     let ne_cells = rasterize_lines(rivers_shp, &grid)?;
     println!("Natural Earth nehir hücresi: {}", ne_cells.len());
-    let rivers = (0..n)
-        .filter(|&i| ctx.water[i] == LAND && acc[i] >= RIVER_KM2)
-        .count();
+    // Satır başına eşik (enlemle değişir).
+    let thr: Vec<f32> = (0..h).map(|y| river_km2(ctx.lat(y))).collect();
+    let is_river = |i: usize| ctx.water[i] == LAND && acc[i] >= thr[i / w];
+    let rivers = (0..n).filter(|&i| is_river(i)).count();
     println!(
-        "nehir hücresi (≥ {RIVER_KM2} km²): {rivers} ({:.1}% kara)",
+        "nehir hücresi (≥ 25 × 30″ hücre, ekvatorda {:.1} km²): {rivers} ({:.1}% kara)",
+        river_km2(0.0),
         100.0 * rivers as f64 / land as f64
     );
     for (li, src) in [
@@ -511,9 +525,8 @@ pub fn run(
             // İç sular da kaynak: Vs30 göl kodu geniş nehir yataklarını
             // (ör. Amazon ana kolu) da kapsıyor; bunlar havuz sayıldığı için
             // içlerinde birikim yok.
-            Box::new(|i: usize| {
-                ctx.water[i] == LAKE || (ctx.water[i] == LAND && acc[i] >= RIVER_KM2)
-            }) as Box<dyn Fn(usize) -> bool + Sync>,
+            Box::new(|i: usize| ctx.water[i] == LAKE || is_river(i))
+                as Box<dyn Fn(usize) -> bool + Sync>,
         ),
         (3, Box::new(|i: usize| ctx.water[i] == OCEAN)),
     ] {
@@ -580,3 +593,20 @@ pub fn run(
 
 /// CHELSA V2.1 bio12 ölçek çarpanı (ham değer × ölçek = mm/yıl).
 const PRECIP_SCALE: f32 = 0.1;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// HydroSHEDS TechDoc v1.4 5.8: 30″'te 25 hücre = 15″'te 100 hücre.
+    /// 30″ hücre ekvatorda ~0,927 km × 0,927 km = 0,8586 km² → 21,47 km².
+    #[test]
+    fn nehir_esigi_hydrosheds_riv() {
+        assert!((river_km2(0.0) - 21.466).abs() < 0.01, "{}", river_km2(0.0));
+        let c15 = (15.0f64 / 3600.0).to_radians();
+        let a15 = 100.0 * R_KM * R_KM * c15 * c15;
+        assert!((f64::from(river_km2(0.0)) - a15).abs() < 1e-3);
+        // 60° enlemde yarısı.
+        assert!((river_km2(60.0) - river_km2(0.0) / 2.0).abs() < 1e-3);
+    }
+}

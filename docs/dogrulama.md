@@ -414,6 +414,30 @@ Earthquake Spectra da kapalı, OpenAlex 2026-11-22). Tek bir kaydırma iki
 depremi birlikte tutturmadığı için ayar YAPILMADI; makale gelince tanım
 uygulanıp bu tablo yeniden üretilecek. Kullanıcıdan PDF istendi.
 
+### Nehir eşiği kaynaktan: HydroSHEDS v1.0 RIV (2026-11-28)
+
+Zhu 2017'nin nehir ağı tanımı açık erişimli kaynaklardan bulundu (Zhu'nun
+Tufts tezi + HydroSHEDS TechDoc v1.4, ayrıntı docs/bilim.md Faz 7 adım 2):
+eşik 10 km² → 25 adet 30″ hücre (ekvatorda 21,5 km²). Nehir hücresi kara
+%17,3 → %15,0. inputs30.sras ve liq_static.sras yeniden üretildi;
+katsayılar değişmedi. Önce / sonra (aynı araçlar, taban çizgisi belgedeki
+kayıtlarla birebir yeniden üretildi):
+
+| Ölçü | Önce | Sonra |
+|---|---|---|
+| Kahramanmaraş, ShakeMap SVEL: oran / korelasyon | 1,14 / 0,777 | **1,03** / 0,770 |
+| Noto, ShakeMap SVEL: oran / korelasyon | 1,36 / 0,805 | **1,30** / 0,808 |
+| Kahramanmaraş, bizim Vs30: oran | 1,65 | **1,51** |
+| Noto, bizim Vs30: oran | 1,66 | **1,60** |
+| Kahramanmaraş uçtan uca (senaryo): oran | 1,94 | **1,77** |
+
+Sonuç: aynı Vs30 ile zemin katmanlarımız Kahramanmaraş'ta USGS'i %3 içinde
+yeniden üretiyor; Noto'da +%30 kalıyor (kalan fark: HydroSHEDS akarsu
+yakması / GMTED D8, yağış, su seviyesi). Uçtan uca fazlalığın büyük kısmı
+artık Vs30 haritası ve sarsıntı modelinden (önceki ayrışımla aynı yön).
+Veri paketi: liq_static.sras değişti; sonraki veri paketine girmeli
+(data-v0.2.0'daki eski eşikle).
+
 ## Faz 7: heyelan doğrulaması, Kahramanmaraş 2023 ve Noto 2024 (2026-11-23)
 
 Referans: USGS Ground Failure, Nowicki Jessee vd. (2018) modeli
