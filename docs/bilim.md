@@ -313,7 +313,14 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     USGS işletim ayarları.
   - FARK: tez Tablo 3'te şiddet terimi düz ln(PGV). Büyüklük çarpanı SF
     (aşağıda) USGS kodundan; yayımlanan makalede olup olmadığı
-    DOĞRULANMADI. Kod değiştirilmedi.
+    DOĞRULANMADI. Tez büyüklük terimini BİLİNÇLİ olarak dışarıda bırakıyor:
+    örnekleme şeması (olay başına sabit nokta sayısı) yüzünden büyüklük
+    ilişkisinin güvenilir kestirilemediğini, PGV'nin süre etkisini dolaylı
+    taşıdığını yazıyor (Bölüm 3, MSF tartışması). SF, USGS'in işletimde
+    eklediği bir düzeltme. Kod değiştirilmedi (doğrulama referansımız USGS
+    ürünü, o da SF kullanıyor). Etki (logit farkı 0,334·ln SF): Mw 7,5'te
+    SF 0,95 (−0,02), Mw 7'de 0,88 (−0,04), Mw 6'da 0,5 (−0,23). Yani
+    büyük depremlerde küçük, Mw 6 civarında belirgin.
 - Heyelan: Nowicki Jessee vd. (2018). Girdiler: PGV, eğim, litoloji,
   arazi örtüsü, CTI (doğrula).
 - Modellerin kalibre edildiği çözünürlük ve veri setleri kaynaktan
