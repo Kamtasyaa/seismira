@@ -206,6 +206,20 @@ Lisans kuralları:
   PGA 71, SA(0.3) 37 tip.
 
 
+## Faz 7 yöntem kaynakları (erişim 2026-11-28)
+
+Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
+
+- J. Zhu, "Improvements on Mapping Soil Liquefaction at a Regional Scale",
+  doktora tezi, Tufts Üniversitesi, 2017,
+  https://dl.tufts.edu/concern/pdfs/76537d01j. Bölüm 3 (Zhu vd. BSSA
+  makalesinin gönderilmiş sürümü): sıvılaşma girdileri, katsayılar,
+  nehirlerin HydroSHEDS'ten alındığı bilgisi.
+- HydroSHEDS Technical Documentation v1.4 (Nisan 2022),
+  https://data.hydrosheds.org/file/technical-documentation/HydroSHEDS_TechDoc_v1_4.pdf.
+  Bölüm 5.8: v1.0 RIV nehir eşiği (30″'te 25, 15″'te 100 yukarı hücre).
+  HydroSHEDS verisi kullanılmıyor (aşağıdaki lisans kararı).
+
 ## Faz 7 girdileri: lisans kontrolü (2026-11-22)
 
 - CHELSA V2.1 klimatolojileri: EnviDat paketi `chelsa-climatologies`,

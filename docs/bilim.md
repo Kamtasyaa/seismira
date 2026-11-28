@@ -300,8 +300,20 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
 
 ### 7.9 Sıvılaşma ve heyelan
 
-- Sıvılaşma: Zhu vd. (2017). Girdiler: PGV, Vs30, yağış, kıyıya
-  uzaklık, nehre uzaklık, yeraltı su seviyesi (doğrula).
+- Sıvılaşma: Zhu vd. (2017). Girdiler (genel model): PGV, Vs30, yağış,
+  yeraltı su seviyesi (wtd), en yakın su kütlesine uzaklık
+  dw = min(kıyıya, nehre uzaklık). Kıyı modeli wtd istemez; kıyı ve nehir
+  uzaklığını ayrı terimlerle kullanır.
+  - DOĞRULAMA (2026-11-28; J. Zhu, Tufts doktora tezi 2017, Bölüm 3: BSSA
+    makalesinin dergiye gönderilmiş "submitted" sürümü; yayımlanan sürüm
+    görülmedi). Tablo 3: Model 1 (kıyı) ve Model 2 (önerilen genel)
+    katsayıları kodla aynı; PGV < 3 cm/s ve Vs30 > 620 m/s'de olasılık 0.
+    Tablo 6 (Model 2: a = 49,15 yüzde, b = 42,40, c = 9,165) alansal
+    kaplama formülüyle aynı. Eğim ve PGA maskeleri tezde bu tabloda yok:
+    USGS işletim ayarları.
+  - FARK: tez Tablo 3'te şiddet terimi düz ln(PGV). Büyüklük çarpanı SF
+    (aşağıda) USGS kodundan; yayımlanan makalede olup olmadığı
+    DOĞRULANMADI. Kod değiştirilmedi.
 - Heyelan: Nowicki Jessee vd. (2018). Girdiler: PGV, eğim, litoloji,
   arazi örtüsü, CTI (doğrula).
 - Modellerin kalibre edildiği çözünürlük ve veri setleri kaynaktan
@@ -381,7 +393,8 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     EŞİK KAYNAĞI (2026-11-28): Zhu 2017 nehirleri HydroSHEDS'ten almış
     (J. Zhu, "Improvements on Mapping Soil Liquefaction at a Regional
     Scale", doktora tezi, Tufts Üniversitesi 2017, dl.tufts.edu/concern/
-    pdfs/76537d01j; Bölüm 3 = BSSA 2017 makalesi, "Data and Resources":
+    pdfs/76537d01j; Bölüm 3 = BSSA 2017 makalesinin gönderilmiş
+    "submitted" sürümü, "Data and Resources":
     HydroSHEDS, Şubat 2014). O tarihte dağıtılan nehir katmanı v1.0 RIV:
     HydroSHEDS Technical Documentation v1.4 (Nisan 2022) Bölüm 5.8, 30″'te
     25, 15″'te 100 yukarı hücre eşiği (ikisi aynı alan). Zhu hangi
