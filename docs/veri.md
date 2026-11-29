@@ -478,8 +478,14 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
 - Kaynak: Geofabrik kıta özütleri (scripts/fetch_roads.py). Tam özüt
   indirilip yalnızca araç yolları ve düğümleri ayrı küçük .pbf'ye süzülür
   (data/raw/osm/roads-*.osm.pbf, saklanır: grafik tasarımı değişirse yeniden
-  ~90 GB indirme gerekmesin), tam özüt silinir. Tarih ve SHA256:
-  data/raw/osm/roads-manifest.txt.
+  ~90 GB indirme gerekmesin), tam özüt silinir. Tarih, SHA256 ve kaynak
+  adresi: data/raw/osm/roads-manifest.txt.
+- 2026-11-29 dünya indirmesi: antarctica, central-america,
+  australia-oceania Geofabrik'ten; Geofabrik ~1,4 MB/s verdiği için kalan
+  bölgeler OSM Fransa aynasından (download.openstreetmap.fr/extracts/,
+  ~4–11 MB/s; `--mirror fr`, kullanıcı: "en hızlı nereden inecekse"). Aynı
+  OSM verisi, ODbL; kıta sınırları daha geniş (örtüşen yollar yol
+  kimliğiyle ayıklanır).
 - Süzgeç (SEÇİM): highway = motorway, trunk, primary, secondary, tertiary,
   _link'leri, unclassified. residential / service / track / patika dışarıda
   (dünya ölçeğinde boyutun çoğu; bölgesel erişim için gereksiz).

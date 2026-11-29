@@ -20,7 +20,7 @@ yeniden çalıştırmak yeterli (curl -C -). Sonunda (bölge verilmediyse)
 `seismira-data roads` → data/roads/roads.sroad.
 
 Ağır: ~90 GB indirme. Kullanım (depo kökünden):
-    systemd-run --user --scope -p MemoryMax=10G python3 scripts/fetch_roads.py [bölge ...]
+    systemd-run --user --scope -p MemoryMax=10G python3 scripts/fetch_roads.py [--mirror fr] [bölge ...]
 """
 
 import hashlib
@@ -45,6 +45,17 @@ REGIONS = [
     "europe",
 ]
 UA = {"User-Agent": "seismira-data-prep"}
+# Kaynak: Geofabrik (varsayılan) ya da OSM Fransa aynası (2026-11-29
+# ölçümü: Geofabrik ~1,4 MB/s, download.openstreetmap.fr ~11,5 MB/s;
+# kullanıcı "en hızlı nereden inecekse"). Ayna kıta sınırlarını daha geniş
+# tutar (dosyalar büyük); sınırda tekrar eden yollar `seismira-data roads`'ta
+# yol kimliğiyle ayıklanır. Aynada antarctica yok, australia-oceania adı
+# "oceania".
+SOURCES = {
+    "geofabrik": "https://download.geofabrik.de/{}-latest.osm.pbf",
+    "fr": "https://download.openstreetmap.fr/extracts/{}.osm.pbf",
+}
+FR_NAME = {"australia-oceania": "oceania"}
 HIGHWAY = {
     "motorway", "trunk", "primary", "secondary", "tertiary",
     "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
@@ -87,19 +98,26 @@ def main() -> int:
     if manifest.exists():
         done = {l.split()[0] for l in manifest.read_text().splitlines() if l.strip()}
     py = str(ROOT / ".venv" / "bin" / "python")
-    regions = sys.argv[1:] or REGIONS
+    args = sys.argv[1:]
+    source = "geofabrik"
+    if "--mirror" in args:
+        i = args.index("--mirror")
+        source = args[i + 1]
+        del args[i:i + 2]
+    regions = args or REGIONS
     for region in regions:
         out = RAW / f"roads-{region}.osm.pbf"
         if region in done and out.exists():
             print(f"{region}: hazır", flush=True)
             continue
-        url = f"https://download.geofabrik.de/{region}-latest.osm.pbf"
-        pbf = RAW / f"{region}-latest.osm.pbf"
+        name = FR_NAME.get(region, region) if source == "fr" else region
+        url = SOURCES[source].format(name)
+        pbf = RAW / f"{region}-{source}.osm.pbf"
         req = urllib.request.Request(url, headers=UA, method="HEAD")
         with urllib.request.urlopen(req) as r:
             modified = r.headers.get("Last-Modified", "?").replace(" ", "_")
         t0 = time.time()
-        print(f"{region}: indiriliyor ({modified})", flush=True)
+        print(f"{region}: indiriliyor ({modified}, {url})", flush=True)
         # Kesilirse kaldığı yerden sürer (-C -), yeniden dener; Geofabrik'in
         # .md5 özetiyle doğrulanır (bozuksa silinip baştan).
         for attempt in range(3):
@@ -127,8 +145,8 @@ def main() -> int:
         print(f"{region}: yollar {out.stat().st_size / 1e6:.0f} MB, {time.time() - t1:.0f} s",
               flush=True)
         with open(manifest, "a") as f:
-            f.write(f"{region} {modified} {digest}\n")
-    if sys.argv[1:]:
+            f.write(f"{region} {modified} {digest} {url}\n")
+    if args:
         return 0
     edges = []
     for region in REGIONS:
