@@ -6,6 +6,7 @@ Kullanım (depo kökünden):
     python3 scripts/prepare_data.py --ground   # + sıvılaşma girdileri (ağır)
     python3 scripts/prepare_data.py --gem      # + GEM paketi (CC BY-NC-SA)
     python3 scripts/prepare_data.py --infra    # + kritik tesisler (OSM, ~90 GB indirme)
+    python3 scripts/prepare_data.py --roads    # + yol ağı (OSM, ~90 GB indirme)
 
 Adımlar:
 1. Yazı tipleri (CJK dahil) indirilir ve doğrulanır.
@@ -67,6 +68,11 @@ data/exposure/esrm20.sexp`.
     scripts/fetch_infra.py (Geofabrik kıta özütleri sırayla, ~90 GB indirme,
     her biri işlenip silinir; .venv'de `osmium`) → data/infra/infra.sinf.
     Saatler sürer; ayrı bayrakla.
+
+12. (`--roads`) Yol ağı (OSM, ODbL, ayrı dosya ama temel pakette):
+    scripts/fetch_roads.py (aynı özütler; araç yolları süzülüp
+    data/raw/osm/roads-*.osm.pbf olarak saklanır, tam özüt silinir) →
+    scripts/gen_roads.py → `seismira-data roads` → data/roads/roads.sroad.
 
 Her adım tekrar çalıştırılabilir; var olan doğru dosyalar yeniden indirilmez.
 """
@@ -236,6 +242,10 @@ def main() -> int:
         infra = ROOT / "data" / "infra" / "infra.sinf"
         if not infra.exists():
             run(py, "scripts/fetch_infra.py")
+    if "--roads" in sys.argv[1:]:
+        roads = ROOT / "data" / "roads" / "roads.sroad"
+        if not roads.exists():
+            run(py, "scripts/fetch_roads.py")
     print("Veri hazır.")
     return 0
 

@@ -41,6 +41,47 @@ pub struct InfraResults {
     pub assessed: Vec<seismira_core::infra::Assessed>,
 }
 
+/// Yol ağı dosyası (OSM, ODbL; [`seismira_core::roads`]), belleğe eşli.
+pub type RoadMap = seismira_core::roads::RoadFile<memmap2::Mmap>;
+
+/// `data/roads/roads.sroad`'u belleğe eşler (yalnızca dizin okunur).
+pub fn load_roads(path: &std::path::Path) -> Result<Arc<RoadMap>, String> {
+    let err = |e: std::io::Error| format!("{}: {e}", path.display());
+    let file = std::fs::File::open(path).map_err(err)?;
+    // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
+    #[allow(unsafe_code)]
+    let map = unsafe { memmap2::Mmap::map(&file) }.map_err(err)?;
+    seismira_core::roads::RoadFile::open(map)
+        .map(Arc::new)
+        .map_err(err)
+}
+
+/// Bir şehrin en yakın hastaneye süresi (önce / sonra).
+#[derive(Clone, Copy, Debug)]
+pub struct CityAccess {
+    /// `Datasets::cities` sırası.
+    pub city: usize,
+    pub access: seismira_core::roads::Access,
+}
+
+/// Yol kapanması ve hastaneye erişim ([`seismira_core::roads`]).
+pub struct RoadResults {
+    /// Depremin çevresindeki yol kenarları ve değerlendirmeleri (aynı sıra).
+    pub edges: Vec<seismira_core::roads::Edge>,
+    pub states: Vec<seismira_core::roads::EdgeState>,
+    /// Model sınırı içindeki, yola bağlanabilen şehirler.
+    pub cities: Vec<CityAccess>,
+    /// Hesaba giren hastane sayısı (yola bağlanabilen).
+    pub hospitals: usize,
+    /// Yol ağı ölçüsü (km): hastaneye ulaşan, süresi uzayan, kopan.
+    pub km_reachable: f64,
+    pub km_delayed: f64,
+    pub km_cut: f64,
+    /// Zemin yenilmesi hesaba girdi mi (zemin verisi yoksa yalnızca köprü /
+    /// tünel).
+    pub ground: bool,
+}
+
 /// GEM kırılganlık eğrileri. Hazırlanması ~1,7 s sürdüğü için açılışta arka
 /// planda yüklenir (docs/inceleme bulgu 4; CLAUDE.md Bölüm 11). İç değer
 /// `None`: GEM paketi yok ya da okunamadı. Hesap iş parçacığı gerekirse
@@ -384,6 +425,8 @@ pub enum JobMsg {
     Inventory(InventoryResults),
     /// Kritik tesisler (şehirlerden hemen sonra).
     Infra(Arc<InfraResults>),
+    /// Yol kapanması ve hastaneye erişim (zemin yenilmesinden sonra).
+    Roads(Arc<RoadResults>),
 }
 
 /// Zemin yenilmesi türü.
@@ -596,6 +639,8 @@ pub struct Datasets {
     pub vuln: GemSlot,
     /// Kritik tesisler (yoksa `None`).
     pub infra: Option<Arc<InfraMap>>,
+    /// Yol ağı (yoksa `None`).
+    pub roads: Option<Arc<RoadMap>>,
     pub ground: Option<Arc<Ground>>,
     pub tsunami: Option<Arc<crate::tsunami::TsunamiData>>,
     pub quality: Quality,
@@ -717,6 +762,7 @@ impl Job {
             user_vs30,
             inventory,
             infra,
+            roads,
         } = data;
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
@@ -876,6 +922,7 @@ impl Job {
                         ),
                         (&cities, &sites_for_regions),
                         (user_vs30.as_deref(), inventory.as_deref()),
+                        (infra.as_deref(), roads.as_deref()),
                         quality,
                         &flag,
                         &tx,
@@ -966,6 +1013,7 @@ fn shake_grid(
         Option<&crate::userdata::UserVs30>,
         Option<&crate::userdata::Inventory>,
     ),
+    (infra, roads): (Option<&InfraMap>, Option<&RoadMap>),
     quality: Quality,
     cancel: &AtomicBool,
     tx: &std::sync::mpsc::Sender<JobMsg>,
@@ -984,6 +1032,9 @@ fn shake_grid(
     let domain = Domain::for_scenario(scenario, base);
     let window = vs30_window(vs30, user_vs30, &domain);
     let step = domain.fine_step_for(quality.max_dim());
+    // Zemin yenilmesi birleşik kaplaması (sıvılaşma + heyelan; yol kapanması
+    // için): ızgara ve 1 − (1 − c_sıv)(1 − c_hey).
+    let mut gf_cov: Option<(seismira_core::grid::GridSpec, Vec<f32>)> = None;
     for (s, fine) in [(step * COARSE_FACTOR, false), (step, true)] {
         let Some(g) = grid::compute(scenario, &domain, s, window.as_deref(), cancel) else {
             return; // iptal
@@ -1060,6 +1111,7 @@ fn shake_grid(
             {
                 return;
             }
+            gf_cov = Some((liq.spec, liq.coverage.clone()));
             ctx.request_repaint();
             if gr.has_landslide() {
                 let t0 = std::time::Instant::now();
@@ -1080,8 +1132,37 @@ fn shake_grid(
                 {
                     return;
                 }
+                if let Some((spec, cov)) = &mut gf_cov
+                    && spec.width == ls.spec.width
+                    && spec.height == ls.spec.height
+                {
+                    for (c, &l) in cov.iter_mut().zip(&ls.coverage) {
+                        *c = 1.0 - (1.0 - *c) * (1.0 - l);
+                    }
+                } else if gf_cov.is_none() {
+                    gf_cov = Some((ls.spec, ls.coverage.clone()));
+                }
                 ctx.request_repaint();
             }
+        }
+    }
+    if let Some(rm) = roads {
+        let site = |p: (f64, f64)| {
+            if let Some(v) = user_vs30.and_then(|u| u.sample(p.0, p.1)) {
+                return Site {
+                    vs30: v,
+                    vs30_ln_sd: None,
+                    source: seismira_core::site::Vs30Source::User,
+                };
+            }
+            vs30.and_then(|m| m.site(p.0, p.1).ok())
+                .unwrap_or_else(Site::reference)
+        };
+        if let Some(r) = road_results(scenario, rm, infra, cities, sites, gf_cov.as_ref(), site) {
+            if cancel.load(Ordering::Relaxed) || tx.send(JobMsg::Roads(Arc::new(r))).is_err() {
+                return;
+            }
+            ctx.request_repaint();
         }
     }
     if let Some(reg) = regions
@@ -1182,6 +1263,97 @@ fn shake_grid(
 /// beklenen ağır hasarlı bina sayısı = bina sayısı × bölge karışımının ağır
 /// hasar + göçme oranı ([`seismira_core::damage::city_fractions`], şehirlerle
 /// aynı yöntem). Zemin: kullanıcı Vs30 → USGS haritası → referans.
+/// Yol kapanması ve hastaneye erişim: modelin mesafe sınırı kutusu + erişim
+/// payı içindeki yollar, aynı kutudaki hastaneler (kritik tesis dosyası),
+/// model içindeki şehirler.
+fn road_results(
+    scenario: &Scenario,
+    roads: &RoadMap,
+    infra: Option<&InfraMap>,
+    cities: &[City],
+    sites: &[SiteResult],
+    gf: Option<&(seismira_core::grid::GridSpec, Vec<f32>)>,
+    site: impl Fn((f64, f64)) -> Site + Sync,
+) -> Option<RoadResults> {
+    use seismira_core::roads::{self, ACCESS_MARGIN_DEG};
+    let t = std::time::Instant::now();
+    let max = scenario.max_rrup_km()?;
+    let (w, s, e, n) = seismira_core::infra::query_box(scenario, max);
+    let m = ACCESS_MARGIN_DEG;
+    let wrap = |x: f64| (x + 540.0).rem_euclid(360.0) - 180.0;
+    let (w, s, e, n) = (
+        wrap(w - m),
+        (s - m).max(-90.0),
+        wrap(e + m),
+        (n + m).min(90.0),
+    );
+    let edges = roads
+        .query(w, s, e, n)
+        .inspect_err(|err| log::error!("yol ağı okunamadı: {err}"))
+        .ok()?;
+    let coverage = |lon: f64, lat: f64| -> f32 {
+        let Some((spec, cov)) = gf else {
+            return 0.0;
+        };
+        let col = ((lon - spec.west).rem_euclid(360.0) / spec.cell).floor();
+        let row = ((spec.north - lat) / spec.cell).floor();
+        if col < 0.0 || row < 0.0 || col >= f64::from(spec.width) || row >= f64::from(spec.height) {
+            return 0.0;
+        }
+        cov[row as usize * spec.width as usize + col as usize]
+    };
+    let states = roads::assess(scenario, &edges, site, coverage);
+    let hospitals: Vec<(f64, f64)> = infra
+        .and_then(|i| {
+            i.query(w, s, e, n)
+                .inspect_err(|err| log::error!("hastaneler okunamadı: {err}"))
+                .ok()
+        })
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|f| f.kind == seismira_core::infra::Kind::Hospital)
+        .map(|f| f.lonlat)
+        .collect();
+    let idx: Vec<usize> = (0..cities.len())
+        .filter(|&i| sites.get(i).is_some_and(|r| r.motion.is_some()))
+        .collect();
+    let origins: Vec<(f64, f64)> = idx
+        .iter()
+        .map(|&i| (cities[i].lon, cities[i].lat))
+        .collect();
+    let acc = roads::access(&edges, &states, &hospitals, &origins);
+    let city_access: Vec<CityAccess> = idx
+        .iter()
+        .zip(acc.origins)
+        .filter_map(|(&city, a)| a.map(|access| CityAccess { city, access }))
+        .collect();
+    let closed = states
+        .iter()
+        .filter(|s| s.p_closed >= roads::CLOSED_P)
+        .count();
+    log::info!(
+        "yollar: {} kenar, {} kapalı (P ≥ {}), erişim uzayan {:.0} km, kopan {:.0} km, {} hastane, {} şehir, {} ms",
+        edges.len(),
+        closed,
+        roads::CLOSED_P,
+        acc.km_delayed,
+        acc.km_cut,
+        hospitals.len(),
+        city_access.len(),
+        t.elapsed().as_millis()
+    );
+    Some(RoadResults {
+        edges,
+        states,
+        cities: city_access,
+        hospitals: hospitals.len(),
+        km_reachable: acc.km_reachable,
+        km_delayed: acc.km_delayed,
+        km_cut: acc.km_cut,
+        ground: gf.is_some(),
+    })
+}
+
 fn inventory_rows(
     scenario: &Scenario,
     inv: &crate::userdata::Inventory,
@@ -1347,6 +1519,7 @@ mod tests {
                 exposure: Some(exposure.clone()),
                 vuln: gem_none(),
                 infra: None,
+                roads: None,
                 ground: None,
                 tsunami: None,
                 quality: Quality::Low,

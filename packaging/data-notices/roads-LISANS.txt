@@ -1,0 +1,36 @@
+Seismira — data/roads/roads.sroad (yol ağı / road network)
+
+TÜRKÇE
+Bu dosya OpenStreetMap verisinden türetilmiştir ve Open Database License
+(ODbL) 1.0 ile dağıtılır: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap katkıcıları — https://www.openstreetmap.org/copyright
+
+Değişiklikler: Geofabrik kıta özütlerinden (download.geofabrik.de) yalnızca
+araç yolları (highway = motorway, trunk, primary, secondary, tertiary, _link
+yolları ve unclassified) süzüldü; yollar kavşaklarda kenarlara bölündü,
+geometri ~30 m toleransla sadeleştirildi, sınıf, köprü / tünel bayrağı ve
+hız (maxspeed ya da OSRM sınıf varsayılanı) dışındaki etiketler atıldı,
+kıta sınırındaki tekrarlar ayıklandı; Seismira'nın ikili biçimine (.sroad)
+çevrildi. Bu türetilmiş veri tabanı yine ODbL 1.0 ile sunulur; üretim
+yöntemi (betikler) açık kaynaktır:
+  scripts/fetch_roads.py, scripts/gen_roads.py, crates/seismira-data/src/roads.rs
+  https://github.com/Kamtasyaa/seismira
+Özütlerin tarih ve SHA256 değerleri: data/SOURCES.toml ("openstreetmap-roads").
+
+Bu dosya Seismira'nın diğer verileriyle tek bir veri tabanında
+birleştirilmemiştir; ayrı dosya olarak durur.
+
+ENGLISH
+This file is derived from OpenStreetMap data and is distributed under the
+Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap contributors — https://www.openstreetmap.org/copyright
+
+Changes: from Geofabrik continent extracts only motor roads (highway =
+motorway, trunk, primary, secondary, tertiary, their _link roads and
+unclassified) were selected; ways were split into edges at junctions,
+geometry simplified with a ~30 m tolerance, all tags except class,
+bridge / tunnel flag and speed (maxspeed or the OSRM class default) dropped,
+duplicates at continent borders removed; converted to Seismira's binary
+format (.sroad). This derivative database is offered under ODbL 1.0; the
+method of making it (scripts) is open source (see paths and URL above).
+It is kept as a separate file, not merged with Seismira's other data.

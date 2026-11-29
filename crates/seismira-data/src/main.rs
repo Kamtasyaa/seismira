@@ -13,6 +13,7 @@
 //! seismira-data slope75 <gmted md75_grd> <vs30.sras> <çıktı.sras>
 //! seismira-data wtd <wtd_vs30grid.i16> <vs30.sras> <çıktı.sras>
 //! seismira-data liq-static <data/ground> <vs30.sras> <çıktı.sras> [--coastal]
+//! seismira-data roads <bölge.edges> [...] <çıktı.sroad>
 //! seismira-data ground-inputs <gmted md30_grd> <vs30.sras> <chelsa bio12.tif> <ne_10m_rivers.shp> <çıktı.sras>
 //! ```
 
@@ -37,6 +38,7 @@ mod liq_static;
 mod lith;
 mod ls_static;
 mod regions;
+mod roads;
 mod slope75;
 mod stable;
 mod tsunami_eta;
@@ -89,6 +91,11 @@ fn main() -> Result<()> {
             exposure::run(Path::new(esrm20), Path::new(regions), Path::new(output))
         }
         [cmd, tsv, output] if cmd == "infra" => infra::run(Path::new(tsv), Path::new(output)),
+        [cmd, rest @ ..] if cmd == "roads" && rest.len() >= 2 => {
+            let (out, inputs) = rest.split_last().context("roads: girdi yok")?;
+            let inputs: Vec<&Path> = inputs.iter().map(|s| Path::new(s.as_str())).collect();
+            roads::run(&inputs, Path::new(out))
+        }
         [cmd, csv, output] if cmd == "hazard" => hazard::run(Path::new(csv), Path::new(output)),
         [cmd, gem, regions, output] if cmd == "gem" => {
             gem::run(Path::new(gem), Path::new(regions), Path::new(output))

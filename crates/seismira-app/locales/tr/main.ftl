@@ -499,6 +499,36 @@ infra-goto = Haritada göster
 infra-tip = { $name } ({ $kind }): { $level } · PGA { $pga } g · PGV { $pgv } cm/s
 infra-method = Tahmin: bu simülasyonun ayarlarıyla (fay, zemin, model), tesisin konumunda; boru hattında en güçlü sarsılan nokta. Tesisin kendi dayanımı ve hasar olasılığı hesaplanmaz.
 infra-credit = Veri: © OpenStreetMap katkıcıları (ODbL 1.0). Kapsam OSM'deki işaretlemeye bağlıdır; eksik tesisler olabilir.
+menu-roads = Yollar ve hastaneye erişim…
+menu-roads-map = Kapanması olası yollar
+roads-title = Yollar ve hastaneye erişim
+roads-nodata = Yol ağı verisi bulunamadı (data/roads/roads.sroad). Veri paketini güncelleyin.
+roads-start = Bir deprem başlatınca kapanması olası yollar, köprüler, tüneller ve şehirlerden en yakın hastaneye süre burada gösterilir.
+roads-sum-roads = Yollar
+roads-sum-roads-v = { $closed } km muhtemelen kapalı (beklenen { $expected } km; incelenen { $total } km)
+roads-sum-bridges = Köprüler (≥ 20 m)
+roads-sum-tunnels = Tüneller
+roads-sum-of = { $n } muhtemelen kapalı / { $total }
+roads-sum-hospitals = Hesaba giren hastane
+roads-sum-access = Hastaneye erişim
+roads-sum-access-v = { $delayed } km yolda süre 10 dk ve üstü uzar, { $cut } km yol hastaneden kopar (hastaneye ulaşan { $total } km)
+roads-no-ground = Zemin yenilmesi verisi yok: yalnızca köprü ve tünel hasarı hesaba girdi.
+roads-legend = Haritada: kalın düz camgöbeği çizgi muhtemelen kapalı (%50 ve üstü), kesikli olası (%20–50); küçük kare köprü ya da tünel.
+roads-on-map = Haritada göster (olasılık %20 ve üstü)
+roads-export = CSV olarak dışa aktar
+roads-cities-note = Model sınırındaki { $n } şehir: en yakın hastaneye araçla süre (dakika), deprem öncesi ve sonrası. { $cut } şehir hastaneden kopuk. En çok etkilenen önce; ada tıklayınca harita oraya gider.
+roads-col-city = Şehir
+roads-col-before = Önce (dk)
+roads-col-after = Sonra (dk)
+roads-col-change = Fark (dk)
+roads-none = yol yok
+roads-cut = kopuk
+roads-cause-bridge = köprü hasarı
+roads-cause-tunnel = tünel hasarı
+roads-cause-ground = zemin yenilmesi (sıvılaşma / heyelan)
+roads-tip = Kapanma olasılığı %{ $p } · { $cause } · { $km } km
+roads-method = Yöntem: köprü Hazus 5.1 HWB28 eğrisi, SA(1,0 s); tünel Hazus HTU, PGA; yol, sıvılaşma ve heyelan kaplamasından (göçen zeminin üstündeki yol kapalı sayılır; bu kısım üst tahmindir). "Kapalı" = orta ve üstü hasar (Hazus onarım süresi 9 gün ve üstü), olasılık %50 ve üstü. Süre: OSRM araç hızları, tek yön ve trafik yok sayılır; hastane binalarının hasarı hesaba girmez. Sonuçlar kaba eğitim tahminidir.
+roads-credit = Veri: © OpenStreetMap katkıcıları (ODbL 1.0). Kapsam OSM'deki işaretlemeye bağlıdır; konut sokakları dahil değildir.
 
 # Toplu senaryo (Veri menüsü)
 menu-batch = Toplu senaryo…

@@ -24,6 +24,7 @@ pub mod observed;
 pub mod quake;
 pub mod raster;
 pub mod region;
+pub mod roads;
 pub mod rupture;
 pub mod sdof;
 pub mod shaking;

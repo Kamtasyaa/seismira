@@ -35,3 +35,6 @@ __pycache__/
 
 # ESHM20 tehlike haritaları (CC BY 4.0): scripts/fetch_eshm20.py + seismira-data hazard.
 /data/hazard/
+
+# Yol ağı (OSM, ODbL): scripts/fetch_roads.py + gen_roads.py + seismira-data roads ile üretilir.
+/data/roads/

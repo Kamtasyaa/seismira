@@ -57,6 +57,7 @@ FILES = [
     # ODbL: ayrı dosya, başka veriyle birleştirilmez (kullanıcı kararı
     # 2026-11-27: ana pakette, herkese aynı veri).
     ("infra/infra.sinf", "openstreetmap-infra"),
+    ("roads/roads.sroad", "openstreetmap-roads"),
     # CC BY-NC-SA: ayrı klasör, kendi lisans notu; paket satılamaz (kullanıcı
     # kararı 2026-11-28, CLAUDE.md Bölüm 12–13).
     ("gem/gem.svul", "gem-exposure + gem-vulnerability"),
@@ -95,7 +96,7 @@ def main() -> int:
     # Lisansı ayrı veriler için klasör içi lisans notu (ODbL atıf ve
     # türetilmiş veri tabanı bildirimi; CC BY atfı). Depodaki metinler.
     notices = ROOT / "packaging" / "data-notices"
-    for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
+    for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("roads-LISANS.txt", "roads/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
         shutil.copy2(notices / src, out / "data" / dst)
 
     # Sıvılaşma: dağıtılabilir kıyı modeli (yeraltı suyu katmanı olmadan).

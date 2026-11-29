@@ -468,6 +468,33 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   baraj 2 661, trafo 1 428, gaz parçası 827), 275 KB. Kahramanmaraş hazır
   senaryosu: 5 338 tesis sorgulandı, 4 257 model sınırı içinde, 76 ms.
 
+## Yol ağı: OpenStreetMap (2026-11-29, v0.1.5)
+
+- Kritik tesislerle aynı karar: ODbL verisi AYRI dosya
+  (`data/roads/roads.sroad`), ana veri paketinde, klasörde LISANS.txt
+  (packaging/data-notices/roads-LISANS.txt). Atıf uygulamada pencerede,
+  CSV başlığında ve Veri Kaynakları sayfasında (SOURCES.toml
+  "openstreetmap-roads").
+- Kaynak: Geofabrik kıta özütleri (scripts/fetch_roads.py). Tam özüt
+  indirilip yalnızca araç yolları ve düğümleri ayrı küçük .pbf'ye süzülür
+  (data/raw/osm/roads-*.osm.pbf, saklanır: grafik tasarımı değişirse yeniden
+  ~90 GB indirme gerekmesin), tam özüt silinir. Tarih ve SHA256:
+  data/raw/osm/roads-manifest.txt.
+- Süzgeç (SEÇİM): highway = motorway, trunk, primary, secondary, tertiary,
+  _link'leri, unclassified. residential / service / track / patika dışarıda
+  (dünya ölçeğinde boyutun çoğu; bölgesel erişim için gereksiz).
+- Grafik (scripts/gen_roads.py): kavşakta bölme, ~30 m Douglas–Peucker,
+  hız = maxspeed × 0,8 ya da OSRM sınıf varsayılanı (docs/bilim.md 7.11).
+- Türkiye denemesi (Geofabrik turkey-latest, md5 aeeec6dd…, 2026-11-29):
+  485 570 yol → 799 412 kenar, 475 859 km (motorway 8 632, trunk 50 429,
+  primary 18 338, secondary 46 843, tertiary 236 468, unclassified
+  115 150 km); köprü ≥ 20 m 23 762; .sroad 15,8 MB. Dünya paketi boyutu
+  indirme bitince ölçülecek (kaba tahmin birkaç yüz MB; gerekirse
+  unclassified dışarıda bırakılabilir).
+- Yöntem kaynakları (veri değil, katsayı): Hazus 5.1 tabloları SimCenter
+  DLML'den (BSD-3) ve OSRM araç profili (BSD-2): yerel kopyalar
+  data/raw/refs/hazus/, data/raw/refs/osrm/ (depoda değil).
+
 ## ESHM20 tehlike haritaları (2026-11-27, kullanıcı kararı)
 
 - Karar: PSHA için ESHM20 kaynak modelini yeniden HESAPLAMAK yerine resmi hazır

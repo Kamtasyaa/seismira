@@ -1,0 +1,471 @@
+//! Yol kapanması ve hastaneye erişim ([`seismira_core::roads`]). Veri:
+//! OpenStreetMap (ODbL), ana veri paketinde ayrı dosya.
+//!
+//! Harita: sarsıntı yola ulaşınca (kenar ortasında ilk S; bölge durumları
+//! zamanın saf fonksiyonu), kapanma olasılığı [`MAP_MIN_P`] ve üstü olan
+//! kenarlar. Biçim + renk (renk tek bilgi taşıyıcı değil): P ≥ %50 kalın
+//! düz, %20–50 ince kesikli; ikisi de camgöbeği, siyah kenarlı (Shindo
+//! renklerinin sıcak tonlarında seçilsin diye; Shindo 1–3 mavileri bu
+//! şiddetlerde yok); köprü / tünel kenarının ortasında küçük kare. Pencere: özet, en çok etkilenen şehirler (önce /
+//! sonra en yakın hastaneye süre), CSV.
+
+use super::SeismiraApp;
+use crate::compute::RoadResults;
+use eframe::egui::{self, Color32, RichText, Stroke, vec2};
+use seismira_core::roads::{CLOSED_P, Edge, EdgeState, MIN_BRIDGE_M};
+use std::sync::Arc;
+
+pub(super) struct RoadsState {
+    pub show: bool,
+    pub on_map: bool,
+    pub results: Option<Arc<RoadResults>>,
+    msg: Option<String>,
+}
+
+impl Default for RoadsState {
+    fn default() -> Self {
+        Self {
+            show: false,
+            on_map: true,
+            results: None,
+            msg: None,
+        }
+    }
+}
+
+/// Haritada çizilen en küçük kapanma olasılığı.
+const MAP_MIN_P: f32 = 0.2;
+const CLOSED: Color32 = Color32::from_rgb(0, 229, 255);
+const LIKELY: Color32 = Color32::from_rgb(140, 240, 255);
+/// Pencerede "kopuk" yazısı.
+const RED: Color32 = Color32::from_rgb(230, 40, 40);
+
+fn minutes(lang: crate::i18n::Lang, s: f64) -> String {
+    if s.is_finite() {
+        lang.num(s / 60.0, 0)
+    } else {
+        "—".into()
+    }
+}
+
+/// Şehir satırının sıralama anahtarı: kopanlar önce, sonra artış (dk).
+fn severity(a: &seismira_core::roads::Access) -> f64 {
+    if !a.before_s.is_finite() {
+        return -1.0;
+    }
+    if !a.after_s.is_finite() {
+        return f64::INFINITY;
+    }
+    a.after_s - a.before_s
+}
+
+fn cause_key(e: &Edge, s: &EdgeState) -> &'static str {
+    if s.p_struct >= s.p_ground {
+        if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
+            "roads-cause-bridge"
+        } else if e.is_tunnel() {
+            "roads-cause-tunnel"
+        } else {
+            "roads-cause-ground"
+        }
+    } else {
+        "roads-cause-ground"
+    }
+}
+
+/// Özet sayıları.
+struct Summary {
+    km_total: f64,
+    km_closed: f64,
+    km_expected: f64,
+    bridges: usize,
+    bridges_closed: usize,
+    tunnels: usize,
+    tunnels_closed: usize,
+}
+
+fn summarize(r: &RoadResults) -> Summary {
+    let mut s = Summary {
+        km_total: 0.0,
+        km_closed: 0.0,
+        km_expected: 0.0,
+        bridges: 0,
+        bridges_closed: 0,
+        tunnels: 0,
+        tunnels_closed: 0,
+    };
+    for (e, st) in r.edges.iter().zip(&r.states) {
+        let km = f64::from(e.length_m) / 1000.0;
+        s.km_total += km;
+        s.km_expected += km * f64::from(st.p_closed);
+        let closed = st.p_closed >= CLOSED_P;
+        if closed {
+            s.km_closed += km;
+        }
+        if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
+            s.bridges += 1;
+            s.bridges_closed += usize::from(st.p_struct >= CLOSED_P);
+        } else if e.is_tunnel() {
+            s.tunnels += 1;
+            s.tunnels_closed += usize::from(st.p_struct >= CLOSED_P);
+        }
+    }
+    s
+}
+
+impl SeismiraApp {
+    pub(super) fn roads_window(&mut self, ctx: &egui::Context) {
+        let lang = self.lang;
+        let t = |k: &str| lang.t(k);
+        let mut open = self.roads.show;
+        let mut on_map = self.roads.on_map;
+        let mut goto = None;
+        let mut export = false;
+        let cities = self
+            .cities
+            .as_ref()
+            .map(|l| l.cities.clone())
+            .unwrap_or_default();
+        egui::Window::new(t("roads-title"))
+            .open(&mut open)
+            .default_pos([360.0, 120.0])
+            .default_width(560.0)
+            .show(ctx, |ui| {
+                if self.roads_data.is_none() {
+                    ui.label(t("roads-nodata"));
+                    return;
+                }
+                let st = &mut self.roads;
+                let Some(r) = st.results.clone() else {
+                    ui.label(RichText::new(t("roads-start")).weak());
+                    ui.label(RichText::new(t("roads-credit")).small().weak());
+                    return;
+                };
+                let s = summarize(&r);
+                egui::Grid::new("roads-summary")
+                    .num_columns(2)
+                    .spacing([14.0, 3.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        ui.label(t("roads-sum-roads"));
+                        ui.label(lang.t_args(
+                            "roads-sum-roads-v",
+                            &[
+                                ("closed", lang.num(s.km_closed, 0)),
+                                ("expected", lang.num(s.km_expected, 0)),
+                                ("total", lang.num(s.km_total, 0)),
+                            ],
+                        ));
+                        ui.end_row();
+                        ui.label(t("roads-sum-bridges"));
+                        ui.label(lang.t_args(
+                            "roads-sum-of",
+                            &[
+                                ("n", lang.num(s.bridges_closed as f64, 0)),
+                                ("total", lang.num(s.bridges as f64, 0)),
+                            ],
+                        ));
+                        ui.end_row();
+                        ui.label(t("roads-sum-tunnels"));
+                        ui.label(lang.t_args(
+                            "roads-sum-of",
+                            &[
+                                ("n", lang.num(s.tunnels_closed as f64, 0)),
+                                ("total", lang.num(s.tunnels as f64, 0)),
+                            ],
+                        ));
+                        ui.end_row();
+                        ui.label(t("roads-sum-hospitals"));
+                        ui.label(lang.num(r.hospitals as f64, 0));
+                        ui.end_row();
+                        ui.label(t("roads-sum-access"));
+                        ui.label(lang.t_args(
+                            "roads-sum-access-v",
+                            &[
+                                ("delayed", lang.num(r.km_delayed, 0)),
+                                ("cut", lang.num(r.km_cut, 0)),
+                                ("total", lang.num(r.km_reachable, 0)),
+                            ],
+                        ));
+                        ui.end_row();
+                    });
+                if !r.ground {
+                    ui.label(RichText::new(t("roads-no-ground")).small().weak());
+                }
+                ui.label(RichText::new(t("roads-legend")).small());
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut on_map, t("roads-on-map"));
+                    if ui.button(t("roads-export")).clicked() {
+                        export = true;
+                    }
+                });
+                if let Some(m) = &st.msg {
+                    ui.label(RichText::new(m).small());
+                }
+                ui.separator();
+                let mut rows: Vec<&crate::compute::CityAccess> = r.cities.iter().collect();
+                rows.sort_by(|a, b| severity(&b.access).total_cmp(&severity(&a.access)));
+                let cut = rows
+                    .iter()
+                    .filter(|c| c.access.before_s.is_finite() && !c.access.after_s.is_finite())
+                    .count();
+                ui.label(
+                    RichText::new(lang.t_args(
+                        "roads-cities-note",
+                        &[
+                            ("n", lang.num(rows.len() as f64, 0)),
+                            ("cut", lang.num(cut as f64, 0)),
+                        ],
+                    ))
+                    .small(),
+                );
+                let h = 18.0;
+                egui::ScrollArea::vertical()
+                    .max_height(300.0)
+                    .auto_shrink([false, true])
+                    .show_rows(ui, h, rows.len() + 1, |ui, range| {
+                        egui::Grid::new("roads-list")
+                            .num_columns(4)
+                            .spacing([12.0, 2.0])
+                            .striped(true)
+                            .min_row_height(h)
+                            .show(ui, |ui| {
+                                for i in range {
+                                    if i == 0 {
+                                        for k in [
+                                            "roads-col-city",
+                                            "roads-col-before",
+                                            "roads-col-after",
+                                            "roads-col-change",
+                                        ] {
+                                            ui.label(RichText::new(t(k)).weak().small());
+                                        }
+                                        ui.end_row();
+                                        continue;
+                                    }
+                                    let c = rows[i - 1];
+                                    let Some(city) = cities.get(c.city) else {
+                                        continue;
+                                    };
+                                    let clicked = ui
+                                        .allocate_ui(vec2(200.0, h), |ui| {
+                                            ui.set_min_width(200.0);
+                                            ui.add(
+                                                egui::Label::new(RichText::new(&city.name).small())
+                                                    .truncate()
+                                                    .sense(egui::Sense::click()),
+                                            )
+                                            .on_hover_text(t("infra-goto"))
+                                            .clicked()
+                                        })
+                                        .inner;
+                                    if clicked {
+                                        goto = Some((city.lon, city.lat));
+                                    }
+                                    let a = c.access;
+                                    ui.label(RichText::new(minutes(lang, a.before_s)).small());
+                                    ui.label(RichText::new(minutes(lang, a.after_s)).small());
+                                    let change = if !a.before_s.is_finite() {
+                                        RichText::new(t("roads-none")).small().weak()
+                                    } else if !a.after_s.is_finite() {
+                                        RichText::new(t("roads-cut")).small().strong().color(RED)
+                                    } else {
+                                        let d = (a.after_s - a.before_s) / 60.0;
+                                        let txt = format!("+{}", lang.num(d, 0));
+                                        if d >= 10.0 {
+                                            RichText::new(txt).small().strong()
+                                        } else {
+                                            RichText::new(txt).small()
+                                        }
+                                    };
+                                    ui.label(change);
+                                    ui.end_row();
+                                }
+                            });
+                    });
+                ui.label(RichText::new(t("roads-method")).small().weak());
+                ui.label(RichText::new(t("roads-credit")).small().weak());
+            });
+        self.roads.show = open;
+        self.roads.on_map = on_map;
+        if let Some(p) = goto {
+            self.map.center_on(p);
+        }
+        if export {
+            self.roads.msg = Some(self.roads_export());
+        }
+    }
+
+    /// CSV: kapanma olasılığı ≥ %5 olan kenarlar ve şehirlerin erişimi.
+    fn roads_export(&self) -> String {
+        use std::fmt::Write as _;
+        let lang = self.lang;
+        let Some(r) = &self.roads.results else {
+            return String::new();
+        };
+        let cities = self
+            .cities
+            .as_ref()
+            .map(|l| l.cities.clone())
+            .unwrap_or_default();
+        let mut s = String::from(
+            "# Seismira yol kapanması / road closure. EĞİTİM SİMÜLASYONU / EDUCATIONAL SIMULATION.\n\
+             # Veri / data: © OpenStreetMap contributors (ODbL 1.0); Hazus 5.1 (FEMA) via SimCenter DLML; OSRM car profile speeds\n\
+             class,bridge,tunnel,length_m,p_closed,p_structure,p_ground,im_g,mid_lon,mid_lat\n",
+        );
+        for (e, st) in r.edges.iter().zip(&r.states) {
+            if st.p_closed < 0.05 {
+                continue;
+            }
+            let m = e.midpoint();
+            let _ = writeln!(
+                s,
+                "{},{},{},{:.0},{:.3},{:.3},{:.3},{:.3},{:.5},{:.5}",
+                e.class.code(),
+                u8::from(e.is_bridge()),
+                u8::from(e.is_tunnel()),
+                e.length_m,
+                st.p_closed,
+                st.p_struct,
+                st.p_ground,
+                st.im_g,
+                m.0,
+                m.1
+            );
+        }
+        s.push_str(
+            "\n# city,lon,lat,minutes_before,minutes_after (en yakın hastane / nearest hospital)\n",
+        );
+        for c in &r.cities {
+            if let Some(city) = cities.get(c.city) {
+                let m = |x: f64| {
+                    if x.is_finite() {
+                        format!("{:.1}", x / 60.0)
+                    } else {
+                        "inf".into()
+                    }
+                };
+                let _ = writeln!(
+                    s,
+                    "\"{}\",{:.5},{:.5},{},{}",
+                    city.name.replace('"', "\"\""),
+                    city.lon,
+                    city.lat,
+                    m(c.access.before_s),
+                    m(c.access.after_s)
+                );
+            }
+        }
+        let dir = super::user_ui::export_base();
+        let path = dir.join(format!("yollar-{}.csv", super::user_ui::timestamp()));
+        match std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, s)) {
+            Ok(()) => lang.t_args("export-done", &[("dir", path.display().to_string())]),
+            Err(e) => format!("{}: {e}", path.display()),
+        }
+    }
+
+    /// Haritada kapanması olası yollar (sarsıntı ulaşmış). Fare üstündeki
+    /// kenarın etiketi döner.
+    pub(super) fn draw_roads(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+    ) -> Option<(String, egui::Pos2)> {
+        if !self.roads.on_map {
+            return None;
+        }
+        let (Some(r), Some(_)) = (&self.roads.results, &self.sim) else {
+            return None;
+        };
+        let now = self.clock.t as f32;
+        let painter = ui.painter_at(rect);
+        let hover = ui.input(|i| i.pointer.hover_pos());
+        let mut best: Option<(f32, usize, egui::Pos2)> = None;
+        // Önce olası (ince), sonra kapalı (kalın) çizilir: kapalılar üstte.
+        for pass in 0..2 {
+            for (i, (e, st)) in r.edges.iter().zip(&r.states).enumerate() {
+                if st.p_closed < MAP_MIN_P || now < st.t_s {
+                    continue;
+                }
+                let closed = st.p_closed >= CLOSED_P;
+                if closed != (pass == 1) {
+                    continue;
+                }
+                let pts: Vec<egui::Pos2> = e
+                    .pts
+                    .iter()
+                    .map(|&p| self.map.to_screen(rect, Edge::lonlat(p)))
+                    .collect();
+                let bb = egui::Rect::from_points(&pts);
+                if !rect.expand(4.0).intersects(bb) {
+                    continue;
+                }
+                if closed {
+                    painter.add(egui::Shape::line(
+                        pts.clone(),
+                        Stroke::new(6.0, Color32::BLACK),
+                    ));
+                    painter.add(egui::Shape::line(pts.clone(), Stroke::new(3.5, CLOSED)));
+                } else {
+                    painter.extend(egui::Shape::dashed_line(
+                        &pts,
+                        Stroke::new(4.0, Color32::BLACK),
+                        6.0,
+                        4.0,
+                    ));
+                    painter.extend(egui::Shape::dashed_line(
+                        &pts,
+                        Stroke::new(2.0, LIKELY),
+                        6.0,
+                        4.0,
+                    ));
+                }
+                if (e.is_bridge() && e.length_m >= MIN_BRIDGE_M) || e.is_tunnel() {
+                    let c = self.map.to_screen(rect, e.midpoint());
+                    let sq = egui::Rect::from_center_size(c, vec2(7.0, 7.0));
+                    painter.rect(
+                        sq,
+                        0.0,
+                        if closed { CLOSED } else { LIKELY },
+                        Stroke::new(1.0, Color32::BLACK),
+                        egui::StrokeKind::Middle,
+                    );
+                }
+                if let Some(h) = hover {
+                    let d = pts
+                        .windows(2)
+                        .map(|w| seg_dist(h, w[0], w[1]))
+                        .fold(f32::INFINITY, f32::min);
+                    if d < 6.0 && best.is_none_or(|b| d < b.0) {
+                        best = Some((d, i, h));
+                    }
+                }
+            }
+        }
+        let (_, i, at) = best?;
+        let (e, st) = (&r.edges[i], &r.states[i]);
+        let lang = self.lang;
+        Some((
+            lang.t_args(
+                "roads-tip",
+                &[
+                    ("p", lang.num(f64::from(st.p_closed) * 100.0, 0)),
+                    ("cause", lang.t(cause_key(e, st))),
+                    ("km", lang.num(f64::from(e.length_m) / 1000.0, 1)),
+                ],
+            ),
+            at,
+        ))
+    }
+}
+
+fn seg_dist(p: egui::Pos2, a: egui::Pos2, b: egui::Pos2) -> f32 {
+    let ab = b - a;
+    let l2 = ab.length_sq();
+    let t = if l2 > 0.0 {
+        ((p - a).dot(ab) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    p.distance(a + ab * t)
+}

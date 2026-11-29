@@ -647,6 +647,65 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
   üst kenar derinliği + W sin δ.
 
 
+### 7.11 Yol kapanması ve hastaneye erişim (v0.1.5, 2026-11-29)
+
+Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
+
+- Kaynaklar (birincil Hazus el kitabı FEMA sitesinden betikle indirilemedi:
+  sunucu 403 verdi, okuma aracının 10 MB sınırını aştı; DOĞRULA):
+  - Hazus 5.1 Earthquake Model Technical Manual (FEMA) kırılganlık ve
+    onarım tabloları, NHERI SimCenter Damage and Loss Model Library'nin
+    makinece okunur kopyasından (BSD-3, github.com/NHERI-SimCenter/
+    DamageAndLossModelLibrary, main 869423b9ad 2026-10-03;
+    `src/dlml/data/seismic/transportation_network/portfolio/Hazus v5.1/`
+    `fragility.csv`, `consequence_repair.csv`; yerel kopya
+    data/raw/refs/hazus/). İkincil kaynak: sayılar el kitabından
+    doğrulanmalı (kullanıcıdan PDF istenebilir).
+  - OSRM araç profili (BSD-2, Project-OSRM/osrm-backend master 8a8f4d6dea,
+    2026-11-27; `profiles/car.lua`, `profiles/lib/way_handlers.lua`): sınıf
+    hızları ve maxspeed × 0,8 (data/raw/refs/osrm/).
+- "Kapalı" tanımı: Hazus orta (moderate) ve üstü hasar. Gerekçe onarım
+  süresi medyanları (Hazus 5.1, DLML): köprü hafif 2 / orta 10 / ağır 200 /
+  göçme 365 gün; yol hafif 2 / orta 9 / ağır-göçme 70 gün. İlk günlerdeki
+  erişim için orta hasar (≥ 9 gün) kapalı, hafif hasar açık sayılır (SEÇİM).
+- Köprü: OSM'de köprünün yapı sınıfı (malzeme, açıklık, tasarım dönemi) yok;
+  Hazus'un "HWB1–HWB27 dışında kalan" sınıfı HWB28 kullanılır (SEÇİM):
+  SA(1,0 s) medyanları hafif 0,8 / orta 1,0 / ağır 1,2 / göçme 1,7 g,
+  β 0,6. P(kapalı) = Φ(ln(SA₁/1,0)/0,6). SA(1,0) bu simülasyonun yer
+  hareketi modeliyle (medyan, RotD50) köprünün ortasında. Hazus'un K_skew,
+  K_3D düzeltmeleri geometri bilinmediği için 1 (VARSAYIM). 20 m'den kısa
+  köprüler (menfez) yapısal hasara girmez (kritik tesislerle aynı). Ön
+  dönem (sismik tasarımsız) köprü sınıfları (ör. HWB5: orta 0,35 g) çok
+  daha zayıf; Türkiye'deki eski köprüler için HWB28 iyimser olabilir.
+- Tünel: Hazus HTU.GS.1 (delme / açma tünel), PGA orta hasar medyanı 0,8 g,
+  β 0,6 (yarma-örtme HTU.GS.2: 0,7 g; OSM ayırmıyor, SEÇİM).
+- Zemin yenilmesi (Zhu 2017 sıvılaşma + Nowicki Jessee 2018 heyelan alansal
+  kaplamaları, birleşik 1 − (1 − c_sıv)(1 − c_hey)): yol boyunca 1 km
+  aralıklı örneklerde c, o noktanın göçen zeminde olma olasılığı; örnekler
+  bağımsız: P_zemin = 1 − Π(1 − c). Göçen zemin üstündeki yol kapalı
+  sayılır (VARSAYIM). Hazus yol eğrileri kalıcı yer değiştirme (PGD) ister
+  (büyük yollar orta hasar medyanı 24 inç, şehir yolları 12 inç, β 0,7);
+  modellerimiz PGD vermez. Bu yüzden zemin kısmı ÜST TAHMİNDİR: her
+  sıvılaşma yolu kapatacak kadar oturma / yanal yayılma üretmez.
+  Kahramanmaraş'ta Amik Ovası'nda yoğun kapanma çıkıyor (2026-11-29).
+- Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin). Haritada P ≥ %20, erişim
+  hesabında P ≥ %50 kapalı (medyan hasar durumu; Monte Carlo yok,
+  CLAUDE.md Bölüm 7).
+- Erişim: hastaneler kritik tesis dosyasından (OSM amenity /
+  healthcare=hospital), en yakın yol köşesine (≤ 5 km) yaklaşma 25 km/sa
+  (OSRM yerleşim yolu hızı). Çok kaynaklı Dijkstra, süre = uzunluk / hız;
+  tek yön kuralları yok sayılır (acil durum aracı), trafik, enkaz ve
+  hastane binası hasarı hesaba girmez (BASİTLEŞTİRME). Şehirler: model
+  sınırındaki GeoNames şehirleri (≥ 15 000 nüfus; çoğunda hastane var, süre
+  farkı küçük). Ağ ölçüsü: her kenarın yarısı bir ucunun durumuna sayılarak
+  hastaneye süresi ≥ 10 dk uzayan ve hastaneden kopan yol uzunluğu (km).
+- Kahramanmaraş 2023 hazır senaryosu (Türkiye yol verisiyle, 2026-11-29):
+  388 774 kenar, 255 949 km; P ≥ %50 545 km (beklenen Σ P·uzunluk
+  1 900 km), köprü (≥ 20 m) 11 412'nin 2'si, tünel 2 274'ün 0'ı; hastaneye
+  süresi ≥ 10 dk uzayan 331 km, kopan 229 km; 1 692 hastane, 122 şehir;
+  hesap ~1 s. DOĞRULANMADI: gözlenmiş yol kapanması verisiyle (KGM
+  raporları) karşılaştırma yapılmadı.
+
 ## Uygulama notları
 
 ### 7.2 Seyahat süreleri (Faz 2)

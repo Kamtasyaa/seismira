@@ -21,6 +21,7 @@ mod infra_ui;
 mod observed_ui;
 mod real_ui;
 mod report;
+mod roads_ui;
 mod spectrum_ui;
 mod user_ui;
 
@@ -447,6 +448,10 @@ pub struct SeismiraApp {
     infra_data: Option<Arc<compute::InfraMap>>,
     /// Kritik tesisler penceresi ve sonuçları ([`infra_ui`]).
     infra: infra_ui::InfraState,
+    /// Yol ağı dosyası (OSM, ODbL); yoksa `None`.
+    roads_data: Option<Arc<compute::RoadMap>>,
+    /// Yol kapanması / hastaneye erişim penceresi ve sonuçları ([`roads_ui`]).
+    roads: roads_ui::RoadsState,
     /// Toplu senaryo penceresi ve sonucu ([`batch_ui`]).
     batch: batch_ui::BatchState,
     /// ESHM20 tehlike haritaları (CC BY 4.0); yoksa `None`.
@@ -580,6 +585,10 @@ impl SeismiraApp {
         let infra_data = compute::load_infra(&paths::data_dir().join("infra").join("infra.sinf"))
             .inspect_err(|e| log::info!("kritik tesis verisi yok: {e}"))
             .ok();
+        // Yol ağı (belleğe eşlenir; yalnızca dizin okunur).
+        let roads_data = compute::load_roads(&paths::data_dir().join("roads").join("roads.sroad"))
+            .inspect_err(|e| log::info!("yol ağı verisi yok: {e}"))
+            .ok();
         // ESHM20 tehlike haritaları (~1,5 MB, belleğe eşlenir; katmanlar
         // ilk kullanımda açılır).
         let hazard_data = {
@@ -655,6 +664,8 @@ impl SeismiraApp {
             vuln,
             infra_data,
             infra: Default::default(),
+            roads_data,
+            roads: Default::default(),
             batch: Default::default(),
             hazard_data,
             theme_mode,
@@ -748,6 +759,7 @@ impl SeismiraApp {
                     self.clock.playing = false;
                 }
                 self.infra.show |= std::env::var("SEISMIRA_SHOW_INFRA").is_ok_and(|v| v == "1");
+                self.roads.show |= std::env::var("SEISMIRA_SHOW_ROADS").is_ok_and(|v| v == "1");
             }
             // `SEISMIRA_BATCH=1`: hazır senaryonun fayında toplu senaryoyu
             // başlatır, pencereyi açar (ekran görüntüsü / deneme).
@@ -843,6 +855,9 @@ impl SeismiraApp {
                 if ui.button(t("menu-infra")).clicked() {
                     self.infra.show = true;
                 }
+                if ui.button(t("menu-roads")).clicked() {
+                    self.roads.show = true;
+                }
                 if ui.button(t("menu-batch")).clicked() {
                     self.batch.show = true;
                 }
@@ -854,6 +869,9 @@ impl SeismiraApp {
                 ui.checkbox(&mut self.show_ground, t("menu-liquefaction"));
                 if self.infra_data.is_some() {
                     ui.checkbox(&mut self.infra.on_map, t("menu-infra-map"));
+                }
+                if self.roads_data.is_some() {
+                    ui.checkbox(&mut self.roads.on_map, t("menu-roads-map"));
                 }
                 self.hazard_menu(ui);
                 ui.menu_button(t("menu-theme"), |ui| {
@@ -1035,6 +1053,7 @@ impl SeismiraApp {
         // Tesis ve istasyon işaretleri şehir kutularının ve açıklamaların
         // ALTINDA (2026-11-27: kutuların üstüne çiziliyordu); etiketleri en son.
         self.draw_hazard(ui, rect);
+        let roads_tip = self.draw_roads(ui, rect);
         let infra_tip = self.draw_infra(ui, rect);
         let observed_tip = self.draw_observed(ui, rect);
         // Şehirler, P işaretleri ve Shindo kutuları.
@@ -1096,7 +1115,7 @@ impl SeismiraApp {
             self.city_card(ui, rect, i, p);
         } else if let Some((i, p)) = self.dev_card(rect) {
             self.city_card(ui, rect, i, p);
-        } else if let Some((text, at)) = infra_tip.or(observed_tip) {
+        } else if let Some((text, at)) = infra_tip.or(observed_tip).or(roads_tip) {
             paint_map_tip(ui, rect, text, at);
         }
 
@@ -1932,6 +1951,7 @@ impl SeismiraApp {
         self.user.inventory_results = None;
         self.spectrum.clear();
         self.infra.results = None;
+        self.roads.results = None;
         self.batch.on_map = false;
         self.clock = Clock {
             speed: self.clock.speed,
@@ -1982,6 +2002,7 @@ impl SeismiraApp {
                 exposure: self.exposure.clone(),
                 vuln: self.vuln.clone(),
                 infra: self.infra_data.clone(),
+                roads: self.roads_data.clone(),
                 ground: self.ground.clone(),
                 tsunami: self.tsunami_data.clone(),
                 quality: self.quality,
@@ -2536,6 +2557,7 @@ impl eframe::App for SeismiraApp {
                     }
                     compute::JobMsg::Inventory(r) => self.user.inventory_results = Some(r),
                     compute::JobMsg::Infra(r) => self.infra.results = Some(r),
+                    compute::JobMsg::Roads(r) => self.roads.results = Some(r),
                     compute::JobMsg::Regions(r, lines) => {
                         self.map.set_region_lines(lines);
                         self.region_events = region_events(&r);
@@ -2622,6 +2644,7 @@ impl eframe::App for SeismiraApp {
         self.observed_update(ui.ctx());
         self.observed_window(ui.ctx());
         self.infra_window(ui.ctx());
+        self.roads_window(ui.ctx());
         self.batch_update(ui.ctx());
         self.batch_window(ui.ctx());
 

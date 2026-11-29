@@ -499,6 +499,36 @@ infra-goto = Show on map
 infra-tip = { $name } ({ $kind }): { $level } · PGA { $pga } g · PGV { $pgv } cm/s
 infra-method = Estimate with this simulation's settings (fault, site, model) at the facility location; for pipelines the most strongly shaken point. The facility's own capacity and damage probability are not computed.
 infra-credit = Data: © OpenStreetMap contributors (ODbL 1.0). Coverage depends on OSM mapping; some facilities may be missing.
+menu-roads = Roads and hospital access…
+menu-roads-map = Roads likely closed
+roads-title = Roads and hospital access
+roads-nodata = Road network data not found (data/roads/roads.sroad). Update the data package.
+roads-start = Start an earthquake to see roads, bridges and tunnels likely to be closed and the travel time from cities to the nearest hospital.
+roads-sum-roads = Roads
+roads-sum-roads-v = { $closed } km likely closed (expected { $expected } km; { $total } km checked)
+roads-sum-bridges = Bridges (≥ 20 m)
+roads-sum-tunnels = Tunnels
+roads-sum-of = { $n } likely closed / { $total }
+roads-sum-hospitals = Hospitals included
+roads-sum-access = Hospital access
+roads-sum-access-v = { $delayed } km of road 10+ min farther, { $cut } km cut off from hospitals ({ $total } km reach a hospital)
+roads-no-ground = No ground failure data: only bridge and tunnel damage is included.
+roads-legend = On the map: thick solid cyan line likely closed (50% or more), dashed possible (20–50%); small square bridge or tunnel.
+roads-on-map = Show on map (probability 20% or more)
+roads-export = Export as CSV
+roads-cities-note = { $n } cities within the model limit: driving time to the nearest hospital (minutes) before and after the earthquake. { $cut } cities cut off from hospitals. Most affected first; click a name to move the map there.
+roads-col-city = City
+roads-col-before = Before (min)
+roads-col-after = After (min)
+roads-col-change = Change (min)
+roads-none = no road
+roads-cut = cut off
+roads-cause-bridge = bridge damage
+roads-cause-tunnel = tunnel damage
+roads-cause-ground = ground failure (liquefaction / landslide)
+roads-tip = Closure probability { $p }% · { $cause } · { $km } km
+roads-method = Method: bridges Hazus 5.1 HWB28 curve, SA(1.0 s); tunnels Hazus HTU, PGA; roads from liquefaction and landslide coverage (a road on failed ground is assumed closed, so this part is an upper estimate). "Closed" = moderate or worse damage (Hazus repair time 9 days or more) with probability 50% or more. Time: OSRM car speeds, one-way rules and traffic ignored; damage to hospital buildings is not included. Results are rough educational estimates.
+roads-credit = Data: © OpenStreetMap contributors (ODbL 1.0). Coverage depends on OSM mapping; residential streets are not included.
 
 # Toplu senaryo (Veri menüsü)
 menu-batch = Batch scenarios…

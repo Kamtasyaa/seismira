@@ -677,6 +677,23 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 - Geliştirme: `SEISMIRA_T=<s>` (saat), `SEISMIRA_SHOW_INFRA=1` (pencere),
   SEISMIRA_PRESET_START ile.
 
+## Yollar ve hastaneye erişim (2026-11-29, v0.1.5)
+
+- Veri → "Yollar ve hastaneye erişim…" penceresi; Görünüm → "Kapanması
+  olası yollar" harita katmanı (varsayılan açık). Hesap zemin yenilmesinden
+  sonra arka planda (~1 s; `seismira_core::roads`, docs/bilim.md 7.11).
+- Pencere: yollar (muhtemelen kapalı km, beklenen km, incelenen km),
+  köprüler ve tüneller (muhtemelen kapalı / toplam), hastane sayısı, ağ
+  ölçüsü (süresi ≥ 10 dk uzayan ve hastaneden kopan km), şehir listesi (en
+  yakın hastaneye önce / sonra dakika, kopanlar önce; ada tıklayınca harita
+  oraya gider), CSV (P ≥ %5 kenarlar + şehirler; ODbL atfı başlıkta).
+- Harita: sarsıntı yola ulaşınca (kenar ortasında ilk S; zamanın saf
+  fonksiyonu) P ≥ %20 kenarlar. Biçim + renk: P ≥ %50 kalın düz, %20–50
+  kesikli; camgöbeği, siyah kenarlı (Shindo'nun sıcak renklerinde seçilsin
+  diye; 2026-11-29 ilk deneme kırmızı / turuncuydu, ızgarada kayboldu);
+  köprü / tünel ortasında küçük kare. Fare üstünde: olasılık, neden, uzunluk.
+- Geliştirme: `SEISMIRA_SHOW_ROADS=1` (pencere), SEISMIRA_PRESET_START ile.
+
 ## Toplu senaryo (2026-11-27)
 
 - Veri → "Toplu senaryo…": sağ paneldeki depremin fayında Mw aralığı,
