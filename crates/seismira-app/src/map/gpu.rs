@@ -135,10 +135,12 @@ impl MapGpu {
             })
         };
         let fill = pipeline(wgpu::PrimitiveTopology::TriangleList, None);
-        let line = pipeline(
-            wgpu::PrimitiveTopology::LineStrip,
-            Some(wgpu::IndexFormat::Uint32),
-        );
+        // Çizgi listesi (dizi + primitive restart DEĞİL): wgpu'nun GL arka
+        // ucunda bazı Windows sürücüleri sabit restart dizinini (u32::MAX)
+        // tanımıyor, diziler tek noktaya giden çizgilerle birleşiyordu
+        // (2026-11-30, gerçek Windows, WGPU_BACKEND=gl). Diziler yüklemede
+        // parça çiftlerine çevrilir ([`strips_to_list`]).
+        let line = pipeline(wgpu::PrimitiveTopology::LineList, None);
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("harita uniform"),
             size: SLOT * MAX_DRAWS as u64,
@@ -195,17 +197,56 @@ fn upload_layer(device: &wgpu::Device, layer: &Layer) -> Option<GpuLayer> {
         contents: bytemuck::cast_slice(&layer.vertices),
         usage: wgpu::BufferUsages::VERTEX,
     });
+    let list;
+    let idx: &[u32] = match layer.kind {
+        LayerKind::Triangles => &layer.indices,
+        LayerKind::LineStrips => {
+            list = strips_to_list(&layer.indices);
+            &list
+        }
+    };
+    if idx.is_empty() {
+        return None;
+    }
     let indices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some(&layer.name),
-        contents: bytemuck::cast_slice(&layer.indices),
+        contents: bytemuck::cast_slice(idx),
         usage: wgpu::BufferUsages::INDEX,
     });
     Some(GpuLayer {
         kind: layer.kind,
         vertices,
         indices,
-        index_count: layer.indices.len() as u32,
+        index_count: idx.len() as u32,
     })
+}
+
+/// [`seismira_core::mapfile::RESTART`] ile ayrılmış çizgi dizilerini çizgi
+/// listesine (ardışık köşe çiftleri) çevirir.
+fn strips_to_list(strips: &[u32]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(strips.len() * 2);
+    for w in strips.windows(2) {
+        if w[0] != seismira_core::mapfile::RESTART && w[1] != seismira_core::mapfile::RESTART {
+            out.extend_from_slice(w);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use seismira_core::mapfile::RESTART;
+
+    #[test]
+    fn dizi_listeye() {
+        assert_eq!(
+            strips_to_list(&[0, 1, 2, RESTART, 3, 4, RESTART, 5, RESTART]),
+            vec![0, 1, 1, 2, 3, 4]
+        );
+        assert!(strips_to_list(&[7]).is_empty());
+        assert!(strips_to_list(&[]).is_empty());
+    }
 }
 
 /// Tek bir katman çizimi.

@@ -51,11 +51,16 @@ fn main() -> eframe::Result {
         system_font_fallback: false,
         ..Default::default()
     };
-    eframe::run_native(
+    let r = eframe::run_native(
         "seismira",
         options,
         Box::new(|cc| Ok(Box::new(app::SeismiraApp::new(cc)))),
-    )
+    );
+    // Windows'ta konsol yok: pencere açılamazsa tek iz log dosyasıdır.
+    if let Err(e) = &r {
+        log::error!("pencere açılamadı: {e}");
+    }
+    r
 }
 
 /// Log hem stderr'e hem de uygulama durum klasöründeki `seismira.log`
@@ -64,7 +69,8 @@ fn main() -> eframe::Result {
 /// Klasör: Linux `~/.local/share/seismira`, macOS
 /// `~/Library/Application Support/seismira`, Windows
 /// `%APPDATA%\seismira\data` (eframe'in kayıt klasörüyle aynı).
-/// Panik iletisi de log'a düşer.
+/// Panik iletisi de log'a düşer. Bir önceki açılışın log'u
+/// `seismira-onceki.log` olarak kalır.
 fn init_logging() {
     use std::io::Write;
 
@@ -90,6 +96,9 @@ fn init_logging() {
     let path = eframe::storage_dir("seismira").map(|d| d.join("seismira.log"));
     let file = path.as_ref().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
+        // Önceki açılışın log'u saklanır (çöken açılıştan sonra yeniden
+        // denenince iz kaybolmasın).
+        let _ = std::fs::rename(p, p.with_file_name("seismira-onceki.log"));
         std::fs::File::create(p).ok()
     });
     let has_file = file.is_some();

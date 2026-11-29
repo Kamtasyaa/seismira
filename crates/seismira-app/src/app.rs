@@ -525,8 +525,19 @@ impl SeismiraApp {
             .and_then(|s| s.get_string(STORAGE_LANG))
             .and_then(|code| Lang::from_code(&code))
             .unwrap_or_else(Lang::from_system);
+        if let Some(rs) = &cc.wgpu_render_state {
+            let i = rs.adapter.get_info();
+            log::info!(
+                "GPU: {} ({:?}, {:?}), sürücü {} {}",
+                i.name,
+                i.backend,
+                i.device_type,
+                i.driver,
+                i.driver_info
+            );
+        }
         let assets = paths::assets_dir();
-        log::info!("veri klasörü: {}", assets.display());
+        log::info!("varlık klasörü: {}", assets.display());
         // Tema: her açılışta koyu (kullanıcı isteği 2026-11-27: açık tema
         // yalnızca o oturum için, hatırlanmaz); geliştirme için
         // `SEISMIRA_THEME=light|dark`.
