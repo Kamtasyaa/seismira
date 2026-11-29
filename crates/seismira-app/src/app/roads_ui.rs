@@ -256,8 +256,10 @@ impl SeismiraApp {
                                             ui.add(
                                                 egui::Label::new(RichText::new(&city.name).small())
                                                     .truncate()
+                                                    .selectable(false)
                                                     .sense(egui::Sense::click()),
                                             )
+                                            .on_hover_cursor(egui::CursorIcon::PointingHand)
                                             .on_hover_text(t("infra-goto"))
                                             .clicked()
                                         })
