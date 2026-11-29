@@ -2,7 +2,8 @@
 """Dağıtılacak temel veri paketini toplar (Faz 10 adım 7; CLAUDE.md Bölüm 12-13).
 
 Çıktı: dist/seismira-data-<sürüm>.tar.zst (içinde `data/` ağacı ve
-`data/MANIFEST.sha256`). Sürüm paketleme iş akışında (.github/workflows/
+`data/MANIFEST.sha256`) ve ayrı ek dist/seismira-roads-<sürüm>.sroad (yol
+ağı; GitHub ek sınırı dosya başına 2 GiB). Sürüm paketleme iş akışında (.github/workflows/
 release.yml) GitHub sürüm eki olarak indirilir ve her platformun ikilisiyle
 birleştirilir; uygulama `data/` klasörünü çalıştırılabilir dosyanın yanında
 arar (crates/seismira-app/src/paths.rs).
@@ -57,7 +58,6 @@ FILES = [
     # ODbL: ayrı dosya, başka veriyle birleştirilmez (kullanıcı kararı
     # 2026-11-27: ana pakette, herkese aynı veri).
     ("infra/infra.sinf", "openstreetmap-infra"),
-    ("roads/roads.sroad", "openstreetmap-roads"),
     # CC BY-NC-SA: ayrı klasör, kendi lisans notu; paket satılamaz (kullanıcı
     # kararı 2026-11-28, CLAUDE.md Bölüm 12–13).
     ("gem/gem.svul", "gem-exposure + gem-vulnerability"),
@@ -96,6 +96,18 @@ def main() -> int:
     # Lisansı ayrı veriler için klasör içi lisans notu (ODbL atıf ve
     # türetilmiş veri tabanı bildirimi; CC BY atfı). Depodaki metinler.
     notices = ROOT / "packaging" / "data-notices"
+    # Yol ağı (~1,1 GB) tar'a girmez: GitHub sürüm eki dosya başına < 2 GiB
+    # (2026-11-30 kullanıcı kararı). Ayrı ek olarak yüklenir, uygulama içinden
+    # indirilir (crates/seismira-app/src/roads_dl.rs; URL, SHA256, SIZE orada
+    # güncellenir). Lisans notu pakette kalır.
+    (out / "data" / "roads").mkdir(parents=True, exist_ok=True)
+    roads_src = DATA / "roads" / "roads.sroad"
+    roads_out = ROOT / "dist" / f"seismira-roads-{version}.sroad"
+    if roads_src.exists():
+        shutil.copy2(roads_src, roads_out)
+        print(f"yol ağı (ayrı ek): {roads_out.relative_to(ROOT)} {roads_out.stat().st_size} bayt sha256 {sha256(roads_out)}")
+    else:
+        print("uyarı: data/roads/roads.sroad yok (python3 scripts/prepare_data.py --roads)")
     for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("roads-LISANS.txt", "roads/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
         shutil.copy2(notices / src, out / "data" / dst)
 

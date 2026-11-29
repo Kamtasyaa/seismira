@@ -20,6 +20,9 @@ pub(super) struct RoadsState {
     pub on_map: bool,
     pub results: Option<Arc<RoadResults>>,
     msg: Option<String>,
+    /// Yol ağı dosyasının indirilmesi (crate::roads_dl).
+    download: Option<crate::roads_dl::Download>,
+    dl_error: Option<String>,
 }
 
 impl Default for RoadsState {
@@ -29,6 +32,8 @@ impl Default for RoadsState {
             on_map: true,
             results: None,
             msg: None,
+            download: None,
+            dl_error: None,
         }
     }
 }
@@ -117,7 +122,73 @@ pub(super) fn summarize(r: &RoadResults) -> Summary {
 }
 
 impl SeismiraApp {
+    /// Süren yol ağı indirmesi bittiyse dosyayı yükler.
+    fn roads_download_poll(&mut self) {
+        let Some(r) = self.roads.download.as_ref().and_then(|d| d.poll()) else {
+            return;
+        };
+        self.roads.download = None;
+        match r.and_then(|p| crate::compute::load_roads(&p)) {
+            Ok(m) => {
+                self.roads_data = Some(m);
+                self.roads.dl_error = None;
+            }
+            Err(e) if e == crate::roads_dl::CANCELLED => {}
+            Err(e) => self.roads.dl_error = Some(e),
+        }
+    }
+
+    /// Yol ağı yokken: açıklama, indirme düğmesi / ilerleme.
+    fn roads_download_ui(&mut self, ui: &mut egui::Ui) {
+        let lang = self.lang;
+        let gb = |b: u64| lang.num(b as f64 / 1e9, 2);
+        ui.label(lang.t("roads-nodata"));
+        ui.add_space(6.0);
+        let st = &mut self.roads;
+        if let Some(d) = &st.download {
+            let done = d.done();
+            let frac = done as f32 / crate::roads_dl::SIZE as f32;
+            let text = match d.phase() {
+                crate::roads_dl::Phase::Hashing => lang.t("roads-dl-hashing"),
+                crate::roads_dl::Phase::Downloading => lang.t_args(
+                    "roads-dl-progress",
+                    &[("done", gb(done)), ("total", gb(crate::roads_dl::SIZE))],
+                ),
+                crate::roads_dl::Phase::Verifying => lang.t("roads-dl-verifying"),
+            };
+            ui.add(egui::ProgressBar::new(frac).text(text));
+            if d.cancelling() {
+                ui.label(RichText::new(lang.t("roads-dl-cancelling")).weak());
+            } else if ui.button(lang.t("roads-dl-cancel")).clicked() {
+                d.cancel();
+            }
+        } else {
+            let label = lang.t_args("roads-dl-button", &[("size", gb(crate::roads_dl::SIZE))]);
+            if ui.button(label).clicked() {
+                st.dl_error = None;
+                st.download = Some(crate::roads_dl::Download::start(ui.ctx().clone()));
+            }
+            if let Some(e) = &st.dl_error {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    lang.t_args("roads-dl-error", &[("err", e.clone())]),
+                );
+            }
+        }
+        ui.add_space(4.0);
+        ui.label(RichText::new(lang.t("roads-dl-note")).small().weak());
+        if let Some(p) = crate::roads_dl::download_path() {
+            ui.label(
+                RichText::new(lang.t_args("roads-dl-where", &[("path", p.display().to_string())]))
+                    .small()
+                    .weak(),
+            );
+        }
+        ui.label(RichText::new(lang.t("roads-credit")).small().weak());
+    }
+
     pub(super) fn roads_window(&mut self, ctx: &egui::Context) {
+        self.roads_download_poll();
         let lang = self.lang;
         let t = |k: &str| lang.t(k);
         let mut open = self.roads.show;
@@ -135,7 +206,7 @@ impl SeismiraApp {
             .default_width(560.0)
             .show(ctx, |ui| {
                 if self.roads_data.is_none() {
-                    ui.label(t("roads-nodata"));
+                    self.roads_download_ui(ui);
                     return;
                 }
                 let st = &mut self.roads;

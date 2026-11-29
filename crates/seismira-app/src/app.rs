@@ -586,9 +586,13 @@ impl SeismiraApp {
             .inspect_err(|e| log::info!("kritik tesis verisi yok: {e}"))
             .ok();
         // Yol ağı (belleğe eşlenir; yalnızca dizin okunur).
-        let roads_data = compute::load_roads(&paths::data_dir().join("roads").join("roads.sroad"))
-            .inspect_err(|e| log::info!("yol ağı verisi yok: {e}"))
-            .ok();
+        // Paketteki / elle konan dosya, yoksa uygulama içinden indirilen
+        // (crate::roads_dl; 2026-11-30'dan beri platform paketinde yok).
+        let roads_data = crate::roads_dl::candidates().iter().find_map(|p| {
+            compute::load_roads(p)
+                .inspect_err(|e| log::info!("yol ağı verisi yok: {e}"))
+                .ok()
+        });
         // ESHM20 tehlike haritaları (~1,5 MB, belleğe eşlenir; katmanlar
         // ilk kullanımda açılır).
         let hazard_data = {

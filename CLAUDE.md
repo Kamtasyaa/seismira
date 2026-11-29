@@ -179,6 +179,9 @@ açılışta yeniden görünür ve Görünüm menüsünden geri açılır.
 - Temel paket için boyut sınırı YOK (2026-11-27 kullanıcı kararı; önceki
   ~750 MB hedefi kaldırıldı; v0.1.0 veri paketi 699 MB). Yine de gereksiz
   büyütme yapılmaz; lisansı gerektiren veriler ayrı dosya, tek pakette.
+- İstisna (2026-11-30 kullanıcı kararı): yol ağı (~1,09 GB) platform
+  paketinde DEĞİL; GitHub sürüm eki dosya başına < 2 GiB. Ayrı ek, uygulama
+  içinden tek tıkla indirilir (roads_dl.rs). Temel veri internetsiz kalır.
 
 ## 13. Lisans
 

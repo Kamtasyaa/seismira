@@ -10,6 +10,11 @@ Arşivi bir klasöre açın. "seismira" (Windows'ta "seismira.exe") dosyası,
 "data" ve "assets" klasörleriyle AYNI klasörde kalmalıdır. İnternet
 gerekmez.
 
+Yol ağı (Veri → Yollar ve hastaneye erişim, ~1,09 GB) paket boyutu sınırı
+yüzünden ayrı dosyadır: o pencerede "Yol ağını indir" düğmesiyle bir kez
+indirilir. İnternetsiz kurulum için sürüm sayfasındaki
+seismira-roads-*.sroad dosyasını data/roads/roads.sroad olarak koyun.
+
 Uygulama İMZASIZDIR (kod imzalama ücretlidir). İşletim sistemi ilk
 açılışta uyarı verir:
 
@@ -57,6 +62,12 @@ INSTALL
 Extract the archive into a folder. Keep "seismira" ("seismira.exe" on
 Windows) in the SAME folder as the "data" and "assets" folders. No
 internet connection is needed.
+
+The road network (Data → Roads and hospital access, ~1.09 GB) is a
+separate file because of the package size limit: download it once with
+the "Download road network" button in that window. For an offline
+install, put seismira-roads-*.sroad from the releases page into
+data/roads/roads.sroad.
 
 The application is UNSIGNED (code signing costs money). The operating
 system warns on first launch:

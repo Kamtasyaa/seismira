@@ -148,8 +148,11 @@ Veri ve analiz / Data and analysis:
 
 Hazır paketler (Windows, macOS Apple Silicon / Intel, Linux):
 [Sürümler / Releases](https://github.com/Kamtasyaa/seismira/releases/latest)
-(her biri ~1,85 GB, açılınca ~1,9 GB). Arşivi açıp `seismira` dosyasını çalıştırmanız
-yeterli; ayrıntılar arşivdeki `KURULUM.txt` dosyasında.
+(v0.1.6'dan itibaren her biri ~0,75 GB; v0.1.5 ~1,85 GB). Arşivi açıp
+`seismira` dosyasını çalıştırmanız yeterli; ayrıntılar arşivdeki
+`KURULUM.txt` dosyasında. Yol ağı (~1,09 GB) GitHub'ın dosya başına 2 GiB
+sınırı yüzünden ayrı dosyadır; uygulamada Veri → Yollar ve hastaneye erişim
+penceresinden tek tıkla indirilir.
 
 Uygulama **imzasızdır** (kod imzalama ücretli): Windows'ta "Ek bilgi →
 Yine de çalıştır", macOS'ta Sistem Ayarları → Gizlilik ve Güvenlik →
@@ -161,7 +164,8 @@ Windows bilgisayarda denenmedi. Sorun görürseniz log dosyasıyla
 
 Prebuilt packages for Windows, macOS and Linux are on the
 [Releases](https://github.com/Kamtasyaa/seismira/releases/latest) page
-(~1.85 GB each). The app is **unsigned**: on Windows choose "More info → Run
+(~0.75 GB each from v0.1.6; the ~1.09 GB road network is a separate
+file, downloaded in the app from Data → Roads and hospital access). The app is **unsigned**: on Windows choose "More info → Run
 anyway"; on macOS use System Settings → Privacy & Security → "Open
 Anyway". See `KURULUM.txt` in the archive.
 

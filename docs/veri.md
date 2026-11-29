@@ -471,8 +471,16 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
 ## Yol ağı: OpenStreetMap (2026-11-29, v0.1.5)
 
 - Kritik tesislerle aynı karar: ODbL verisi AYRI dosya
-  (`data/roads/roads.sroad`), ana veri paketinde, klasörde LISANS.txt
-  (packaging/data-notices/roads-LISANS.txt). Atıf uygulamada pencerede,
+  (`data/roads/roads.sroad`), veri paketinde (data-v0.3.0), klasörde LISANS.txt
+  (packaging/data-notices/roads-LISANS.txt).
+  2026-11-30 kullanıcı kararı: platform paketlerine GİRMEZ (GitHub sürüm eki
+  dosya başına < 2 GiB; paketler 1,85 GB'a ulaşmıştı). Ayrı ek
+  `seismira-roads-20261129.sroad` (data-v0.3.0 sürümünde, sha256 3e408401…),
+  uygulamada Yollar penceresinden indirilir (roads_dl.rs: Range ile sürdürme,
+  SHA256, uygulama durum klasörüne). LISANS.txt pakette kalır. Sonraki veri
+  sürümlerinde package_data.py yol ağını tar'a koymaz, ayrı
+  `seismira-roads-<sürüm>.sroad` yazar (roads_dl.rs URL / SHA256 / SIZE
+  elle güncellenir). Atıf uygulamada pencerede,
   CSV başlığında ve Veri Kaynakları sayfasında (SOURCES.toml
   "openstreetmap-roads").
 - Kaynak: Geofabrik kıta özütleri (scripts/fetch_roads.py). Tam özüt

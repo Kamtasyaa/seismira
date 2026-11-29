@@ -84,6 +84,12 @@ jobs:
           tar --zstd -xf "dist/$DATA_FILE" -C dist/common
           rm "dist/$DATA_FILE"
           (cd dist/common && sha256sum --check --quiet data/MANIFEST.sha256)
+          # Yol ağı (~1,09 GB) platform paketine girmez: GitHub ek sınırı
+          # dosya başına 2 GiB. Ayrı ek (data-v0.3.0: seismira-roads-*.sroad);
+          # uygulama içinden indirilir (crates/seismira-app/src/roads_dl.rs).
+          rm -f dist/common/data/roads/roads.sroad
+          (cd dist/common && { grep -v "  data/roads/roads.sroad\$" data/MANIFEST.sha256 || true; } > m \
+            && mv m data/MANIFEST.sha256)
           # Depodaki küçük dosyalar kodla birlikte değişir (atıf listesi,
           # veri paketinden sonra eklenen kararlı kıta içi bölgeler): paketteki
           # eskisinin yerine geçer ya da eklenir, MANIFEST satırı yenilenir.
