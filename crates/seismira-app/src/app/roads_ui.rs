@@ -49,7 +49,7 @@ fn minutes(lang: crate::i18n::Lang, s: f64) -> String {
 }
 
 /// Şehir satırının sıralama anahtarı: kopanlar önce, sonra artış (dk).
-fn severity(a: &seismira_core::roads::Access) -> f64 {
+pub(super) fn severity(a: &seismira_core::roads::Access) -> f64 {
     if !a.before_s.is_finite() {
         return -1.0;
     }
@@ -74,17 +74,17 @@ fn cause_key(e: &Edge, s: &EdgeState) -> &'static str {
 }
 
 /// Özet sayıları.
-struct Summary {
-    km_total: f64,
-    km_closed: f64,
-    km_expected: f64,
-    bridges: usize,
-    bridges_closed: usize,
-    tunnels: usize,
-    tunnels_closed: usize,
+pub(super) struct Summary {
+    pub km_total: f64,
+    pub km_closed: f64,
+    pub km_expected: f64,
+    pub bridges: usize,
+    pub bridges_closed: usize,
+    pub tunnels: usize,
+    pub tunnels_closed: usize,
 }
 
-fn summarize(r: &RoadResults) -> Summary {
+pub(super) fn summarize(r: &RoadResults) -> Summary {
     let mut s = Summary {
         km_total: 0.0,
         km_closed: 0.0,

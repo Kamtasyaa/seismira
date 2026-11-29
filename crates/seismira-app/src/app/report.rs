@@ -348,6 +348,101 @@ impl SeismiraApp {
             ));
         }
 
+        // Yollar ve hastaneye erişim.
+        if let Some(r) = &self.roads.results {
+            let sm = super::roads_ui::summarize(r);
+            b.push(Block::H2(t("roads-title")));
+            b.push(Block::List(vec![
+                format!(
+                    "{}: {}",
+                    t("roads-sum-roads"),
+                    lang.t_args(
+                        "roads-sum-roads-v",
+                        &[
+                            ("closed", n0(sm.km_closed)),
+                            ("expected", n0(sm.km_expected)),
+                            ("total", n0(sm.km_total)),
+                        ],
+                    )
+                ),
+                format!(
+                    "{}: {}",
+                    t("roads-sum-bridges"),
+                    lang.t_args(
+                        "roads-sum-of",
+                        &[
+                            ("n", n0(sm.bridges_closed as f64)),
+                            ("total", n0(sm.bridges as f64))
+                        ],
+                    )
+                ),
+                format!(
+                    "{}: {}",
+                    t("roads-sum-tunnels"),
+                    lang.t_args(
+                        "roads-sum-of",
+                        &[
+                            ("n", n0(sm.tunnels_closed as f64)),
+                            ("total", n0(sm.tunnels as f64))
+                        ],
+                    )
+                ),
+                format!(
+                    "{}: {}",
+                    t("roads-sum-access"),
+                    lang.t_args(
+                        "roads-sum-access-v",
+                        &[
+                            ("delayed", n0(r.km_delayed)),
+                            ("cut", n0(r.km_cut)),
+                            ("total", n0(r.km_reachable)),
+                        ],
+                    )
+                ),
+            ]));
+            if let Ok(layer) = &self.cities {
+                let mut rows: Vec<&crate::compute::CityAccess> = r
+                    .cities
+                    .iter()
+                    .filter(|c| super::roads_ui::severity(&c.access) > 0.0)
+                    .collect();
+                rows.sort_by(|a, c| {
+                    super::roads_ui::severity(&c.access)
+                        .total_cmp(&super::roads_ui::severity(&a.access))
+                });
+                let m = |x: f64| {
+                    if x.is_finite() {
+                        n0(x / 60.0)
+                    } else {
+                        t("roads-cut")
+                    }
+                };
+                let rows: Vec<Vec<String>> = rows
+                    .iter()
+                    .take(15)
+                    .filter_map(|c| {
+                        let city = layer.cities.get(c.city)?;
+                        Some(vec![
+                            city.name.clone(),
+                            m(c.access.before_s),
+                            m(c.access.after_s),
+                        ])
+                    })
+                    .collect();
+                if !rows.is_empty() {
+                    b.push(Block::Table(
+                        ["roads-col-city", "roads-col-before", "roads-col-after"]
+                            .iter()
+                            .map(|k| t(k))
+                            .collect(),
+                        rows,
+                    ));
+                }
+            }
+            b.push(Block::P(t("roads-method")));
+            b.push(Block::P(t("roads-credit")));
+        }
+
         // Tsunami.
         if let Some(ts) = &self.tsunami {
             b.push(Block::H2(t("report-tsunami")));
