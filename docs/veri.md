@@ -499,7 +499,7 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   kenar (kıta sınırında tekrar eden 1 999 822 kenar ayıklandı), 34,9 milyon
   km (motorway 1,25; trunk 2,02; primary 2,53; secondary 3,80; tertiary
   8,01; unclassified 17,25 milyon km), köprü ≥ 20 m 2 375 828; .sroad
-  1 085 889 794 bayt (~1,09 GB; birleştirme 141 s, en çok ~9 GB bellek).
+  1 085 889 794 bayt (~1,09 GB; birleştirme 141 s, 12 GB bellek sınırıyla).
   Uygulama dosyayı belleğe eşler (mmap), yalnızca depremin çevresindeki
   döşemeler açılır: hazır senaryolarda yol hesabı 1,2–4,3 s (Kumamoto en
   yoğun: 1,43 milyon kenar). Boyutun yarıya yakını unclassified; paket
