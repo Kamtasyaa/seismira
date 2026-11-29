@@ -23,9 +23,9 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  DATA_TAG: data-v0.2.0
-  DATA_FILE: seismira-data-v0.2.0.tar.zst
-  DATA_SHA256: fed8e5e2932f4448866e5e03e1be22623ea7ec415763dc6762afff85840b63c7
+  DATA_TAG: data-v0.3.0
+  DATA_FILE: seismira-data-v0.3.0.tar.zst
+  DATA_SHA256: 9413f2e3c9636ecc53e5c6533516258011a65a6c2b0b041d1cb8f416fc40ac5f
 
 permissions:
   contents: write
@@ -66,6 +66,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
+      - name: Disk yeri (veri paketi ~1,8 GB; 4 arşiv + açılmış kopya ~11 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
@@ -78,6 +82,7 @@ jobs:
           echo "$DATA_SHA256  dist/$DATA_FILE" | sha256sum --check
           mkdir -p dist/common
           tar --zstd -xf "dist/$DATA_FILE" -C dist/common
+          rm "dist/$DATA_FILE"
           (cd dist/common && sha256sum --check --quiet data/MANIFEST.sha256)
           # Depodaki küçük dosyalar kodla birlikte değişir (atıf listesi,
           # veri paketinden sonra eklenen kararlı kıta içi bölgeler): paketteki
@@ -113,6 +118,7 @@ jobs:
           done
           sha256sum seismira-*.tar.gz seismira-*.zip > SHA256SUMS.txt
           ls -la
+          df -h /
       - name: Taslak sürüm
         run: |
           gh release create "$TAG" --draft --title "Seismira $TAG" \

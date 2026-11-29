@@ -3,7 +3,7 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
-## v0.1.5 (TASLAK, yayımlanmadı)
+## v0.1.5
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
 Unsigned build; see KURULUM.txt in the archive. **Yeni veri paketi gerekir /
@@ -30,6 +30,15 @@ Yeni özellikler
   %3 (aynı zemin verisiyle)
 - Liquefaction: river network definition now matches the source of the Zhu
   et al. (2017) model (HydroSHEDS threshold)
+- Kritik tesisler ve yollar penceresinde tıklanabilir adlarda el imleci
+- Pointing-hand cursor on clickable names in the critical facilities and
+  roads windows
+
+Veri paketi data-v0.3.0 (1,82 GB): dünya yol ağı (OpenStreetMap, 29 Kasım
+2026; data/roads/ + LISANS.txt) ve yeni sıvılaşma katmanı.
+Data package data-v0.3.0 (1.82 GB): world road network (OpenStreetMap,
+29 November 2026; data/roads/ + LISANS.txt) and the updated liquefaction
+layer.
 
 ## v0.1.4
 
