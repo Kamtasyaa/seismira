@@ -35,6 +35,9 @@ offline.
 - **Yer hareketi:** sığ kabukta dört NGA-West2 modelinin (ASK14, BSSA14,
   CB14, CY14) eşit ağırlıklı ortalaması, dalma-batmada Parker vd. (2020;
   bölgesel katsayılarla), ak135 seyahat süreleri, USGS Vs30 zemin haritası.
+  Sağ panelden model ağırlıkları değiştirilebilir, Akkar, Sandıkkaya ve
+  Bommer (2014) Avrupa–Orta Doğu modeli eklenebilir. / Ground-motion model
+  weights are adjustable; Akkar et al. (2014) can be added.
 - **Şiddet:** JMA Shindo (0–7) ya da MMI (Worden vd. 2012), şehir
   kutuları, il / eyalet vurgusu, ±1σ belirsizlik aralığı.
 - **Varsayımsal erken uyarı** (JMA ölçütü) ve bildirim akışı.
@@ -55,8 +58,10 @@ offline.
 - **Gerçek depremler (isteğe bağlı, internet):** USGS ve EMSC'den son 30
   günün depremleri; seçileni senaryo olarak yükleme (USGS'te ShakeMap
   kırılma modelinden çok parçalı iz ya da fay düzlemi, kırılmaya uyan
-  moment tensörü düzlemi; Slab2 ile ortam tahmini). Yalnızca istenince
-  bağlanır. / Recent earthquakes from USGS and EMSC, loadable as scenarios.
+  moment tensörü düzlemi; Slab2 ile ortam tahmini) ve ShakeMap istasyon
+  kayıtlarıyla karşılaştırma. Yalnızca istenince bağlanır. / Recent
+  earthquakes from USGS and EMSC, loadable as scenarios and comparable
+  with ShakeMap station records.
 - **Otomatik rapor:** dışa aktarmada Markdown ve tarayıcıda yazdırılabilir
   HTML (PDF için "Yazdır"): deprem, en çok etkilenen şehirler ve iller,
   hasar, zemin yenilmesi, tsunami, erken uyarı, sınırlar, kaynaklar. /
@@ -66,8 +71,23 @@ offline.
   (EPSG:4326; QGIS / ArcGIS). / Export shaking GeoTIFFs, city and region
   CSVs and GeoJSON layers.
 - **Bina hasarı:** Türkiye ve Avrupa için ESRM20 (hasar durumları);
-  Japonya, ABD, Meksika ve dünya için isteğe bağlı GEM paketi (ortalama
-  hasar oranı).
+  Japonya, ABD, Meksika ve dünya için GEM bina stoku ve zafiyet modelleri
+  (ortalama hasar oranı; veri paketinde ayrı klasör, CC BY-NC-SA).
+- **Kritik tesisler:** hastane, köprü, viyadük, baraj, trafo merkezi ve
+  doğalgaz hatlarında tahmini sarsıntı; türe göre özet, sıralı liste, CSV,
+  haritada işaretler (dünya geneli, OpenStreetMap). / Estimated shaking at
+  critical facilities worldwide.
+- **Yollar ve hastaneye erişim:** köprü ve tünel hasarı, sıvılaşma,
+  heyelan ve fay atımıyla kapanması olası yollar; şehirlerden en yakın
+  hastaneye süre (önce / sonra) ve hastaneden kopan yol ağı (dünya yol
+  ağı, OpenStreetMap; yöntem Hazus 5.1). / Road closures and hospital
+  access times (world road network).
+- **Tehlike haritası (ESHM20):** Avrupa ve Türkiye için 50 yılda %10 ve %2
+  aşılma olasılıklı PGA ve spektral ivme; tepki spektrumunda eş tehlike
+  spektrumu. / ESHM20 hazard maps and uniform hazard spectra.
+- **Toplu senaryo:** bir fay üzerinde büyüklük aralığında çok sayıda
+  deprem, ortalama ve en kötü şiddet haritası. / Batch scenarios on one
+  fault with mean and worst-case maps.
 - **Zemin yenilmesi:** sıvılaşma (Zhu vd. 2017) ve heyelan (Nowicki
   Jessee vd. 2018), USGS sarı uyarı eşiğiyle ~25 km'lik kareler.
 - **Tsunami:** Okada (1985) taban deformasyonu, fast marching varış
@@ -76,16 +96,17 @@ offline.
 - **8 hazır senaryo** (doğrulama depremleri): 2023 Kahramanmaraş, 1999
   İzmit, 2016 Kumamoto, 2019 Ridgecrest, 2011 Tōhoku, 2024 Noto, 2010
   Maule, 2017 Puebla.
-- Türkçe ve İngilizce arayüz, çok yazı sistemli metin (Noto yazı
-  tipleri), "hareketi azalt" ayarı, WCAG AA kontrastı, kalite ayarı.
+- Türkçe ve İngilizce arayüz, koyu ve açık tema, çok yazı sistemli metin
+  (Noto yazı tipleri), "hareketi azalt" ayarı, WCAG AA kontrastı, kalite
+  ayarı.
 
 Her formül yayımlanmış kaynağından alınır ve birim testiyle denetlenir;
 sonuçlar gerçek depremlerle karşılaştırılır (`docs/dogrulama.md`).
 Every formula comes from its published source with unit tests; results
 are validated against real earthquakes (`docs/dogrulama.md`).
 
-Durum: son sürüm **v0.1.3** (2026-11-26; ilk sürüm v0.1.0, 2026-11-23). Geliştirme sürüyor.
-Status: latest release **v0.1.3** (2026-11-26; first release v0.1.0,
+Durum: son sürüm **v0.1.5** (2026-11-29; ilk sürüm v0.1.0, 2026-11-23). Geliştirme sürüyor.
+Status: latest release **v0.1.5** (2026-11-29; first release v0.1.0,
 2026-11-23). Development continues.
 
 ## Eklenecekler / Roadmap
@@ -100,16 +121,6 @@ Sismoloji ve yapı / Seismology and structures:
 - **Eurocode 8 tasarım spektrumu:** tepki spektrumu penceresinde TBDY-2018'in
   yanında EC8. / Eurocode 8 design spectrum next to TBDY-2018.
 
-Altyapı / Infrastructure:
-
-- **Kritik tesisler:** hastane, köprü, viyadük, baraj, doğalgaz hattı ve
-  trafo merkezleri (OpenStreetMap verisi ya da kullanıcı dosyası); her
-  noktanın PGA / PGV listesi. / Lifelines and critical facilities with
-  their PGA / PGV.
-- **Yol kapanması ve erişim:** heyelan ve yıkım yoğunluğuna göre
-  kapanabilecek ana yollar, hastaneye ulaşım süresine etkisi. / Road
-  closures and hospital access times.
-
 Veri ve analiz / Data and analysis:
 
 - **AFAD deprem listesi:** gerçek depremler penceresine AFAD kaynağı
@@ -121,7 +132,6 @@ Veri ve analiz / Data and analysis:
 
 ### Normal öncelik / Normal
 
-- Açık (beyaz) tema. / Light theme.
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler. /
   Visual polish.
 - Yeni arayüz dilleri (Japonca, İspanyolca…). / More UI languages.
@@ -138,7 +148,7 @@ Veri ve analiz / Data and analysis:
 
 Hazır paketler (Windows, macOS Apple Silicon / Intel, Linux):
 [Sürümler / Releases](https://github.com/Kamtasyaa/seismira/releases/latest)
-(her biri ~690 MB, açılınca ~730 MB). Arşivi açıp `seismira` dosyasını çalıştırmanız
+(her biri ~1,85 GB, açılınca ~1,9 GB). Arşivi açıp `seismira` dosyasını çalıştırmanız
 yeterli; ayrıntılar arşivdeki `KURULUM.txt` dosyasında.
 
 Uygulama **imzasızdır** (kod imzalama ücretli): Windows'ta "Ek bilgi →
@@ -151,7 +161,7 @@ Windows bilgisayarda denenmedi. Sorun görürseniz log dosyasıyla
 
 Prebuilt packages for Windows, macOS and Linux are on the
 [Releases](https://github.com/Kamtasyaa/seismira/releases/latest) page
-(~690 MB each). The app is **unsigned**: on Windows choose "More info → Run
+(~1.85 GB each). The app is **unsigned**: on Windows choose "More info → Run
 anyway"; on macOS use System Settings → Privacy & Security → "Open
 Anyway". See `KURULUM.txt` in the archive.
 
@@ -169,7 +179,9 @@ cargo run --release -p seismira-app
 Zemin yenilmesi katmanları için (büyük indirme, ~3,6 GB) / for the ground
 failure layers (large download): `python3 scripts/prepare_data.py --ground`.
 GEM paketi (CC BY-NC-SA, ticari kullanım yok) / GEM package:
-`python3 scripts/prepare_data.py --gem`. Dağıtım veri paketi / release
+`python3 scripts/prepare_data.py --gem`. Kritik tesisler ve yol ağı
+(OpenStreetMap, ~90 GB indirme) / critical facilities and road network:
+`--infra`, `--roads`. Dağıtım veri paketi / release
 data bundle: `python3 scripts/package_data.py <sürüm>`.
 
 ## Veri talepleri / Data requests
