@@ -56,6 +56,10 @@ SOURCES = {
     "fr": "https://download.openstreetmap.fr/extracts/{}.osm.pbf",
 }
 FR_NAME = {"australia-oceania": "oceania"}
+# Paralel süzme kolu sayısı (her biri ~2 GB bellek, tek çekirdek).
+WORKERS = 3
+# İndirme sonrası diskte bırakılacak pay (bayt): süzülmüş çıktı ve kenarlar.
+DISK_MARGIN = 0
 HIGHWAY = {
     "motorway", "trunk", "primary", "secondary", "tertiary",
     "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link",
@@ -105,6 +109,32 @@ def main() -> int:
         source = args[i + 1]
         del args[i:i + 2]
     regions = args or REGIONS
+    # İndirme TEK TEK (bağlantı paylaşılmaz); inen bölgelerin süzülmesi ve
+    # kenar çıkarımı WORKERS kolda paralel (süzme tek çekirdekli, darboğaz
+    # oydu: ~2,5 dk/GB). Disk: sıradaki dosya için yer yoksa indirme bekler.
+    import concurrent.futures
+    import shutil
+    import threading
+
+    lock = threading.Lock()
+
+    def process(region, pbf, out, modified, url):
+        digest = sha256(pbf)
+        t1 = time.time()
+        subprocess.run([py, "-I", "-c", FILTER, str(pbf), str(out), ",".join(sorted(HIGHWAY))],
+                       check=True)
+        pbf.unlink()
+        print(f"{region}: yollar {out.stat().st_size / 1e6:.0f} MB, {time.time() - t1:.0f} s",
+              flush=True)
+        with lock, open(manifest, "a") as f:
+            f.write(f"{region} {modified} {digest} {url}\n")
+        e = RAW / f"roads-{region}.edges"
+        subprocess.run([py, "-I", str(ROOT / "scripts" / "gen_roads.py"), str(out), str(e)],
+                       check=True)
+        print(f"{region}: kenarlar hazır", flush=True)
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS)
+    futures = []
     for region in regions:
         out = RAW / f"roads-{region}.osm.pbf"
         if region in done and out.exists():
@@ -116,9 +146,14 @@ def main() -> int:
         req = urllib.request.Request(url, headers=UA, method="HEAD")
         with urllib.request.urlopen(req) as r:
             modified = r.headers.get("Last-Modified", "?").replace(" ", "_")
+            need = int(r.headers.get("Content-Length", "0"))
+        have = pbf.stat().st_size if pbf.exists() else 0
+        while shutil.disk_usage(RAW).free < need - have + DISK_MARGIN:
+            print(f"{region}: disk yeri bekleniyor", flush=True)
+            time.sleep(60)
         t0 = time.time()
         print(f"{region}: indiriliyor ({modified}, {url})", flush=True)
-        # Kesilirse kaldığı yerden sürer (-C -), yeniden dener; Geofabrik'in
+        # Kesilirse kaldığı yerden sürer (-C -), yeniden dener; kaynağın
         # .md5 özetiyle doğrulanır (bozuksa silinip baştan).
         for attempt in range(3):
             subprocess.run(
@@ -136,16 +171,11 @@ def main() -> int:
         else:
             raise SystemExit(f"{region}: indirilemedi")
         size = pbf.stat().st_size / 1e9
-        print(f"{region}: indi {size:.2f} GB, {time.time() - t0:.0f} s; süzülüyor", flush=True)
-        digest = sha256(pbf)
-        t1 = time.time()
-        subprocess.run([py, "-I", "-c", FILTER, str(pbf), str(out), ",".join(sorted(HIGHWAY))],
-                       check=True)
-        pbf.unlink()
-        print(f"{region}: yollar {out.stat().st_size / 1e6:.0f} MB, {time.time() - t1:.0f} s",
-              flush=True)
-        with open(manifest, "a") as f:
-            f.write(f"{region} {modified} {digest} {url}\n")
+        print(f"{region}: indi {size:.2f} GB, {time.time() - t0:.0f} s; süzme sırada", flush=True)
+        futures.append(pool.submit(process, region, pbf, out, modified, url))
+    pool.shutdown(wait=True)
+    for f in futures:
+        f.result()  # bir kol hata verdiyse burada durur
     if args:
         return 0
     edges = []

@@ -417,7 +417,7 @@ id = "openstreetmap-infra"
 name = "OpenStreetMap kritik tesisler (hastane, köprü, viyadük, baraj, trafo merkezi, doğalgaz hattı)"
 url = "https://www.openstreetmap.org/copyright"
 license = "ODbL-1.0"
-attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; özütler Geofabrik GmbH (download.geofabrik.de)."
+attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kıta özütleri Geofabrik GmbH (download.geofabrik.de) ve OpenStreetMap France (download.openstreetmap.fr)."
 modified = true            # etiket süzgeci, temsil noktası, köprü ayıklama (< 20 m, ikiz), boru hattı sadeleştirme; AYRI dosya (başka veriyle birleştirilmez)
 license_checked = "2026-11-27"
 snapshot = "Geofabrik kıta özütleri (*-latest.osm.pbf), 26–27 Kasım 2026; SHA256 aşağıda ve data/raw/osm/manifest.txt (scripts/fetch_infra.py)"
@@ -437,10 +437,10 @@ id = "openstreetmap-roads"
 name = "OpenStreetMap yol ağı (motorway … tertiary, _link, unclassified; köprü / tünel bayrağı)"
 url = "https://www.openstreetmap.org/copyright"
 license = "ODbL-1.0"
-attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; özütler Geofabrik GmbH (download.geofabrik.de)."
+attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kıta özütleri Geofabrik GmbH (download.geofabrik.de) ve OpenStreetMap France (download.openstreetmap.fr)."
 modified = true            # sınıf süzgeci, kavşakta bölme, ~30 m sadeleştirme, yalnızca sınıf / köprü / tünel / hız; AYRI dosya (başka veriyle birleştirilmez)
 license_checked = "2026-11-29"
-snapshot = "Geofabrik kıta özütleri (*-latest.osm.pbf), 29 Kasım 2026; tarih ve SHA256 data/raw/osm/roads-manifest.txt (scripts/fetch_roads.py); dünya paketi üretilince buraya yazılacak"
+snapshot = "OSM kıta özütleri, 29 Kasım 2026 indirmesi: antarctica, central-america, australia-oceania Geofabrik *-latest.osm.pbf (2026-11-29); africa, south-america, north-america, europe (2026-11-29), asia (2026-11-27), russia (2026-11-19) download.openstreetmap.fr/extracts/. Her özütün Last-Modified tarihi ve SHA256'sı data/raw/osm/roads-manifest.txt (scripts/fetch_roads.py). Dünya paketi: 65 796 592 kenar, 34,9 milyon km, 1 085 889 794 bayt"
 files = "data/roads/roads.sroad"
 
 [[dataset]]

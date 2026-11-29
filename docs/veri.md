@@ -494,9 +494,16 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
 - Türkiye denemesi (Geofabrik turkey-latest, md5 aeeec6dd…, 2026-11-29):
   485 570 yol → 799 412 kenar, 475 859 km (motorway 8 632, trunk 50 429,
   primary 18 338, secondary 46 843, tertiary 236 468, unclassified
-  115 150 km); köprü ≥ 20 m 23 762; .sroad 15,8 MB. Dünya paketi boyutu
-  indirme bitince ölçülecek (kaba tahmin birkaç yüz MB; gerekirse
-  unclassified dışarıda bırakılabilir).
+  115 150 km); köprü ≥ 20 m 23 762; .sroad 15,8 MB.
+- Dünya paketi (2026-11-29; özüt tarihleri SOURCES.toml'da): 65 796 592
+  kenar (kıta sınırında tekrar eden 1 999 822 kenar ayıklandı), 34,9 milyon
+  km (motorway 1,25; trunk 2,02; primary 2,53; secondary 3,80; tertiary
+  8,01; unclassified 17,25 milyon km), köprü ≥ 20 m 2 375 828; .sroad
+  1 085 889 794 bayt (~1,09 GB; birleştirme 141 s, en çok ~9 GB bellek).
+  Uygulama dosyayı belleğe eşler (mmap), yalnızca depremin çevresindeki
+  döşemeler açılır: hazır senaryolarda yol hesabı 1,2–4,3 s (Kumamoto en
+  yoğun: 1,43 milyon kenar). Boyutun yarıya yakını unclassified; paket
+  küçültülmek istenirse ilk aday o (kırsal erişim zayıflar).
 - Yöntem kaynakları (veri değil, katsayı): Hazus 5.1 tabloları SimCenter
   DLML'den (BSD-3) ve OSRM araç profili (BSD-2): yerel kopyalar
   data/raw/refs/hazus/, data/raw/refs/osrm/ (depoda değil).
