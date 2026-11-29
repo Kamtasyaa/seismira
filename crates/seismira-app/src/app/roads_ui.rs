@@ -60,6 +60,9 @@ pub(super) fn severity(a: &seismira_core::roads::Access) -> f64 {
 }
 
 fn cause_key(e: &Edge, s: &EdgeState) -> &'static str {
+    if s.p_fault >= s.p_struct && s.p_fault >= s.p_ground {
+        return "roads-cause-fault";
+    }
     if s.p_struct >= s.p_ground {
         if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
             "roads-cause-bridge"
@@ -311,7 +314,7 @@ impl SeismiraApp {
         let mut s = String::from(
             "# Seismira yol kapanması / road closure. EĞİTİM SİMÜLASYONU / EDUCATIONAL SIMULATION.\n\
              # Veri / data: © OpenStreetMap contributors (ODbL 1.0); Hazus 5.1 (FEMA) via SimCenter DLML; OSRM car profile speeds\n\
-             class,bridge,tunnel,length_m,p_closed,p_structure,p_ground,im_g,mid_lon,mid_lat\n",
+             class,bridge,tunnel,length_m,p_closed,p_structure,p_ground,p_fault,im_g,mid_lon,mid_lat\n",
         );
         for (e, st) in r.edges.iter().zip(&r.states) {
             if st.p_closed < 0.05 {
@@ -320,7 +323,7 @@ impl SeismiraApp {
             let m = e.midpoint();
             let _ = writeln!(
                 s,
-                "{},{},{},{:.0},{:.3},{:.3},{:.3},{:.3},{:.5},{:.5}",
+                "{},{},{},{:.0},{:.3},{:.3},{:.3},{:.3},{:.3},{:.5},{:.5}",
                 e.class.code(),
                 u8::from(e.is_bridge()),
                 u8::from(e.is_tunnel()),
@@ -328,6 +331,7 @@ impl SeismiraApp {
                 st.p_closed,
                 st.p_struct,
                 st.p_ground,
+                st.p_fault,
                 st.im_g,
                 m.0,
                 m.1

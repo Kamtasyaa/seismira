@@ -525,9 +525,10 @@ roads-none = no road
 roads-cut = cut off
 roads-cause-bridge = bridge damage
 roads-cause-tunnel = tunnel damage
+roads-cause-fault = surface faulting (rupture crosses the road)
 roads-cause-ground = ground failure (liquefaction / landslide)
 roads-tip = Closure probability { $p }% · { $cause } · { $km } km
-roads-method = Method: bridges Hazus 5.1 HWB28 curve, SA(1.0 s); tunnels Hazus HTU, PGA; roads from liquefaction and landslide coverage (a road on failed ground is assumed closed, so this part is an upper estimate). "Closed" = moderate or worse damage (Hazus repair time 9 days or more) with probability 50% or more. Time: OSRM car speeds, one-way rules and traffic ignored; damage to hospital buildings is not included. Results are rough educational estimates.
+roads-method = Method: bridges Hazus 5.1 HWB28 curve, SA(1.0 s); tunnels Hazus HTU, PGA; roads crossing the fault trace from the average slip (Wells & Coppersmith 1994) with the Hazus permanent displacement curve; roads from liquefaction and landslide coverage (a road on failed ground is assumed closed, so this part is an upper estimate). "Closed" = moderate or worse damage (Hazus repair time 9 days or more) with probability 50% or more. Time: OSRM car speeds, one-way rules and traffic ignored; damage to hospital buildings is not included. Results are rough educational estimates.
 roads-credit = Data: © OpenStreetMap contributors (ODbL 1.0). Coverage depends on OSM mapping; residential streets are not included.
 
 # Toplu senaryo (Veri menüsü)

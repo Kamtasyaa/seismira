@@ -20,7 +20,13 @@
 //!   olasılığı; göçen zemin üstündeki yol kapalı sayılır (VARSAYIM; Hazus
 //!   yol eğrileri kalıcı yer değiştirme ister, modellerimiz yalnızca
 //!   kaplama verir). Örnekler bağımsız: P = 1 − Π(1 − c).
-//! - Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin).
+//! - Yüzey faylanması: kırığın üst kenarı yüzeydeyse (ztor ≤
+//!   [`SURFACE_ZTOR_KM`], SEÇİM; Mw ≥ [`SURFACE_MIN_MW`]) izi kesen kenarlarda kalıcı yer değiştirme = ortalama
+//!   atım (Wells & Coppersmith 1994, Tablo 2B, log AD = a + b·M), Hazus 5.1
+//!   PGD eğrileriyle: büyük yol HRD.GF.1 (orta 24 inç), diğer yol HRD.GF.2
+//!   (orta 12 inç), β 0,7; köprü HWB.GF (orta 3,9 inç, β 0,2). Dağılım
+//!   √(β² + σ_ln AD²).
+//! - Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin)(1 − P_fay).
 //!
 //! Erişim: hastanelerden çok kaynaklı Dijkstra (süre), önce tüm yollar
 //! açık, sonra P ≥ [`CLOSED_P`] kenarlar kapalı. Hız: OSRM araç profili
@@ -64,6 +70,64 @@ pub const HWB28_BETA: f64 = 0.6;
 /// Hazus 5.1 HTU.GS.1 orta hasar medyanı, PGA (g) ve β.
 pub const HTU1_MODERATE_PGA_G: f64 = 0.8;
 pub const HTU1_BETA: f64 = 0.6;
+
+/// Yüzeye ulaşan kırık: parça üst kenarı en çok bu derinlikte (km). SEÇİM
+/// (kaynaklı bir eşik değil): kırık geometrisi üst kenarı hiposantr
+/// derinliğinden kurar (ztor = derinlik − ½·genişlik·sin eğim); 2023
+/// Kahramanmaraş Mw 7,8 yüzeyi yırttığı halde modelde ztor ≈ 1 km çıkıyor.
+/// Birkaç km'lik sığ örtüde atım yüzeye taşınır kabul edilir.
+pub const SURFACE_ZTOR_KM: f64 = 2.0;
+/// Wells & Coppersmith (1994) ortalama atım bağıntısının veri aralığının
+/// altı (Tablo 2B, M 5,6): daha küçük depremlerde yüzey faylanması
+/// hesaplanmaz (ekstrapolasyon yok).
+pub const SURFACE_MIN_MW: f64 = 5.6;
+/// Hazus 5.1 PGD orta hasar medyanları (m; inç × 0,0254) ve β.
+pub const HRD_MAJOR_MODERATE_M: f64 = 24.0 * 0.0254;
+pub const HRD_URBAN_MODERATE_M: f64 = 12.0 * 0.0254;
+pub const HRD_BETA: f64 = 0.7;
+pub const HWB_GF_MODERATE_M: f64 = 3.9 * 0.0254;
+pub const HWB_GF_BETA: f64 = 0.2;
+
+/// Wells & Coppersmith (1994) Tablo 2B, log10 AD (m) = a + b·M, s (log10).
+/// Doğrultu atımlı: a −6,32, b 0,90, s 0,28 (29 deprem, M 5,6–8,1); normal:
+/// −4,45, 0,63, 0,33; ters fay bağıntısı %95 düzeyinde anlamlı değil →
+/// "All": −4,80, 0,69, 0,36.
+pub fn wc94_average_displacement(fault: crate::quake::FaultType, mw: f64) -> (f64, f64) {
+    use crate::quake::FaultType;
+    let (a, b, s) = match fault {
+        FaultType::StrikeSlip => (-6.32, 0.90, 0.28),
+        FaultType::Normal => (-4.45, 0.63, 0.33),
+        FaultType::Reverse => (-4.80, 0.69, 0.36),
+    };
+    (10f64.powf(a + b * mw), s * std::f64::consts::LN_10)
+}
+
+/// Fay izini kesen kenarın kapanma olasılığı (Hazus PGD eğrisi, medyan
+/// atım ve dağılımıyla).
+pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
+    let (median, beta) = if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
+        (HWB_GF_MODERATE_M, HWB_GF_BETA)
+    } else if matches!(e.class, Class::Motorway | Class::Trunk | Class::Primary) {
+        (HRD_MAJOR_MODERATE_M, HRD_BETA)
+    } else {
+        (HRD_URBAN_MODERATE_M, HRD_BETA)
+    };
+    if ad_m <= 0.0 {
+        return 0.0;
+    }
+    normal_cdf((ad_m / median).ln() / (beta * beta + ln_sd * ln_sd).sqrt())
+}
+
+/// İki doğru parçası kesişiyor mu (düzlemde; kısa parçalar için boylam,
+/// enlem yeterli).
+fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
+    let o = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
+        (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
+    };
+    let (d1, d2) = (o(c, d, a), o(c, d, b));
+    let (d3, d4) = (o(a, b, c), o(a, b, d));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
+}
 
 /// Bayraklar.
 pub const FLAG_LINK: u8 = 1;
@@ -444,9 +508,10 @@ pub fn tunnel_p_closed(pga_g: f64) -> f64 {
 pub struct EdgeState {
     /// Kapanma olasılığı (0–1).
     pub p_closed: f32,
-    /// Yapısal (köprü / tünel) ve zemin yenilmesi kısımları.
+    /// Yapısal (köprü / tünel), zemin yenilmesi ve yüzey faylanması kısımları.
     pub p_struct: f32,
     pub p_ground: f32,
+    pub p_fault: f32,
     /// Köprü / tünelde medyan SA(1,0) ya da PGA (g); diğerlerinde 0.
     pub im_g: f32,
     /// Kenar ortasında ilk S varışı (s); haritada kenar bu anda belirir.
@@ -464,6 +529,17 @@ pub fn assess(
 ) -> Vec<EdgeState> {
     use rayon::prelude::*;
     let max = sc.max_rrup_km();
+    // Yüzeye ulaşan kırık parçalarının izi.
+    let trace = sc.fault.trace_lonlat();
+    let surface: Vec<((f64, f64), (f64, f64))> = sc
+        .fault
+        .segments
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.ztor <= SURFACE_ZTOR_KM && sc.quake.mw >= SURFACE_MIN_MW)
+        .filter_map(|(i, _)| Some((*trace.get(i)?, *trace.get(i + 1)?)))
+        .collect();
+    let (ad, ad_sd) = wc94_average_displacement(sc.quake.fault, sc.quake.mw);
     edges
         .par_iter()
         .map(|e| {
@@ -511,11 +587,20 @@ pub fn assess(
                 keep = 1.0 - f64::from(coverage(mid.0, mid.1).clamp(0.0, 1.0));
             }
             let p_ground = 1.0 - keep;
-            let p = 1.0 - (1.0 - p_struct) * (1.0 - p_ground);
+            let crosses = surface
+                .iter()
+                .any(|&(c, d)| pts.windows(2).any(|w| segments_cross(w[0], w[1], c, d)));
+            let p_fault = if crosses {
+                fault_crossing_p_closed(e, ad, ad_sd)
+            } else {
+                0.0
+            };
+            let p = 1.0 - (1.0 - p_struct) * (1.0 - p_ground) * (1.0 - p_fault);
             EdgeState {
                 p_closed: p as f32,
                 p_struct: p_struct as f32,
                 p_ground: p_ground as f32,
+                p_fault: p_fault as f32,
                 im_g: im_g as f32,
                 t_s,
             }
@@ -858,6 +943,37 @@ mod tests {
         assert!((full.km_reachable - total).abs() < 1e-9);
         // 5 km'den uzak nokta yola bağlanmaz.
         assert!(access(&edges, &st, &[a], &[(31.0, 41.0)]).origins[0].is_none());
+    }
+
+    /// WC94 Tablo 2B doğrultu atımlı: M 7,8'de log AD = −6,32 + 0,90·7,8 =
+    /// 0,70 → 5,01 m; Hazus büyük yol orta hasar medyanı 0,61 m, dağılım
+    /// √(0,7² + 0,645²): Φ(2,24) ≈ 0,987. M 6,0: AD 0,12 m → büyük yolda
+    /// ≈ 0,044, şehir yolunda (0,30 m) ≈ 0,164 (bağımsız hesap, Python).
+    #[test]
+    fn fay_kesen_yol() {
+        use crate::quake::FaultType;
+        let (ad, sd) = wc94_average_displacement(FaultType::StrikeSlip, 7.8);
+        assert!((ad - 10f64.powf(0.70)).abs() < 1e-9);
+        assert!((sd - 0.28 * std::f64::consts::LN_10).abs() < 1e-12);
+        let mut e = edge(&[(30.0, 40.0), (30.1, 40.0)], 0, 60);
+        assert!((fault_crossing_p_closed(&e, ad, sd) - 0.986_577).abs() < 1e-5);
+        let (ad6, sd6) = wc94_average_displacement(FaultType::StrikeSlip, 6.0);
+        assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.044_015).abs() < 1e-5);
+        // Şehir yolu daha düşük eşikte (12 inç).
+        e.class = Class::Tertiary;
+        assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.164_154).abs() < 1e-5);
+        assert!(segments_cross(
+            (0.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (1.0, 0.0)
+        ));
+        assert!(!segments_cross(
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (0.0, 1.0),
+            (1.0, 1.0)
+        ));
     }
 
     #[test]

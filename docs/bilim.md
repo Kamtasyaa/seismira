@@ -688,7 +688,21 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   modellerimiz PGD vermez. Bu yüzden zemin kısmı ÜST TAHMİNDİR: her
   sıvılaşma yolu kapatacak kadar oturma / yanal yayılma üretmez.
   Kahramanmaraş'ta Amik Ovası'nda yoğun kapanma çıkıyor (2026-11-29).
-- Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin). Haritada P ≥ %20, erişim
+- Yüzey faylanması (2026-11-29): kırık parçasının üst kenarı ≤ 2 km
+  (SEÇİM, kaynaklı eşik değil: modelde ztor = derinlik − ½·genişlik·sin
+  eğim; Kahramanmaraş Mw 7,8 yüzeyi yırttığı halde ztor ≈ 1 km) ve
+  Mw ≥ 5,6 ise, izi kesen kenarda kalıcı yer değiştirme = ortalama atım,
+  Wells & Coppersmith (1994) Tablo 2B, log10 AD (m) = a + b·M: doğrultu
+  atımlı −6,32 / 0,90 (s 0,28, M 5,6–8,1), normal −4,45 / 0,63 (s 0,33),
+  ters fay anlamlı değil → "All" −4,80 / 0,69 (s 0,36). Birincil
+  makaleden DOĞRULANDI (2026-11-29, s. 991, yerel kopya
+  data/raw/refs/wc94/; resolutionmineeis.us kaynakçasından). Hazus PGD
+  eğrileri: büyük yol (motorway, trunk, primary; HRD.GF.1) orta 24 inç,
+  diğer yollar (HRD.GF.2) orta 12 inç, β 0,7; köprü HWB.GF orta 3,9 inç,
+  β 0,2. Dağılım √(β² + (s·ln 10)²). M 7,8 doğrultu atımlı: AD 5,0 m,
+  büyük yolda P ≈ 0,987. Yüzey kırığı olasılığı – büyüklük bağıntısı
+  (Wells & Coppersmith 1993 lojistik) kaynaktan doğrulanamadı, kullanılmadı.
+- Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin)(1 − P_fay). Haritada P ≥ %20, erişim
   hesabında P ≥ %50 kapalı (medyan hasar durumu; Monte Carlo yok,
   CLAUDE.md Bölüm 7).
 - Erişim: hastaneler kritik tesis dosyasından (OSM amenity /
@@ -700,11 +714,18 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   farkı küçük). Ağ ölçüsü: her kenarın yarısı bir ucunun durumuna sayılarak
   hastaneye süresi ≥ 10 dk uzayan ve hastaneden kopan yol uzunluğu (km).
 - Kahramanmaraş 2023 hazır senaryosu (Türkiye yol verisiyle, 2026-11-29):
-  388 774 kenar, 255 949 km; P ≥ %50 545 km (beklenen Σ P·uzunluk
-  1 900 km), köprü (≥ 20 m) 11 412'nin 2'si, tünel 2 274'ün 0'ı; hastaneye
-  süresi ≥ 10 dk uzayan 331 km, kopan 229 km; 1 692 hastane, 122 şehir;
-  hesap ~1 s. DOĞRULANMADI: gözlenmiş yol kapanması verisiyle (KGM
-  raporları) karşılaştırma yapılmadı.
+  388 774 kenar, 255 949 km; köprü (≥ 20 m) 11 412'nin 2'si, tünel 2 274'ün
+  0'ı muhtemelen kapalı; 1 692 hastane, 122 şehir; hesap ~1 s. Yüzey
+  faylanmasıyla: P ≥ %50 kenar 150 → 355, hastaneye süresi ≥ 10 dk uzayan
+  331 → 2 104 km, kopan 229 → 549 km. Şehirlerin (≥ 15 000 nüfus) çoğunda
+  hastane olduğu için şehir süreleri değişmiyor. Nitel karşılaştırma
+  (DOĞRULAMA DEĞİL): yayımlanan incelemelere göre fay kırığı TAG otoyolunu
+  ve Gaziantep–Kahramanmaraş devlet yolunu kesti, erişim ikincil yollardan
+  sağlandı; ana ulaşım altyapısı büyük ölçüde çalışır kaldı, ağır köprü
+  hasarı birkaç yerde (Nurdağı viyadükleri) yoğunlaştı, 2 500'den fazla
+  heyelan oldu (ISPRS Archives XLVIII-M-1-2023, 417; Frontiers in Built
+  Environment 2025, 10.3389/fbuil.2025.1572885; Kobe Üniv. raporu). Sayısal
+  karşılaştırma (KGM kapanma kaydı, Bas vd. köprü veri tabanı) YAPILMADI.
 
 ## Uygulama notları
 
