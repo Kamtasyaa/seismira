@@ -651,23 +651,33 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
 
 Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
 
-- Kaynaklar (birincil Hazus el kitabı FEMA sitesinden betikle indirilemedi:
-  sunucu 403 verdi, okuma aracının 10 MB sınırını aştı; DOĞRULA):
-  - Hazus 5.1 Earthquake Model Technical Manual (FEMA) kırılganlık ve
-    onarım tabloları, NHERI SimCenter Damage and Loss Model Library'nin
-    makinece okunur kopyasından (BSD-3, github.com/NHERI-SimCenter/
-    DamageAndLossModelLibrary, main 869423b9ad 2026-10-03;
+- Kaynaklar:
+  - BİRİNCİL: Hazus Earthquake Model Technical Manual, Hazus 4.2 SP3
+    (FEMA, Ekim 2020), Bölüm 7.1 (karayolu sistemi): Tablo 7-3 / 7-4
+    işlevsellik geri kazanımı, 7-5 yol PGD, 7-6 köprü, 7-9 tünel. Kullanıcı
+    PDF'i tarayıcıdan indirdi (2026-11-30); aşağıdaki tüm medyan ve β
+    değerleri tablolardan DOĞRULANDI. Hazus 5.1 deprem el kitabı görülmedi
+    (gelen 5.1 belgesi sel modeli kılavuzuydu, ilgisiz).
+  - İkincil, makinece okunur: NHERI SimCenter Damage and Loss Model
+    Library (BSD-3, github.com/NHERI-SimCenter/DamageAndLossModelLibrary,
+    main 869423b9ad 2026-10-03;
     `src/dlml/data/seismic/transportation_network/portfolio/Hazus v5.1/`
     `fragility.csv`, `consequence_repair.csv`; yerel kopya
-    data/raw/refs/hazus/). İkincil kaynak: sayılar el kitabından
-    doğrulanmalı (kullanıcıdan PDF istenebilir).
+    data/raw/refs/hazus/). Kırılganlık değerleri 4.2 SP3 tablolarıyla
+    birebir aynı.
   - OSRM araç profili (BSD-2, Project-OSRM/osrm-backend master 8a8f4d6dea,
     2026-11-27; `profiles/car.lua`, `profiles/lib/way_handlers.lua`): sınıf
     hızları ve maxspeed × 0,8 (data/raw/refs/osrm/).
-- "Kapalı" tanımı: Hazus orta (moderate) ve üstü hasar. Gerekçe onarım
-  süresi medyanları (Hazus 5.1, DLML): köprü hafif 2 / orta 10 / ağır 200 /
-  göçme 365 gün; yol hafif 2 / orta 9 / ağır-göçme 70 gün. İlk günlerdeki
-  erişim için orta hasar (≥ 9 gün) kapalı, hafif hasar açık sayılır (SEÇİM).
+- "Kapalı" tanımı: Hazus orta (moderate) ve üstü hasar. Gerekçe (2026-11-30
+  düzeltildi): Tablo 7-4 işlevsellik yüzdeleri, 1. gün: orta hasarlı köprü
+  %30, yol %25, tünel %25 kullanılabilir (3. gün %60–65); hafif hasarda
+  1. gün %70–90. Tablo 7-3 ortalama geri kazanım: köprü hafif 0,6 / orta
+  2,5 / ağır 75 / göçme 230 gün; yol hafif 0,9 / orta 2,2 / ağır-göçme 21
+  gün. Önceki gerekçe DLML'nin "Time" sütunuydu (TAM onarım süresi, farklı
+  bir büyüklük): köprü hafif 2 / orta 10 / ağır 200 /
+  göçme 365 gün; yol hafif 2 / orta 9 / ağır-göçme 70 gün. Seçim aynı
+  kaldı: ilk günlerdeki erişim için orta hasar kapalı, hafif hasar açık
+  sayılır (SEÇİM).
 - Köprü: OSM'de köprünün yapı sınıfı (malzeme, açıklık, tasarım dönemi) yok;
   Hazus'un "HWB1–HWB27 dışında kalan" sınıfı HWB28 kullanılır (SEÇİM):
   SA(1,0 s) medyanları hafif 0,8 / orta 1,0 / ağır 1,2 / göçme 1,7 g,
@@ -677,8 +687,10 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   köprüler (menfez) yapısal hasara girmez (kritik tesislerle aynı). Ön
   dönem (sismik tasarımsız) köprü sınıfları (ör. HWB5: orta 0,35 g) çok
   daha zayıf; Türkiye'deki eski köprüler için HWB28 iyimser olabilir.
-- Tünel: Hazus HTU.GS.1 (delme / açma tünel), PGA orta hasar medyanı 0,8 g,
-  β 0,6 (yarma-örtme HTU.GS.2: 0,7 g; OSM ayırmıyor, SEÇİM).
+- Tünel: Hazus HTU1 (delme / açma tünel), PGA orta hasar medyanı 0,8 g,
+  β 0,6 (yarma-örtme HTU2: 0,7 g; OSM ayırmıyor, SEÇİM). Fay izini kesen
+  tünel (2026-11-30): Tablo 7-9 PGD, orta 12 inç, β 0,5 (önceden yol
+  eğrisi kullanılıyordu).
 - Zemin yenilmesi (Zhu 2017 sıvılaşma + Nowicki Jessee 2018 heyelan alansal
   kaplamaları, birleşik 1 − (1 − c_sıv)(1 − c_hey)): yol boyunca 1 km
   aralıklı örneklerde c, o noktanın göçen zeminde olma olasılığı; örnekler
@@ -697,9 +709,11 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   ters fay anlamlı değil → "All" −4,80 / 0,69 (s 0,36). Birincil
   makaleden DOĞRULANDI (2026-11-29, s. 991, yerel kopya
   data/raw/refs/wc94/; resolutionmineeis.us kaynakçasından). Hazus PGD
-  eğrileri: büyük yol (motorway, trunk, primary; HRD.GF.1) orta 24 inç,
-  diğer yollar (HRD.GF.2) orta 12 inç, β 0,7; köprü HWB.GF orta 3,9 inç,
-  β 0,2. Dağılım √(β² + (s·ln 10)²). M 7,8 doğrultu atımlı: AD 5,0 m,
+  eğrileri: büyük yol (motorway, trunk, primary; HRD1) orta 24 inç,
+  diğer yollar (HRD2) orta 12 inç, β 0,7 (Tablo 7-5); köprü orta 3,9 inç,
+  β 0,2 (Tablo 7-6; el kitabına göre zemin yenilmesinde yalnızca ağır ve
+  göçme tanımlı, orta = ağır medyanı olduğu için sonuç aynı); tünel 12 inç,
+  β 0,5. Dağılım √(β² + (s·ln 10)²). M 7,8 doğrultu atımlı: AD 5,0 m,
   büyük yolda P ≈ 0,987. Yüzey kırığı olasılığı – büyüklük bağıntısı
   (Wells & Coppersmith 1993 lojistik) kaynaktan doğrulanamadı, kullanılmadı.
 - Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin)(1 − P_fay). Haritada P ≥ %20, erişim

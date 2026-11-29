@@ -80,7 +80,7 @@ offline.
 - **Yollar ve hastaneye erişim:** köprü ve tünel hasarı, sıvılaşma,
   heyelan ve fay atımıyla kapanması olası yollar; şehirlerden en yakın
   hastaneye süre (önce / sonra) ve hastaneden kopan yol ağı (dünya yol
-  ağı, OpenStreetMap; yöntem Hazus 5.1). / Road closures and hospital
+  ağı, OpenStreetMap; yöntem Hazus). / Road closures and hospital
   access times (world road network).
 - **Tehlike haritası (ESHM20):** Avrupa ve Türkiye için 50 yılda %10 ve %2
   aşılma olasılıklı PGA ve spektral ivme; tepki spektrumunda eş tehlike

@@ -504,9 +504,13 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   döşemeler açılır: hazır senaryolarda yol hesabı 1,2–4,3 s (Kumamoto en
   yoğun: 1,43 milyon kenar). Boyutun yarıya yakını unclassified; paket
   küçültülmek istenirse ilk aday o (kırsal erişim zayıflar).
-- Yöntem kaynakları (veri değil, katsayı): Hazus 5.1 tabloları SimCenter
-  DLML'den (BSD-3) ve OSRM araç profili (BSD-2): yerel kopyalar
-  data/raw/refs/hazus/, data/raw/refs/osrm/ (depoda değil).
+- Yöntem kaynakları (veri değil, katsayı): Hazus Earthquake Model
+  Technical Manual, Hazus 4.2 SP3 (FEMA, Ekim 2020; kamu malı, kullanıcı
+  tarayıcıdan indirdi 2026-11-30, yerel kopya
+  ~/İndirilenler/claudeun_istedikleri/fema_hazus_earthquake_technical_manual_4-2.pdf),
+  SimCenter DLML'nin makinece okunur kopyası (BSD-3; değerler el kitabıyla
+  aynı) ve OSRM araç profili (BSD-2): yerel kopyalar data/raw/refs/hazus/,
+  data/raw/refs/osrm/ (depoda değil).
 
 ## ESHM20 tehlike haritaları (2026-11-27, kullanıcı kararı)
 

@@ -315,7 +315,7 @@ impl SeismiraApp {
             .unwrap_or_default();
         let mut s = String::from(
             "# Seismira yol kapanması / road closure. EĞİTİM SİMÜLASYONU / EDUCATIONAL SIMULATION.\n\
-             # Veri / data: © OpenStreetMap contributors (ODbL 1.0); Hazus 5.1 (FEMA) via SimCenter DLML; OSRM car profile speeds\n\
+             # Veri / data: © OpenStreetMap contributors (ODbL 1.0); Hazus 4.2 SP3 (FEMA) Tables 7-4/7-5/7-6/7-9; OSRM car profile speeds\n\
              class,bridge,tunnel,length_m,p_closed,p_structure,p_ground,p_fault,im_g,mid_lon,mid_lat\n",
         );
         for (e, st) in r.edges.iter().zip(&r.states) {

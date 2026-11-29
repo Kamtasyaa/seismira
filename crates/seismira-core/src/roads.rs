@@ -6,15 +6,20 @@
 //! `scripts/gen_roads.py` → `seismira-data roads`.
 //!
 //! Kapanma modeli (docs/bilim.md 7.11):
-//! - Kapalı = Hazus "orta" (moderate) ya da daha ağır hasar. Gerekçe: Hazus
-//!   5.1 onarım süresi medyanları (SimCenter DLML `consequence_repair.csv`):
-//!   köprü hafif 2 gün, orta 10, ağır 200, göçme 365; yol hafif 2, orta 9,
-//!   ağır/göçme 70 gün. Hafif hasar ilk günlerde geçilebilir sayılır.
-//! - Köprü (≥ [`MIN_BRIDGE_M`]): Hazus 5.1 HWB28 ("HWB1–HWB27 dışında kalan
+//! Kaynak: Hazus Earthquake Model Technical Manual, Hazus 4.2 SP3 (FEMA,
+//! Ekim 2020), Bölüm 7.1; eğri değerleri Tablo 7-5, 7-6, 7-9'dan doğrulandı
+//! (2026-11-30). SimCenter DLML'nin "Hazus v5.1" kopyası aynı değerleri
+//! verir; 5.1 deprem el kitabı görülmedi.
+//! - Kapalı = Hazus "orta" (moderate) ya da daha ağır hasar. Gerekçe: Tablo
+//!   7-4 işlevsellik yüzdeleri, 1. gün: orta hasarlı köprü %30, yol %25,
+//!   tünel %25 kullanılabilir; hafif hasarda %70–90. İlk günlerdeki erişim
+//!   için orta hasar kapalı, hafif hasar açık sayılır (SEÇİM).
+//! - Köprü (≥ [`MIN_BRIDGE_M`]): Hazus HWB28 ("HWB1–HWB27 dışında kalan
 //!   köprü"; OSM'de köprü sınıfı bilinmiyor), SA(1,0 s) orta hasar medyanı
-//!   1,0 g, β 0,6. K_skew / K_3D düzeltmeleri bilinmeyen geometri için 1.
-//! - Tünel: Hazus 5.1 HTU.GS.1 (delme / açma tünel), PGA orta hasar medyanı
-//!   0,8 g, β 0,6.
+//!   1,0 g, β 0,6 (Tablo 7-6). K_skew / K_3D düzeltmeleri bilinmeyen geometri
+//!   için 1.
+//! - Tünel: Hazus HTU1 (delme / açma tünel), PGA orta hasar medyanı 0,8 g,
+//!   β 0,6 (Tablo 7-9).
 //! - Zemin yenilmesi (sıvılaşma + heyelan alansal kaplaması c): yol boyunca
 //!   ~[`GF_STEP_KM`] aralıklı her örnekte c, o noktanın göçen zeminde olma
 //!   olasılığı; göçen zemin üstündeki yol kapalı sayılır (VARSAYIM; Hazus
@@ -22,10 +27,10 @@
 //!   kaplama verir). Örnekler bağımsız: P = 1 − Π(1 − c).
 //! - Yüzey faylanması: kırığın üst kenarı yüzeydeyse (ztor ≤
 //!   [`SURFACE_ZTOR_KM`], SEÇİM; Mw ≥ [`SURFACE_MIN_MW`]) izi kesen kenarlarda kalıcı yer değiştirme = ortalama
-//!   atım (Wells & Coppersmith 1994, Tablo 2B, log AD = a + b·M), Hazus 5.1
-//!   PGD eğrileriyle: büyük yol HRD.GF.1 (orta 24 inç), diğer yol HRD.GF.2
-//!   (orta 12 inç), β 0,7; köprü HWB.GF (orta 3,9 inç, β 0,2). Dağılım
-//!   √(β² + σ_ln AD²).
+//!   atım (Wells & Coppersmith 1994, Tablo 2B, log AD = a + b·M), Hazus PGD
+//!   eğrileriyle: büyük yol HRD1 (orta 24 inç), diğer yol HRD2 (orta 12
+//!   inç), β 0,7 (Tablo 7-5); köprü (orta = ağır 3,9 inç, β 0,2; Tablo 7-6);
+//!   tünel HTU1 (orta 12 inç, β 0,5; Tablo 7-9). Dağılım √(β² + σ_ln AD²).
 //! - Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin)(1 − P_fay).
 //!
 //! Erişim: hastanelerden çok kaynaklı Dijkstra (süre), önce tüm yollar
@@ -64,10 +69,10 @@ pub const SNAP_KM: f64 = 5.0;
 /// da içeriye ulaşabilir.
 pub const EDGE_MARGIN_DEG: f64 = 0.5;
 
-/// Hazus 5.1 HWB28 orta hasar medyanı, SA(1,0 s) (g) ve β.
+/// Hazus 4.2 SP3 Tablo 7-6, HWB28 orta hasar medyanı, SA(1,0 s) (g) ve β.
 pub const HWB28_MODERATE_SA10_G: f64 = 1.0;
 pub const HWB28_BETA: f64 = 0.6;
-/// Hazus 5.1 HTU.GS.1 orta hasar medyanı, PGA (g) ve β.
+/// Hazus 4.2 SP3 Tablo 7-9, HTU1 orta hasar medyanı, PGA (g) ve β.
 pub const HTU1_MODERATE_PGA_G: f64 = 0.8;
 pub const HTU1_BETA: f64 = 0.6;
 
@@ -81,12 +86,16 @@ pub const SURFACE_ZTOR_KM: f64 = 2.0;
 /// altı (Tablo 2B, M 5,6): daha küçük depremlerde yüzey faylanması
 /// hesaplanmaz (ekstrapolasyon yok).
 pub const SURFACE_MIN_MW: f64 = 5.6;
-/// Hazus 5.1 PGD orta hasar medyanları (m; inç × 0,0254) ve β.
+/// Hazus 4.2 SP3 PGD orta hasar medyanları (m; inç × 0,0254) ve β: yollar
+/// Tablo 7-5, köprü Tablo 7-6 (zemin yenilmesinde yalnızca ağır ve göçme
+/// tanımlı; orta = ağır 3,9 inç, β 0,2 metinde), tünel Tablo 7-9.
 pub const HRD_MAJOR_MODERATE_M: f64 = 24.0 * 0.0254;
 pub const HRD_URBAN_MODERATE_M: f64 = 12.0 * 0.0254;
 pub const HRD_BETA: f64 = 0.7;
 pub const HWB_GF_MODERATE_M: f64 = 3.9 * 0.0254;
 pub const HWB_GF_BETA: f64 = 0.2;
+pub const HTU_GF_MODERATE_M: f64 = 12.0 * 0.0254;
+pub const HTU_GF_BETA: f64 = 0.5;
 
 /// Wells & Coppersmith (1994) Tablo 2B, log10 AD (m) = a + b·M, s (log10).
 /// Doğrultu atımlı: a −6,32, b 0,90, s 0,28 (29 deprem, M 5,6–8,1); normal:
@@ -107,6 +116,8 @@ pub fn wc94_average_displacement(fault: crate::quake::FaultType, mw: f64) -> (f6
 pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
     let (median, beta) = if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
         (HWB_GF_MODERATE_M, HWB_GF_BETA)
+    } else if e.is_tunnel() {
+        (HTU_GF_MODERATE_M, HTU_GF_BETA)
     } else if matches!(e.class, Class::Motorway | Class::Trunk | Class::Primary) {
         (HRD_MAJOR_MODERATE_M, HRD_BETA)
     } else {
@@ -487,7 +498,7 @@ pub fn write(
     Ok(())
 }
 
-/// Köprü: Hazus 5.1 HWB28, P(orta ve üstü | SA(1,0 s)).
+/// Köprü: Hazus HWB28, P(orta ve üstü | SA(1,0 s)).
 pub fn bridge_p_closed(sa10_g: f64) -> f64 {
     if sa10_g <= 0.0 {
         return 0.0;
@@ -495,7 +506,7 @@ pub fn bridge_p_closed(sa10_g: f64) -> f64 {
     normal_cdf((sa10_g / HWB28_MODERATE_SA10_G).ln() / HWB28_BETA)
 }
 
-/// Tünel: Hazus 5.1 HTU.GS.1, P(orta ve üstü | PGA).
+/// Tünel: Hazus HTU1, P(orta ve üstü | PGA).
 pub fn tunnel_p_closed(pga_g: f64) -> f64 {
     if pga_g <= 0.0 {
         return 0.0;
@@ -897,8 +908,9 @@ mod tests {
         assert!(f.query(10.0, 10.0, 11.0, 11.0).unwrap().is_empty());
     }
 
-    /// Hazus 5.1 HWB28 orta hasar medyanı 1,0 g: medyanda %50; β 0,6:
-    /// SA = 1,0·e^0,6 ≈ 1,822 g'de Φ(1) ≈ 0,8413. HTU.GS.1 medyan 0,8 g.
+    /// Hazus 4.2 SP3 Tablo 7-6 HWB28 orta hasar medyanı 1,0 g: medyanda %50;
+    /// β 0,6: SA = 1,0·e^0,6 ≈ 1,822 g'de Φ(1) ≈ 0,8413. Tablo 7-9 HTU1
+    /// medyan 0,8 g.
     /// (normal_cdf yaklaşık erfc'den, hata ~1e−7.)
     #[test]
     fn hazus_egrileri() {
@@ -962,6 +974,12 @@ mod tests {
         // Şehir yolu daha düşük eşikte (12 inç).
         e.class = Class::Tertiary;
         assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.164_154).abs() < 1e-5);
+        // Tünel (Hazus 4.2 SP3 Tablo 7-9 HTU1: orta 12 inç, β 0,5):
+        // √(0,5² + 0,645²); M 7,8 Φ(3,43) ≈ 0,99970, M 6,0 ≈ 0,12710 (Python).
+        e.flags |= FLAG_TUNNEL;
+        assert!(e.is_tunnel());
+        assert!((fault_crossing_p_closed(&e, ad, sd) - 0.999_700).abs() < 1e-5);
+        assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.127_100).abs() < 1e-5);
         assert!(segments_cross(
             (0.0, 0.0),
             (1.0, 1.0),

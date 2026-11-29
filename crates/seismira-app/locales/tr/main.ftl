@@ -528,7 +528,7 @@ roads-cause-tunnel = tünel hasarı
 roads-cause-fault = yüzey faylanması (kırık yolu kesiyor)
 roads-cause-ground = zemin yenilmesi (sıvılaşma / heyelan)
 roads-tip = Kapanma olasılığı %{ $p } · { $cause } · { $km } km
-roads-method = Yöntem: köprü Hazus 5.1 HWB28 eğrisi, SA(1,0 s); tünel Hazus HTU, PGA; fay izini kesen yol, ortalama atımdan (Wells & Coppersmith 1994) Hazus kalıcı yer değiştirme eğrisiyle; yol, sıvılaşma ve heyelan kaplamasından (göçen zeminin üstündeki yol kapalı sayılır; bu kısım üst tahmindir). "Kapalı" = orta ve üstü hasar (Hazus onarım süresi 9 gün ve üstü), olasılık %50 ve üstü. Süre: OSRM araç hızları, tek yön ve trafik yok sayılır; hastane binalarının hasarı hesaba girmez. Sonuçlar kaba eğitim tahminidir.
+roads-method = Yöntem: köprü Hazus HWB28 eğrisi, SA(1,0 s); tünel Hazus HTU1, PGA; fay izini kesen yol, ortalama atımdan (Wells & Coppersmith 1994) Hazus kalıcı yer değiştirme eğrisiyle; yol, sıvılaşma ve heyelan kaplamasından (göçen zeminin üstündeki yol kapalı sayılır; bu kısım üst tahmindir). "Kapalı" = orta ve üstü hasar (Hazus: ilk gün yalnızca %25–30'u kullanılabilir), olasılık %50 ve üstü. Süre: OSRM araç hızları, tek yön ve trafik yok sayılır; hastane binalarının hasarı hesaba girmez. Sonuçlar kaba eğitim tahminidir.
 roads-credit = Veri: © OpenStreetMap katkıcıları (ODbL 1.0). Kapsam OSM'deki işaretlemeye bağlıdır; konut sokakları dahil değildir.
 
 # Toplu senaryo (Veri menüsü)
