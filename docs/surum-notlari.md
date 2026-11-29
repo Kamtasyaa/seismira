@@ -3,6 +3,34 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.5 (TASLAK, yayımlanmadı)
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive. **Yeni veri paketi gerekir /
+requires the new data package.**
+
+**Değişiklikler (v0.1.4'ten bu yana)**
+
+Yeni özellikler
+- Yollar ve hastaneye erişim: deprem sonrası kapanması olası yollar,
+  köprüler ve tüneller (köprü ve tünel hasarı, sıvılaşma ve heyelan, fayın
+  yolu kesmesi); şehirlerden en yakın hastaneye süre (önce / sonra),
+  hastaneden kopan yol ağı; haritada katman, CSV ve raporda bölüm (Veri →
+  Yollar ve hastaneye erişim; OpenStreetMap, ODbL; yöntem Hazus 5.1)
+- Roads and hospital access: roads, bridges and tunnels likely closed after
+  the earthquake (bridge and tunnel damage, liquefaction and landslides,
+  surface faulting); travel time from cities to the nearest hospital
+  (before / after), road network cut off from hospitals; map layer, CSV and
+  report section (Data → Roads and hospital access; OpenStreetMap, ODbL;
+  method Hazus 5.1)
+
+İyileştirmeler ve düzeltmeler
+- Sıvılaşma: nehir ağı tanımı Zhu vd. (2017) modelinin kaynağına
+  (HydroSHEDS eşiği) uyduruldu; 2023 Kahramanmaraş'ta USGS ile fark %14 →
+  %3 (aynı zemin verisiyle)
+- Liquefaction: river network definition now matches the source of the Zhu
+  et al. (2017) model (HydroSHEDS threshold)
+
 ## v0.1.4
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

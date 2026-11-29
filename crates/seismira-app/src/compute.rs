@@ -1331,6 +1331,26 @@ fn road_results(
         .iter()
         .filter(|s| s.p_closed >= roads::CLOSED_P)
         .count();
+
+    {
+        let mut sa: Vec<f32> = edges
+            .iter()
+            .zip(&states)
+            .filter(|(e, _)| e.is_bridge() && e.length_m >= roads::MIN_BRIDGE_M)
+            .map(|(_, s)| s.im_g)
+            .filter(|&v| v > 0.0)
+            .collect();
+        sa.sort_by(f32::total_cmp);
+        if let Some(&max) = sa.last() {
+            log::info!(
+                "köprü SA(1,0): {} köprü model içinde, medyan {:.2} g, %90 {:.2} g, en yüksek {:.2} g",
+                sa.len(),
+                sa[sa.len() / 2],
+                sa[sa.len() * 9 / 10],
+                max
+            );
+        }
+    }
     log::info!(
         "yollar: {} kenar, {} kapalı (P ≥ {}), erişim uzayan {:.0} km, kopan {:.0} km, {} hastane, {} şehir, {} ms",
         edges.len(),
