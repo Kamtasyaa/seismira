@@ -1,0 +1,106 @@
+{
+ "type": "FeatureCollection",
+ "source": "KOERI-EIDA FDSN, http://eida.koeri.boun.edu.tr",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     37.1574,
+     37.3916
+    ]
+   },
+   "properties": {
+    "code": "KO.KHMN",
+    "network": "KO",
+    "name": "Pazarcik, Kahramanmaras, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.7581,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 91.449,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 3.2003,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 109.127,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     39.478,
+     40.4665
+    ]
+   },
+   "properties": {
+    "code": "KO.GUMT",
+    "network": "KO",
+    "name": "Gumushane, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 0.51,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 0.946,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 0.442,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 0.734,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  }
+ ]
+}

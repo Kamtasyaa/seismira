@@ -1,0 +1,4 @@
+"# Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), KO ağı, KOERI-EIDA"
+code,lat,lon,repi_km,pgv_geomean_cms,pga_geomean_cms2
+KO.KHMN,37.3916,37.1574,203.3,2.971,99.90
+KO.GUMT,40.4665,39.4780,228.8,0.475,0.83

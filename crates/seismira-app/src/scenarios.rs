@@ -78,7 +78,7 @@ mod tests {
             "/../../data/scenarios/scenarios.json"
         ));
         let presets = load(path).unwrap();
-        assert_eq!(presets.len(), 8);
+        assert_eq!(presets.len(), 12);
         // Çok parçalı iz: Kahramanmaraş (USGS Wald sonlu fay izi, 15 parça).
         let km = presets
             .iter()

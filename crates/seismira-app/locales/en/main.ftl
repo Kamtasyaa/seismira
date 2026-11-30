@@ -314,6 +314,10 @@ scenario-tohoku2011 = 2011 Tōhoku (Japan), Mw 9.1
 scenario-noto2024 = 2024 Noto Peninsula (Japan), Mw 7.5
 scenario-maule2010 = 2010 Maule (Chile), Mw 8.8
 scenario-puebla2017 = 2017 Puebla (Mexico), Mw 7.1
+scenario-elazig2020 = 2020 Elazığ (Sivrice), Mw 6.7
+scenario-samos2020 = 2020 Samos (Aegean Sea, İzmir), Mw 7.0
+scenario-duzce1999 = 1999 Düzce, Mw 7.2
+scenario-kobe1995 = 1995 Kobe (Hyōgo-ken Nanbu, Japan), Mw 6.9
 
 ## Your own data / export
 menu-data = Data

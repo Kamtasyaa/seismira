@@ -193,7 +193,8 @@ açılışta yeniden görünür ve Görünüm menüsünden geri açılır.
 ## 14. Doğrulama (docs/dogrulama.md)
 
 - Hazır senaryolar = doğrulama depremleri (Kahramanmaraş, İzmit,
-  Kumamoto, Ridgecrest, Tōhoku, Noto, Maule, Puebla).
+  Kumamoto, Ridgecrest, Tōhoku, Noto, Maule, Puebla; 2026-11-30: Elazığ,
+  Sisam, Düzce, Kobe).
 - Sapmalar docs/dogrulama.md'ye yazılır ve kullanıcıya bildirilir.
 
 ## 15. Yol haritası

@@ -37,7 +37,7 @@ GC2 uygulanmadı), ≤ 10 km basamaklar köprülenir, iz kırılma uzunluğunun
 ≥ %90'ını kapsamalı ve en az 2 parça olmalı. Uygulama iz varsa onu kullanır
 (tek düzlem alanları yedek kalır). Sonuç notu `source.trace`.
 
-Çalıştırma (depo kökünden): python3 scripts/gen_scenarios.py
+Çalıştırma (depo kökünden): python3 scripts/gen_scenarios.py [--only id1,id2]
 """
 
 import json
@@ -60,6 +60,11 @@ EVENTS = [
     ("noto2024", "us6000m0xl", "crust"),
     ("maule2010", "official20100227063411530_30", "interface"),
     ("puebla2017", "us2000ar20", "intraslab"),
+    # 2026-11-30 eklendi (yol haritası "daha fazla hazır senaryo").
+    ("elazig2020", "us60007ewc", "crust"),
+    ("samos2020", "us7000c7y0", "crust"),
+    ("duzce1999", "usp0009hev", "crust"),
+    ("kobe1995", "usp0006rew", "crust"),
 ]
 
 
@@ -124,8 +129,14 @@ def build(sid, eid, setting):
         if m["properties"].get("derived-magnitude-type", "").lower() == "mww"
     ]
     mtp = preferred(mt)["properties"]
+    # Eski (atlas) ürünlerde kayma açısı 0–360° (ör. Düzce 1999: 204°);
+    # uygulamanın aralığı −180–180°.
     planes = [
-        tuple(float(mtp[f"nodal-plane-{i}-{k}"]) for k in ("strike", "dip", "rake"))
+        (
+            float(mtp[f"nodal-plane-{i}-strike"]),
+            float(mtp[f"nodal-plane-{i}-dip"]),
+            (float(mtp[f"nodal-plane-{i}-rake"]) + 180.0) % 360.0 - 180.0,
+        )
         for i in (1, 2)
     ]
     sm = next(s for s in p["products"]["shakemap"] if "download/rupture.json" in s["contents"])
@@ -284,7 +295,20 @@ def principal_axis(xy):
 
 
 def main() -> int:
-    out = [build(*e) for e in EVENTS]
+    # `--only id1,id2`: yalnızca bu senaryolar yeniden üretilir, diğerleri
+    # mevcut dosyadan aynen korunur (USGS ürünleri güncellenmiş olabilir;
+    # doğrulanmış senaryolar sessizce değişmesin).
+    only = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--only":
+        only = set(sys.argv[2].split(","))
+    old = {}
+    if only is not None and OUT.exists():
+        old = {s["id"]: s for s in json.loads(OUT.read_text())["scenarios"]}
+    out = [
+        build(*e) if only is None or e[0] in only else old[e[0]]
+        for e in EVENTS
+        if only is None or e[0] in only or e[0] in old
+    ]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"version": 1, "scenarios": out}, ensure_ascii=False, indent=1) + "\n")
     for s in out:

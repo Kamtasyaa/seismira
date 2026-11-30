@@ -93,9 +93,15 @@ offline.
 - **Tsunami:** Okada (1985) taban deformasyonu, fast marching varış
   süreleri, yakın alan tırmanması (Riquelme vd. 2015), JMA kategorileriyle
   kıyı şeridi.
-- **8 hazır senaryo** (doğrulama depremleri): 2023 Kahramanmaraş, 1999
-  İzmit, 2016 Kumamoto, 2019 Ridgecrest, 2011 Tōhoku, 2024 Noto, 2010
-  Maule, 2017 Puebla.
+- **12 hazır senaryo** (doğrulama depremleri): 2023 Kahramanmaraş, 1999
+  İzmit, 1999 Düzce, 2020 Elazığ, 2020 Sisam, 2016 Kumamoto, 1995 Kobe,
+  2019 Ridgecrest, 2011 Tōhoku, 2024 Noto, 2010 Maule, 2017 Puebla.
+- **Harita altlığı (Türkiye):** ana yollar numara levhalarıyla (D010,
+  O-4, E 80), demiryolları ve ilçe sınırları (yakınlaşınca;
+  OpenStreetMap). / Türkiye main roads with route shields, railways and
+  district boundaries.
+- Klavye kısayolları (F1) ve ilk açılışta kısa tanıtım turu. / Keyboard
+  shortcuts (F1) and a short first-run tour.
 - Türkçe ve İngilizce arayüz, koyu ve açık tema, çok yazı sistemli metin
   (Noto yazı tipleri), "hareketi azalt" ayarı, WCAG AA kontrastı, kalite
   ayarı.
@@ -135,12 +141,8 @@ Veri ve analiz / Data and analysis:
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler. /
   Visual polish.
 - Yeni arayüz dilleri (Japonca, İspanyolca…). / More UI languages.
-- Daha fazla hazır senaryo (ör. 1999 Düzce, 2020 Elazığ, 2020 Sisam,
-  1995 Kobe). / More preset scenarios.
 - Ekran görüntüsü ve simülasyonu video / GIF olarak kaydetme. /
   Screenshot and video / GIF capture.
-- Klavye kısayolları ve kısa bir ilk kullanım turu. / Keyboard shortcuts
-  and a short first-run tour.
 - Yüksek çözünürlüklü kıyı ve ayrıntı paketleri, GPU tsunami
   simülasyonu. / High-resolution coast packs, GPU tsunami simulation.
 

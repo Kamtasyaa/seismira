@@ -430,6 +430,150 @@
     "skipped_quads": 0,
     "trace": "tek düzlem (tek parça)"
    }
+  },
+  {
+   "id": "elazig2020",
+   "usgs_id": "us60007ewc",
+   "setting": "crust",
+   "lon": 39.0609,
+   "lat": 38.4312,
+   "depth_km": 10,
+   "mw": 6.7,
+   "strike": 240.0,
+   "dip": 67.0,
+   "rake": -12.3,
+   "hypo_along": 0.269,
+   "hypo_down": 0.792,
+   "length_km": 37.0,
+   "width_km": 10.0,
+   "time": 1579888514147,
+   "source": {
+    "event": "USGS ComCat us60007ewc, Mww düğüm düzlemi 245/80/-12",
+    "rupture": "USGS ShakeMap (atlas v1) rupture.json: Barnhart geodetic model",
+    "dip_from": "ShakeMap kuadı",
+    "skipped_quads": 0,
+    "trace": "tek düzlem (tek parça)"
+   }
+  },
+  {
+   "id": "samos2020",
+   "usgs_id": "us7000c7y0",
+   "setting": "crust",
+   "lon": 26.7838,
+   "lat": 37.8973,
+   "depth_km": 21,
+   "mw": 7.0,
+   "strike": 93.0,
+   "dip": 54.6,
+   "rake": -91.3,
+   "hypo_along": 0.824,
+   "hypo_down": 0.5,
+   "length_km": 22.0,
+   "width_km": 15.0,
+   "time": 1604058687348,
+   "source": {
+    "event": "USGS ComCat us7000c7y0, Mww düğüm düzlemi 93/61/-91",
+    "rupture": "USGS ShakeMap (atlas v1) rupture.json: Goldberg fault 1 1 pm",
+    "dip_from": "ShakeMap kuadı",
+    "skipped_quads": 0,
+    "trace": "tek düzlem (tek parça)"
+   }
+  },
+  {
+   "id": "duzce1999",
+   "usgs_id": "usp0009hev",
+   "setting": "crust",
+   "lon": 31.161,
+   "lat": 40.758,
+   "depth_km": 10,
+   "mw": 7.2,
+   "strike": 266.5,
+   "dip": 73.0,
+   "rake": -156.0,
+   "hypo_along": 0.56,
+   "hypo_down": 0.333,
+   "length_km": 40.0,
+   "width_km": 31.0,
+   "time": 942425839550,
+   "source": {
+    "event": "USGS ComCat usp0009hev, Mww düğüm düzlemi 266/73/-156",
+    "rupture": "USGS ShakeMap (atlas v1) rupture.json: SOURCE: Barka, A., H. S. Akyüz, E. Altunel, G. Sunal, Z. Çakir, A. Dikbas, B. Yerli, R. Armijo, B. Meyer, J. B. d. Chabalier, T. Rockwell, J. R. Dolan, R. Hartleb, T. Dawson, S. Christofferson, A. Tucker, T. Fumal, R. Langridge, H. Stenner, W. Lettis, J. Bachhuber, and W. Page (2002). The Surface Rupture and Slip Distribution of the 17 August 1999 Izmit Earthquake (M 7.4), North Anatolian Fault, Bull. Seism. Soc. Am. 92, 43-60 (modified by D.García to include surface rupture observations).",
+    "dip_from": "Mww",
+    "skipped_quads": 0,
+    "trace": "6 parça, 41 km (4 kuad uç uca, 0 kol/dallanma kuadı atlandı)"
+   },
+   "trace": [
+    [
+     31.4253,
+     40.7816
+    ],
+    [
+     31.3085,
+     40.7972
+    ],
+    [
+     31.077,
+     40.7731
+    ],
+    [
+     31.0633,
+     40.7687
+    ],
+    [
+     31.0266,
+     40.782
+    ],
+    [
+     31.0037,
+     40.7798
+    ],
+    [
+     30.951,
+     40.7666
+    ]
+   ]
+  },
+  {
+   "id": "kobe1995",
+   "usgs_id": "usp0006rew",
+   "setting": "crust",
+   "lon": 135.018,
+   "lat": 34.583,
+   "depth_km": 21.9,
+   "mw": 6.9,
+   "strike": 52.5,
+   "dip": 89.0,
+   "rake": -153.0,
+   "hypo_along": 0.331,
+   "hypo_down": 1.0,
+   "length_km": 59.0,
+   "width_km": 20.0,
+   "time": 790289212120,
+   "source": {
+    "event": "USGS ComCat usp0006rew, Mww düğüm düzlemi 50/89/-153",
+    "rupture": "USGS ShakeMap (atlas v1) rupture.json: Wald, D. J. (1996). Slip history of the 1995 Kobe, Japan, earthquake determined from strong motion, teleseismic, and geodetic data, J. Phys. Earth 44, 489-503.",
+    "dip_from": "Mww",
+    "skipped_quads": 0,
+    "trace": "3 parça, 62 km (2 kuad uç uca, 0 kol/dallanma kuadı atlandı)"
+   },
+   "trace": [
+    [
+     134.8433,
+     34.4831
+    ],
+    [
+     134.9941,
+     34.6087
+    ],
+    [
+     135.0134,
+     34.5897
+    ],
+    [
+     135.3516,
+     34.8077
+    ]
+   ]
   }
  ]
 }

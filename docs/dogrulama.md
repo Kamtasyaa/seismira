@@ -1182,3 +1182,42 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
   (ARPRA) bizim işlemle 9,9 cm/s, ShakeMap 11,4 cm/s (geometrik ort.):
   işleme tutarlı. Az istasyon (çoğu 160–390 km): ön sonuç; istasyon
   bazında inceleme ve Elazığ / Sisam sonraki oturumda.
+
+## Yeni hazır senaryolar: Elazığ 2020, Sisam 2020, Düzce 1999, Kobe 1995 (2026-11-30)
+
+- Üretim: `scripts/gen_scenarios.py --only elazig2020,samos2020,duzce1999,kobe1995`
+  (yeni `--only` seçeneği: diğer 8 senaryo dosyadan aynen korunur; denendi,
+  baytı baytına aynı). USGS: us60007ewc, us7000c7y0, usp0009hev, usp0006rew.
+  Eski (atlas) ürünlerde kayma açısı 0–360° geliyordu (Düzce 204°, Kobe
+  207°) → −180–180°'ye çevrildi (−156°, −153°). Düzce 6 parçalı iz (Barka
+  vd. haritası, ShakeMap atlas), Kobe 3 parçalı (Wald 1996), Elazığ ve Sisam
+  tek düzlem (Barnhart jeodezik; Goldberg sonlu fay).
+- ShakeMap istasyonları (`validate-shakemap … --scenario <id> --vs30`; ham
+  liste data/raw/validation/<id>/, depoda değil):
+
+| Senaryo | n | C ort. ln | C std | C ΔI | |ΔI|<1 |
+|---|---|---|---|---|---|
+| Kobe 1995 Mw 6,9 | 20 | +0,11 | 0,38 | +0,09 | %100 |
+| Sisam 2020 Mw 7,0 | 52 | −0,43 | 0,69 | −0,34 | %83 |
+| Düzce 1999 Mw 7,2 (ShakeMap atlas) | 50 | −0,61 | 0,75 | −0,49 | %80 |
+| Elazığ 2020 Mw 6,7 | 3 | (yetersiz) | | | |
+
+- Düzce NGA-West2 kayıtlarıyla (`validate-nga turkey_d050.csv "Duzce,
+  Turkey" --scenario duzce1999`): C ort. ln −0,24, std 0,51, ΔI −0,19, %100
+  (26 kayıt) → ÖLÇÜT İÇİNDE; senaryonun çok parçalı izi otomatik
+  geometriden (−0,25) iyi. ShakeMap atlas gözlemlerinin İzmit'te NGA'dan
+  ~%37 düşük olduğu daha önce bulunmuştu (yukarıda); Düzce atlas sapması
+  da büyük olasılıkla aynı nedenle.
+- SAPMA (kullanıcıya bildirildi): Sisam 2020'de model fazla tahmin ediyor.
+  Kandilli (KOERI) ivme kayıtlarıyla (`fetch_koeri_validation.py samos2020
+  --radius-km 300`, 27 istasyon, 43–290 km): C ort. ln −0,75, ΔI −0,59,
+  |ΔI|<1 %74. İşleme denetimi: aynı 27 KO istasyonunun 22'sinde bizim PGV
+  ShakeMap'inkiyle %1–10 içinde (5 istasyonda ShakeMap 3–4 kat yüksek,
+  muhtemelen farklı kanal). Neden belirlenmedi (normal faylı açık deniz
+  depremi, Ege; bölgesel sönüm, kaynak modeli?). Model değiştirilmedi.
+- Elazığ 2020 DOĞRULANAMADI: ShakeMap (atlas ve us v12) ve KOERI'de model
+  aralığında yalnızca 2–3 aletsel istasyon; asıl kayıtlar AFAD'da (izin
+  bekleniyor).
+- Not (doğrulanmadı): Sisam 2020 senaryosunda tsunami "bilgi (çok küçük)"
+  çıkıyor (H 0,85 m); gerçekte Sığacık'ta su baskını oldu. Gözlenen tırmanma
+  değerleri birincil kaynaktan alınıp tsunami doğrulamasına eklenmeli.

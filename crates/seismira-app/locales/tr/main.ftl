@@ -314,6 +314,10 @@ scenario-tohoku2011 = 2011 Tōhoku (Japonya), Mw 9,1
 scenario-noto2024 = 2024 Noto Yarımadası (Japonya), Mw 7,5
 scenario-maule2010 = 2010 Maule (Şili), Mw 8,8
 scenario-puebla2017 = 2017 Puebla (Meksika), Mw 7,1
+scenario-elazig2020 = 2020 Elazığ (Sivrice), Mw 6,7
+scenario-samos2020 = 2020 Sisam (Ege Denizi, İzmir), Mw 7,0
+scenario-duzce1999 = 1999 Düzce, Mw 7,2
+scenario-kobe1995 = 1995 Kobe (Hyōgo-ken Nanbu, Japonya), Mw 6,9
 
 ## Kendi verin / dışa aktarma
 menu-data = Veri
