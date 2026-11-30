@@ -3,6 +3,46 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.7
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.6'dan bu yana)**
+
+Yeni özellikler
+- Dört yeni hazır senaryo: 1999 Düzce, 2020 Elazığ, 2020 Sisam, 1995 Kobe
+  (USGS kırılma modelleriyle; Düzce ve Kobe çok parçalı fay izi)
+- Gerçek depremler penceresinde Kandilli Rasathanesi (KOERI) kaynağı:
+  son 500 deprem
+- Ekran görüntüsü kaydetme: Görünüm menüsü ya da F12 (~/Seismira klasörü)
+- Bölge kartında tıklanan noktanın ilçesi (Türkiye; ör. "Gölcük ilçesi:
+  en yüksek Shindo 6+")
+- Türkiye demiryolları haritada (yakınlaşınca, sönük; Görünüm →
+  Demiryolları)
+
+İyileştirmeler ve düzeltmeler
+- Başlatınca gelen ilk (kaba) sarsıntı haritası artık iri kareler halinde
+  değil, yumuşak çiziliyor (yavaş bilgisayarlarda göze batıyordu)
+- Çok parçalı bölgelerde yalnızca sarsıntı alanındaki parçalar boyanıyor
+  (ör. Aleut adalarındaki depremde Alaska'nın tamamı boyanmıyor)
+
+**Changes since v0.1.6**
+
+New features
+- Four new preset scenarios: 1999 Düzce, 2020 Elazığ, 2020 Samos, 1995
+  Kobe (USGS rupture models; multi-segment traces for Düzce and Kobe)
+- Recent earthquakes: Kandilli Observatory (KOERI) source, last 500 events
+- Save a screenshot: View menu or F12 (~/Seismira folder)
+- Region card shows the district of the clicked point (Türkiye)
+- Türkiye railways on the map (close-up, subtle; View → Railways)
+
+Improvements and fixes
+- The first (coarse) shaking map is drawn smoothly instead of as large
+  blocks (noticeable on slower computers)
+- For multi-part regions only the parts inside the shaking area are
+  highlighted (e.g. not all of Alaska for an Aleutian earthquake)
+
 ## v0.1.6
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
