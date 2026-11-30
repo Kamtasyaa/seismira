@@ -672,9 +672,11 @@ impl MapWidget {
         let typing = ui.ctx().memory(|m| m.focused().is_some());
         if !typing {
             let (plus, minus) = ui.input(|i| {
+                // Ctrl + / − eframe'in arayüz yakınlaştırması: harita değil.
+                let plain = !i.modifiers.command;
                 (
-                    i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals),
-                    i.key_pressed(egui::Key::Minus),
+                    plain && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals)),
+                    plain && i.key_pressed(egui::Key::Minus),
                 )
             });
             if plus {
@@ -686,6 +688,27 @@ impl MapWidget {
         }
         if factor != 1.0 {
             self.view.zoom_at(rect, rect.center(), factor);
+        }
+        // Ctrl + ok tuşları: haritayı görünümün 1/8'i kadar kaydırır
+        // (fare / dokunmatik yüzey olmadan gezinme; erişilebilirlik).
+        if !typing {
+            let step = rect.size() / 8.0;
+            let mut d = egui::Vec2::ZERO;
+            ui.input_mut(|i| {
+                for (key, v) in [
+                    (egui::Key::ArrowLeft, egui::vec2(step.x, 0.0)),
+                    (egui::Key::ArrowRight, egui::vec2(-step.x, 0.0)),
+                    (egui::Key::ArrowUp, egui::vec2(0.0, step.y)),
+                    (egui::Key::ArrowDown, egui::vec2(0.0, -step.y)),
+                ] {
+                    if i.consume_key(egui::Modifiers::COMMAND, key) {
+                        d += v;
+                    }
+                }
+            });
+            if d != egui::Vec2::ZERO {
+                self.view.pan(rect, d);
+            }
         }
     }
 

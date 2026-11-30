@@ -98,6 +98,22 @@ pub fn ui(
             if i.consume_key(Modifiers::NONE, Key::Space) {
                 clock.toggle_play(end);
             }
+            if i.consume_key(Modifiers::NONE, Key::Home) {
+                clock.t = 0.0;
+            }
+            if i.consume_key(Modifiers::NONE, Key::End) {
+                clock.t = end;
+                clock.playing = false;
+            }
+            // 1–5: hızlar (zaman çizgisindeki düğmelerle aynı sıra).
+            for (k, key) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+                .into_iter()
+                .enumerate()
+            {
+                if k < SPEEDS.len() && i.consume_key(Modifiers::NONE, key) {
+                    clock.speed = k;
+                }
+            }
         });
     }
 

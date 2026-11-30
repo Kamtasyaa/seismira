@@ -399,6 +399,8 @@ pub struct SeismiraApp {
     show_text_test: bool,
     /// "Veri Kaynakları ve Lisanslar" penceresi.
     show_sources: bool,
+    /// Klavye kısayolları penceresi (F1, Yardım menüsü).
+    show_shortcuts: bool,
     sources: Result<Vec<crate::sources::Source>, String>,
     /// Eğitim uyarısı. Kapatılabilir ama her açılışta yeniden görünür
     /// (bilerek kaydedilmez); Görünüm menüsünden geri açılır.
@@ -631,6 +633,7 @@ impl SeismiraApp {
             assets,
             show_text_test: false,
             show_sources: std::env::var("SEISMIRA_SOURCES").is_ok_and(|v| v == "1"),
+            show_shortcuts: std::env::var("SEISMIRA_SHORTCUTS").is_ok_and(|v| v == "1"),
             sources: crate::sources::load(&paths::data_dir().join("SOURCES.toml"))
                 .inspect_err(|e| log::error!("veri kaynakları okunamadı: {e}")),
             show_disclaimer: true,
@@ -931,6 +934,12 @@ impl SeismiraApp {
                 }
             });
             ui.menu_button(t("menu-help"), |ui| {
+                if ui
+                    .add(egui::Button::new(t("menu-shortcuts")).shortcut_text("F1"))
+                    .clicked()
+                {
+                    self.show_shortcuts = true;
+                }
                 if ui.button(t("menu-sources")).clicked() {
                     self.show_sources = true;
                 }
@@ -2537,6 +2546,17 @@ impl eframe::App for SeismiraApp {
                         }
                         panel::Action::None => {}
                     }
+                    // Ctrl + Enter (macOS'ta ⌘ + Enter): Başlat.
+                    let start_key = ui.input_mut(|i| {
+                        i.consume_shortcut(&egui::KeyboardShortcut::new(
+                            egui::Modifiers::COMMAND,
+                            egui::Key::Enter,
+                        ))
+                    });
+                    if start_key && can_run && !running {
+                        let ctx = ui.ctx().clone();
+                        self.start_sim(&ctx);
+                    }
                     if self.travel_times.is_err() {
                         ui.colored_label(ui.visuals().error_fg_color, t("traveltime-missing"));
                     }
@@ -2670,6 +2690,18 @@ impl eframe::App for SeismiraApp {
             .default_size([620.0, 640.0])
             .show(ui.ctx(), |ui| crate::sources::ui(ui, lang, &self.sources));
         self.show_sources = open;
+
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F1)) {
+            self.show_shortcuts = !self.show_shortcuts;
+        }
+        let mut open = self.show_shortcuts;
+        egui::Window::new(t("shortcuts-title"))
+            .open(&mut open)
+            .default_pos([360.0, 120.0])
+            .resizable(false)
+            .collapsible(false)
+            .show(ui.ctx(), |ui| shortcuts_ui(ui, lang));
+        self.show_shortcuts = open;
 
         crate::clip::self_test(ui.ctx());
         #[cfg(feature = "screenshot")]
@@ -2818,4 +2850,41 @@ mod damage_fmt_tests {
         assert_eq!(fmt_percent(Lang::En, 0.256), "26");
         assert_eq!(fmt_percent(Lang::Tr, 0.0001), "<0,1");
     }
+}
+
+/// Klavye kısayolları listesi (tuşlar her dilde aynı; açıklamalar çeviri
+/// dosyasında). macOS'ta Ctrl yerine ⌘ (egui `Modifiers::COMMAND`).
+fn shortcuts_ui(ui: &mut egui::Ui, lang: Lang) {
+    let ctrl = if cfg!(target_os = "macos") {
+        "⌘"
+    } else {
+        "Ctrl"
+    };
+    let rows: [(String, &str); 12] = [
+        (format!("{ctrl} + Enter"), "sc-start"),
+        (lang.t("key-space"), "sc-play"),
+        ("← / →".into(), "sc-step"),
+        ("Shift + ← / →".into(), "sc-step-big"),
+        ("Home / End".into(), "sc-home-end"),
+        ("1 – 5".into(), "sc-speed"),
+        ("+ / −".into(), "sc-zoom"),
+        (format!("{ctrl} + ← ↑ → ↓"), "sc-pan"),
+        (format!("{ctrl} + + / −"), "sc-ui-zoom"),
+        ("Enter / Esc / Backspace".into(), "sc-trace"),
+        ("Tab".into(), "sc-tab"),
+        ("F1".into(), "sc-help"),
+    ];
+    egui::Grid::new("shortcuts")
+        .num_columns(2)
+        .spacing([18.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for (keys, k) in rows {
+                ui.label(egui::RichText::new(keys).monospace().strong());
+                ui.label(lang.t(k));
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(lang.t("sc-note")).small().weak());
 }
