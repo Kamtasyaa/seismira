@@ -7,12 +7,18 @@
 //! levhaları daha da yakından. Levhalar çizgi boyunca ~[`SHIELD_GAP`] point
 //! aralıkla, birbirinin üstüne binmeyecek şekilde (önce otoyollar). Renk tek
 //! bilgi taşıyıcı değil: demiryolu kesikli (travers), yollar kalınlıkla
-//! ayrılır, levhada numara yazar. Görünüm → "Yollar ve demiryolları".
+//! ayrılır, levhada numara yazar. Görünüm → "Demiryolları".
+//!
+//! 2026-11-30 kullanıcı kararı: yollar ve numara levhaları KAPALI ("fazla
+//! harita uygulamasına benzemeye başladı"); yalnızca demiryolları çizilir.
+//! Kod ve veri duruyor: [`SHOW_ROADS`] ile geri açılır.
 
 use super::SeismiraApp;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke};
 use seismira_core::lines::{Kind, Line};
 
+/// Yollar ve numara levhaları çizilsin mi (kullanıcı kararıyla kapalı).
+const SHOW_ROADS: bool = false;
 /// Otoyol, devlet yolu ve demiryolları bu genişlikten (derece) itibaren.
 const MAX_VIEW_DEG: f64 = 12.0;
 /// Ana yollar.
@@ -37,36 +43,38 @@ struct Style {
 }
 
 fn style(kind: Kind, dark: bool) -> Style {
-    let a = |r, g, b| {
+    // Sönük (kullanıcı 2026-11-30: "yollar ÇOK belirgin"): yarı saydam,
+    // ince; altlık haritanın önüne geçmesin, levhalar okunur kalsın.
+    let a = |r: u8, g: u8, b: u8, alpha: u8| {
         if dark {
-            Color32::from_rgb(r, g, b)
+            Color32::from_rgba_unmultiplied(r, g, b, alpha)
         } else {
-            Color32::from_rgb(r / 2 + 40, g / 2 + 40, b / 2 + 40)
+            Color32::from_rgba_unmultiplied(r / 2 + 40, g / 2 + 40, b / 2 + 40, alpha)
         }
     };
     match kind {
         Kind::Motorway => Style {
-            width: 2.2,
-            color: a(232, 160, 90),
+            width: 1.4,
+            color: a(232, 160, 90, 150),
         },
         Kind::Trunk => Style {
-            width: 1.7,
-            color: a(214, 196, 140),
+            width: 1.0,
+            color: a(214, 196, 140, 110),
         },
         Kind::Primary => Style {
-            width: 1.1,
-            color: a(170, 170, 170),
+            width: 0.7,
+            color: a(170, 170, 170, 90),
         },
         Kind::RailMain | Kind::RailHighSpeed | Kind::RailOther => Style {
             width: if kind == Kind::RailHighSpeed {
-                2.6
+                1.6
             } else {
-                2.2
+                1.3
             },
             color: if dark {
-                Color32::from_rgb(205, 205, 215)
+                Color32::from_rgba_unmultiplied(205, 205, 215, 130)
             } else {
-                Color32::from_rgb(60, 60, 70)
+                Color32::from_rgba_unmultiplied(60, 60, 70, 150)
             },
         },
     }
@@ -109,7 +117,8 @@ impl SeismiraApp {
         let lang = self.lang;
         let mut best: Option<(f32, &Line)> = None;
         let visible = |l: &&Line| {
-            (l.kind != Kind::Primary || view_deg <= PRIMARY_VIEW_DEG)
+            (SHOW_ROADS || l.kind.is_rail())
+                && (l.kind != Kind::Primary || view_deg <= PRIMARY_VIEW_DEG)
                 && l.bbox[2] >= w
                 && l.bbox[0] <= e
                 && l.bbox[3] >= s
@@ -135,9 +144,9 @@ impl SeismiraApp {
             pts
         };
         let halo = if dark {
-            Color32::from_black_alpha(160)
+            Color32::from_black_alpha(90)
         } else {
-            Color32::from_white_alpha(200)
+            Color32::from_white_alpha(120)
         };
         // Sıra: ana yol, devlet yolu, otoyol (üstte), sonra demiryolu.
         let mut order: Vec<&Line> = lines.iter().filter(visible).collect();
@@ -157,7 +166,7 @@ impl SeismiraApp {
             if l.kind.is_rail() {
                 painter.add(egui::Shape::line(
                     pts.clone(),
-                    Stroke::new(st.width + 1.6, halo),
+                    Stroke::new(st.width + 1.0, halo),
                 ));
                 painter.add(egui::Shape::line(
                     pts.clone(),
@@ -173,7 +182,7 @@ impl SeismiraApp {
             } else {
                 painter.add(egui::Shape::line(
                     pts.clone(),
-                    Stroke::new(st.width + 1.2, halo),
+                    Stroke::new(st.width + 0.8, halo),
                 ));
                 painter.add(egui::Shape::line(
                     pts.clone(),

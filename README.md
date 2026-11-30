@@ -96,10 +96,9 @@ offline.
 - **12 hazır senaryo** (doğrulama depremleri): 2023 Kahramanmaraş, 1999
   İzmit, 1999 Düzce, 2020 Elazığ, 2020 Sisam, 2016 Kumamoto, 1995 Kobe,
   2019 Ridgecrest, 2011 Tōhoku, 2024 Noto, 2010 Maule, 2017 Puebla.
-- **Harita altlığı (Türkiye):** ana yollar numara levhalarıyla (D010,
-  O-4, E 80), demiryolları ve ilçe sınırları (yakınlaşınca;
-  OpenStreetMap). / Türkiye main roads with route shields, railways and
-  district boundaries.
+- **Harita altlığı (Türkiye):** demiryolları ve ilçe sınırları
+  (yakınlaşınca; OpenStreetMap). / Türkiye railways and district
+  boundaries.
 - Ekran görüntüsü (F12, ~/Seismira), klavye kısayolları (F1) ve ilk
   açılışta kısa tanıtım turu. / Keyboard
   shortcuts (F1) and a short first-run tour.

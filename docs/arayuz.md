@@ -818,3 +818,9 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   sonuç haritanın üstünde 5 s görünür. `image` bağımlılığı artık isteğe
   bağlı değil (yalnızca png özelliği); `screenshot` özelliği yalnızca
   geliştirme aracını (devshot) açar. Video / GIF yok (sonraki iş).
+
+- 2026-11-30 (aynı gün) kullanıcı kararı: yollar ve numara levhaları
+  KALDIRILDI ("fazla harita uygulamasına benzemeye başladı"; önce
+  "yollar çok belirgin" denip sönükleştirildi). Yalnızca demiryolları
+  (sönük: 1,3 pt, yarı saydam). `lines_ui::SHOW_ROADS = false`; veri
+  (data/lines/tr.slin, yollar dahil) ve kod duruyor, geri açılabilir.
