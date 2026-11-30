@@ -16,6 +16,7 @@ use crate::timeline::{self, Clock};
 use crate::{fonts, i18n::Lang, panel, paths, shindo_style, text_test, theme};
 
 mod batch_ui;
+mod district_ui;
 mod hazard_ui;
 mod infra_ui;
 mod lines_ui;
@@ -535,6 +536,8 @@ pub struct SeismiraApp {
     region_results: Vec<compute::RegionResult>,
     /// İlçe sonuçları (Türkiye; yalnızca harita çizgisi ve bölge kartı).
     district_results: Vec<compute::RegionResult>,
+    /// İlçe sınırları altlığı (arka planda okunur; district_ui.rs).
+    district_base: district_ui::DistrictBase,
     alert: Option<Alert>,
     /// Şehir hesabı (arka planda) ve sonuçları.
     job: Option<compute::Job>,
@@ -624,6 +627,7 @@ impl SeismiraApp {
         let regions = compute::Regions::load(&paths::data_dir().join("regions"))
             .inspect_err(|e| log::warn!("bölge verisi yok: {e}"))
             .ok();
+        let district_base = district_ui::spawn_load(regions.as_ref());
         let exposure_path = paths::data_dir().join("exposure").join("esrm20.sexp");
         let exposure = std::fs::File::open(&exposure_path)
             .and_then(|f| seismira_core::exposure::Exposure::read(&mut std::io::BufReader::new(f)))
@@ -780,6 +784,7 @@ impl SeismiraApp {
             region_events: Vec::new(),
             region_results: Vec::new(),
             district_results: Vec::new(),
+            district_base,
             user: Default::default(),
             spectrum: Default::default(),
             real: Default::default(),
@@ -1182,6 +1187,7 @@ impl SeismiraApp {
 
         // Tesis ve istasyon işaretleri şehir kutularının ve açıklamaların
         // ALTINDA (2026-11-27: kutuların üstüne çiziliyordu); etiketleri en son.
+        self.draw_district_base(ui, rect);
         let lines_tip = self.draw_base_lines(ui, rect);
         self.draw_hazard(ui, rect);
         let roads_tip = self.draw_roads(ui, rect);

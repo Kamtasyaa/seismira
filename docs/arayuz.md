@@ -780,6 +780,11 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 ## İlçe sınırları ve çok parçalı bölgeler (2026-11-30)
 
+- Altlık (düzeltme 2026-11-30, kullanıcı: "ilçe sınırları yok"; önce
+  yalnızca simülasyonda sarsılan ilçeler çiziliyordu): yakından (≤ 8°) TÜM
+  ilçe sınırları her zaman ince sönük çizgi (`app/district_ui.rs`, halkalar
+  açılışta arka planda okunur); simülasyonda sarsılan ilçeler aşağıdaki
+  renkli çizimle, onlar gri çizilmez.
 - Türkiye ilçeleri (veri: docs/veri.md) ikinci katman: sarsıntı başlayınca
   ilçe sınırı ilçenin o anki yaygın sınıfının renginde ince çizgi (1,2 pt,
   ince koyu kontur; yanıp sönmez, dolgu yok), il sınırlarının ALTINDA.

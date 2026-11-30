@@ -816,6 +816,18 @@ impl MapWidget {
         (w[0] * 360.0 - 180.0, lat)
     }
 
+    /// Ekran → Mercator birim kare (x görünüm merkezinin kopyasında).
+    pub fn to_unit(&self, rect: Rect, p: Pos2) -> (f64, f64) {
+        let w = self.view.screen_to_world(rect, p);
+        (w[0], w[1])
+    }
+
+    /// Mercator birim kare → ekran; görünüm merkezine en yakın kopyada.
+    pub fn unit_to_screen(&self, rect: Rect, p: [f64; 2]) -> Pos2 {
+        let x = p[0] + (self.view.center[0] - p[0]).round();
+        self.view.world_to_screen(rect, [x, p[1]])
+    }
+
     /// (boylam, enlem) → ekran; görünüm merkezine en yakın dünya kopyasında.
     pub fn to_screen(&self, rect: Rect, lonlat: (f64, f64)) -> Pos2 {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
