@@ -10,6 +10,8 @@ for education and public awareness.**
 
 [Türkçe README](README.tr.md)
 
+![2023 Kahramanmaraş Mw 7.8 simulation: P and S waves, early warning, Shindo boxes appearing city by city](docs/images/demo.gif)
+
 Click anywhere on the map (or pick one of 12 real earthquakes), press
 **Start** and watch the earthquake unfold:
 

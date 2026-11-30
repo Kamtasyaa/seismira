@@ -10,6 +10,8 @@ temelli ve internetsiz bir deprem simülatörü.**
 
 [English README](README.md)
 
+![2023 Kahramanmaraş Mw 7,8 simülasyonu: P ve S dalgaları, erken uyarı, şehir şehir beliren Shindo kutuları](docs/images/demo.gif)
+
 Haritada istediğiniz yere tıklayın (ya da 12 gerçek depremden birini
 seçin), **Başlat**'a basın ve depremi canlı izleyin:
 
