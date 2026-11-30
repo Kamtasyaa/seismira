@@ -761,3 +761,19 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   renkleri panelde ≥ 4,5:1. Shindo kutu kenarı kara rengine göre seçilir
   (açık temada Shindo 1 kutusu da kenarlı).
 - Şiddet, tsunami, tehlike renkleri tema bağımsız (standart ölçek renkleri).
+
+## Klavye kısayolları ve ilk kullanım turu (2026-11-30)
+
+- Kısayollar (F1 ya da Yardım → Klavye kısayolları penceresinde listelenir;
+  metin kutusu odaktayken çalışmaz): Ctrl + Enter başlat (macOS ⌘), Boşluk
+  oynat / duraklat, ← / → 10 s, Shift ile 60 s, Home / End başa / sona,
+  1–5 hız, + / − harita yakınlaştırma, Ctrl + ok tuşları harita kaydırma
+  (görünümün 1/8'i; fare olmadan gezinme), Ctrl + / − eframe arayüz boyutu
+  (artık haritayı yakınlaştırmaz), fay izi çiziminde Enter / Esc /
+  Backspace, Tab odak gezinmesi.
+- İlk kullanım turu (`app/tour_ui.rs`): ilk açılışta bir kez (kayıtlı
+  `tour_done`), Yardım → Kısa tur ile yeniden. 6 adım: harita, deprem
+  ayarları, Başlat, zaman çizgisi, bildirimler, menüler. Hedef bölüm sabit
+  çerçeveyle vurgulanır (animasyon yok, "hareketi azalt"tan bağımsız); kart
+  hedefin yanında. Testlerde ve ekran görüntüsü aracında kendiliğinden
+  çıkmaz; `SEISMIRA_TOUR=<adım>` o adımı açar.

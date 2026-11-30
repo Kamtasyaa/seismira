@@ -23,6 +23,7 @@ mod real_ui;
 mod report;
 mod roads_ui;
 mod spectrum_ui;
+mod tour_ui;
 mod user_ui;
 
 /// Dalga halkası renkleri. P (önce gelen, zayıf sarsıntı) soğuk, S (güçlü
@@ -41,6 +42,7 @@ const STORAGE_LANDSLIDE: &str = "landslide";
 const STORAGE_TSUNAMI: &str = "tsunami";
 const STORAGE_QUALITY: &str = "quality";
 const STORAGE_SCALE: &str = "intensity_scale";
+const STORAGE_TOUR_DONE: &str = "tour_done";
 
 /// Bölge sınırı yanıp sönme frekansı (Hz). Bölüm 3 / 9: ≤ ~1 Hz, yumuşak.
 const BLINK_HZ: f64 = 1.0;
@@ -401,6 +403,10 @@ pub struct SeismiraApp {
     show_sources: bool,
     /// Klavye kısayolları penceresi (F1, Yardım menüsü).
     show_shortcuts: bool,
+    /// İlk kullanım turu: açıksa adım (tour_ui.rs).
+    tour_step: Option<usize>,
+    /// Tur bir kez bitirildi / atlandı (kayıtlı).
+    tour_done: bool,
     sources: Result<Vec<crate::sources::Source>, String>,
     /// Eğitim uyarısı. Kapatılabilir ama her açılışta yeniden görünür
     /// (bilerek kaydedilmez); Görünüm menüsünden geri açılır.
@@ -634,6 +640,22 @@ impl SeismiraApp {
             show_text_test: false,
             show_sources: std::env::var("SEISMIRA_SOURCES").is_ok_and(|v| v == "1"),
             show_shortcuts: std::env::var("SEISMIRA_SHORTCUTS").is_ok_and(|v| v == "1"),
+            // İlk açılışta bir kez (yalnızca kayıt deposu olan gerçek
+            // pencerede; testlerde ve ekran görüntüsü aracında çıkmaz).
+            // `SEISMIRA_TOUR=<adım>`: o adımı açar (ekran görüntüsü için).
+            tour_step: std::env::var("SEISMIRA_TOUR")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .or_else(|| {
+                    let first = cc
+                        .storage
+                        .is_some_and(|s| s.get_string(STORAGE_TOUR_DONE).is_none_or(|v| v != "1"));
+                    (first && std::env::var_os("SEISMIRA_SCREENSHOT").is_none()).then_some(0)
+                }),
+            tour_done: cc
+                .storage
+                .and_then(|s| s.get_string(STORAGE_TOUR_DONE))
+                .is_some_and(|v| v == "1"),
             sources: crate::sources::load(&paths::data_dir().join("SOURCES.toml"))
                 .inspect_err(|e| log::error!("veri kaynakları okunamadı: {e}")),
             show_disclaimer: true,
@@ -934,6 +956,9 @@ impl SeismiraApp {
                 }
             });
             ui.menu_button(t("menu-help"), |ui| {
+                if ui.button(t("menu-tour")).clicked() {
+                    self.tour_open();
+                }
                 if ui
                     .add(egui::Button::new(t("menu-shortcuts")).shortcut_text("F1"))
                     .clicked()
@@ -2468,14 +2493,18 @@ impl eframe::App for SeismiraApp {
         let ctx = ui.ctx().clone();
         self.user_poll(&ctx);
 
-        egui::Panel::top("menu").show(ui, |ui| {
-            ui.add_space(3.0);
-            self.menu_bar(ui);
-            ui.add_space(1.0);
-        });
+        let mut rects = tour_ui::Rects::empty();
+        rects.menu = egui::Panel::top("menu")
+            .show(ui, |ui| {
+                ui.add_space(3.0);
+                self.menu_bar(ui);
+                ui.add_space(1.0);
+            })
+            .response
+            .rect;
 
         // Alt: zaman çizgisi, altında (kapatılabilir) eğitim uyarısı.
-        egui::Panel::bottom("bottom")
+        rects.bottom = egui::Panel::bottom("bottom")
             .resizable(false)
             .show(ui, |ui| {
                 ui.add_space(4.0);
@@ -2504,9 +2533,11 @@ impl eframe::App for SeismiraApp {
                     );
                 }
                 ui.add_space(2.0);
-            });
+            })
+            .response
+            .rect;
 
-        egui::Panel::right("settings")
+        rects.right = egui::Panel::right("settings")
             .default_size(300.0)
             .size_range(260.0..=420.0)
             .show(ui, |ui| {
@@ -2561,12 +2592,16 @@ impl eframe::App for SeismiraApp {
                         ui.colored_label(ui.visuals().error_fg_color, t("traveltime-missing"));
                     }
                 });
-            });
+            })
+            .response
+            .rect;
 
-        egui::Panel::left("left")
+        rects.left = egui::Panel::left("left")
             .default_size(280.0)
             .size_range(220.0..=420.0)
-            .show(ui, |ui| self.notifications(ui));
+            .show(ui, |ui| self.notifications(ui))
+            .response
+            .rect;
 
         // Arka plan hesabının sonuçları (şehirler, kaba / ince ızgara).
         if let Some(job) = &self.job {
@@ -2649,7 +2684,10 @@ impl eframe::App for SeismiraApp {
             }
         }
 
-        egui::CentralPanel::no_frame().show(ui, |ui| self.map_area(ui, frame));
+        rects.map = egui::CentralPanel::no_frame()
+            .show(ui, |ui| self.map_area(ui, frame))
+            .response
+            .rect;
 
         let mut open = self.show_text_test;
         egui::Window::new(t("text-test-title"))
@@ -2703,6 +2741,8 @@ impl eframe::App for SeismiraApp {
             .show(ui.ctx(), |ui| shortcuts_ui(ui, lang));
         self.show_shortcuts = open;
 
+        self.tour_ui(ui.ctx(), &rects);
+
         crate::clip::self_test(ui.ctx());
         #[cfg(feature = "screenshot")]
         // Arka plan hesabı (ızgara, bölgeler) bitmeden görüntü alınmasın.
@@ -2736,6 +2776,9 @@ impl eframe::App for SeismiraApp {
         );
         storage.set_string(STORAGE_QUALITY, self.quality.code().to_owned());
         storage.set_string(STORAGE_SCALE, self.scale.code().to_owned());
+        if self.tour_done {
+            storage.set_string(STORAGE_TOUR_DONE, "1".to_owned());
+        }
     }
 }
 
