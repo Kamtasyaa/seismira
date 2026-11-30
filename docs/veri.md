@@ -594,3 +594,20 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
 - Uygulama (docs/arayuz.md): bildirimler, hasar ve erken uyarı İL bazında
   kalır (ESRM20 il düzeyinde); ilçe sınırları haritada ince çizgi, bölge
   kartında tıklanan noktanın ilçesi.
+
+## Harita altlığı: Türkiye ana yolları ve demiryolları (2026-11-30, kullanıcı isteği)
+
+- Kullanıcı KGM'den yol numaralarını istedi; KGM verisi açık lisanslı
+  değil → aynı bilgi OpenStreetMap'ten (ODbL; `ref` "D010", "O-4";
+  `int_ref` "E 80"). Kaynak: yerelde zaten olan Geofabrik
+  turkey-latest.osm.pbf (2026-11-29; SHA256 SOURCES.toml'da), yeni indirme
+  yok. `scripts/gen_tr_lines.py` (pyosmium, .venv) → `data/lines/tr.slin`
+  (0,78 MB, depoda; ODbL AYRI klasör + LISANS.txt).
+- Seçim: highway motorway / trunk / primary (_link hariç); railway = rail
+  (service etiketli yan hat / depo ve usage industrial / military /
+  tourism / test hariç); highspeed = yes → hızlı tren, usage = main → ana
+  hat. Aynı etiketli parçalar uç düğümlerden zincirlenir, Douglas–Peucker
+  (yol 60 m, demiryolu 40 m). 13 953 çizgi, 117 979 köşe.
+- Yalnızca Türkiye (dünya için ~90 GB OSM; roads-*.osm.pbf yalnız yolları
+  içeriyor, demiryolu yok). Yol kapanması hesabı bundan bağımsız
+  (data/roads/).

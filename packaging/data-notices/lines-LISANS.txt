@@ -1,0 +1,29 @@
+Seismira — data/lines/tr.slin (Türkiye ana yolları ve demiryolları / Türkiye main roads and railways)
+
+TÜRKÇE
+Bu dosya OpenStreetMap verisinden türetilmiştir ve Open Database License
+(ODbL) 1.0 ile dağıtılır: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap katkıcıları — https://www.openstreetmap.org/copyright
+
+Değişiklikler: Geofabrik Türkiye özütünden (download.geofabrik.de,
+turkey-latest.osm.pbf, 29 Kasım 2026) yalnızca highway = motorway, trunk,
+primary yolları (ref, int_ref) ve railway = rail hatları (yan hat / depo /
+sanayi hariç; ad, hızlı tren / ana hat) seçildi; aynı etiketli parçalar
+zincirlendi, Douglas–Peucker ile sadeleştirildi (yol 60 m, demiryolu 40 m)
+ve Seismira'nın ikili biçimine (.slin) çevrildi. Bu türetilmiş veri tabanı
+yine ODbL 1.0 ile sunulur; üretim yöntemi açık kaynaktır:
+  scripts/gen_tr_lines.py, crates/seismira-core/src/lines.rs
+  https://github.com/Kamtasyaa/seismira
+Özütün SHA256 değeri: data/SOURCES.toml ("openstreetmap-tr-lines").
+
+ENGLISH
+This file is derived from OpenStreetMap data and is distributed under the
+Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap contributors — https://www.openstreetmap.org/copyright
+
+Changes: from the Geofabrik Türkiye extract (29 November 2026) only
+motorway / trunk / primary roads (ref, int_ref) and railway = rail lines
+(excluding sidings, yards and industrial tracks) were selected, chained,
+simplified (roads 60 m, railways 40 m) and converted to Seismira's binary
+format (.slin). This derived database is offered under ODbL 1.0; the
+production method is open source (see above).

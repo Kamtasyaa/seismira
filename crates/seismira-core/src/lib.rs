@@ -17,6 +17,7 @@ pub mod groundfailure;
 pub mod hazard;
 pub mod infra;
 pub mod intensity;
+pub mod lines;
 pub mod mapfile;
 pub mod mercator;
 pub mod mmi;

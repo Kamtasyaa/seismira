@@ -18,6 +18,7 @@ use crate::{fonts, i18n::Lang, panel, paths, shindo_style, text_test, theme};
 mod batch_ui;
 mod hazard_ui;
 mod infra_ui;
+mod lines_ui;
 mod observed_ui;
 mod real_ui;
 mod report;
@@ -40,6 +41,7 @@ const STORAGE_FAULT_TRACE: &str = "fault_trace";
 const STORAGE_GROUND_FAILURE: &str = "ground_failure";
 const STORAGE_LANDSLIDE: &str = "landslide";
 const STORAGE_TSUNAMI: &str = "tsunami";
+const STORAGE_LINES: &str = "base_lines";
 const STORAGE_QUALITY: &str = "quality";
 const STORAGE_SCALE: &str = "intensity_scale";
 const STORAGE_TOUR_DONE: &str = "tour_done";
@@ -464,6 +466,9 @@ pub struct SeismiraApp {
     /// Tsunami katmanı ve bildirimleri (Bölüm 2.7; varsayılan açık,
     /// Görünüm menüsü, kaydedilir).
     show_tsunami: bool,
+    /// Altlık: ana yollar ve demiryolları (Türkiye; lines_ui.rs).
+    base_lines: Option<Arc<Vec<seismira_core::lines::Line>>>,
+    show_lines: bool,
     map: MapWidget,
     /// Sağ paneldeki taslak deprem.
     draft: panel::Draft,
@@ -726,6 +731,14 @@ impl SeismiraApp {
                 .storage
                 .and_then(|s| s.get_string(STORAGE_TSUNAMI))
                 .is_none_or(|v| v == "1"),
+            base_lines: lines_ui::load(&paths::data_dir().join("lines").join("tr.slin"))
+                .inspect_err(|e| log::info!("altlık çizgileri yok: {e}"))
+                .ok()
+                .map(Arc::new),
+            show_lines: cc
+                .storage
+                .and_then(|s| s.get_string(STORAGE_LINES))
+                .is_none_or(|v| v == "1"),
             map: MapWidget::new(paths::data_dir(), initial_view()),
             draft: panel::Draft::default(),
             presets,
@@ -965,6 +978,9 @@ impl SeismiraApp {
                 if self.tsunami_data.is_some() {
                     ui.checkbox(&mut self.show_tsunami, t("menu-tsunami"));
                 }
+                if self.base_lines.is_some() {
+                    ui.checkbox(&mut self.show_lines, t("menu-lines"));
+                }
                 ui.checkbox(&mut self.reduce_motion, t("menu-reduce-motion"));
                 ui.menu_button(t("menu-scale"), |ui| {
                     use crate::mmi_style::Scale;
@@ -1153,6 +1169,7 @@ impl SeismiraApp {
 
         // Tesis ve istasyon işaretleri şehir kutularının ve açıklamaların
         // ALTINDA (2026-11-27: kutuların üstüne çiziliyordu); etiketleri en son.
+        let lines_tip = self.draw_base_lines(ui, rect);
         self.draw_hazard(ui, rect);
         let roads_tip = self.draw_roads(ui, rect);
         let infra_tip = self.draw_infra(ui, rect);
@@ -1216,7 +1233,7 @@ impl SeismiraApp {
             self.city_card(ui, rect, i, p);
         } else if let Some((i, p)) = self.dev_card(rect) {
             self.city_card(ui, rect, i, p);
-        } else if let Some((text, at)) = infra_tip.or(observed_tip).or(roads_tip) {
+        } else if let Some((text, at)) = infra_tip.or(observed_tip).or(roads_tip).or(lines_tip) {
             paint_map_tip(ui, rect, text, at);
         }
 
@@ -2849,6 +2866,10 @@ impl eframe::App for SeismiraApp {
         storage.set_string(
             STORAGE_TSUNAMI,
             if self.show_tsunami { "1" } else { "0" }.to_owned(),
+        );
+        storage.set_string(
+            STORAGE_LINES,
+            if self.show_lines { "1" } else { "0" }.to_owned(),
         );
         storage.set_string(STORAGE_QUALITY, self.quality.code().to_owned());
         storage.set_string(STORAGE_SCALE, self.scale.code().to_owned());

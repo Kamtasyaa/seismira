@@ -791,3 +791,16 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   boyanmaz; kullanıcı bildirimi, macOS ekran görüntüsü).
 - Kaba ön sonuç ızgarası komşu hücreler karıştırılarak yumuşak çizilir;
   ince ızgara hücre hücre (yeniden örnekleme yok).
+
+## Harita altlığı: ana yollar ve demiryolları (2026-11-30)
+
+- `app/lines_ui.rs`, Görünüm → "Yollar ve demiryolları" (kayıtlı, varsayılan
+  açık). Yalnızca yakından: otoyol, devlet yolu, demiryolu görünen genişlik
+  ≤ 12°, ana yol ≤ 6°. Numara levhaları otoyol / devlet yolunda ≤ 6°, ana
+  yolda ≤ 3°; çizgi boyunca ~260 pt aralık, çakışmasız, aynı numara arası
+  da ≥ 260 pt (çift yönlü yollar). Levha: O- ve E yeşil, D- mavi, beyaz
+  yazı. Renk tek taşıyıcı değil: demiryolu travers kesikli, yollar
+  kalınlıkla, levhada numara. Fare üstünde: "D010 · E 80 (devlet yolu)",
+  "Irmak-Zonguldak demiryolu (demiryolu, ana hat)".
+- Çizim egui ile (CPU); 1,5 pt'den yakın ardışık köşeler atlanır, kutu
+  dışındakiler çizilmez.

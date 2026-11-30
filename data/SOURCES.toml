@@ -444,6 +444,17 @@ snapshot = "OSM kıta özütleri, 29 Kasım 2026 indirmesi: antarctica, central-
 files = "data/roads/roads.sroad"
 
 [[dataset]]
+id = "openstreetmap-tr-lines"
+name = "OpenStreetMap Türkiye ana yolları (otoyol, devlet yolu, ana yol; numaralarıyla) ve demiryolları (harita altlığı)"
+url = "https://www.openstreetmap.org/copyright"
+license = "ODbL-1.0"
+attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; Türkiye özütü Geofabrik GmbH (download.geofabrik.de)."
+modified = true            # yol / demiryolu süzgeci, zincirleme, Douglas–Peucker (60 / 40 m), yalnızca tür, ref, int_ref, ad; AYRI dosya (data/lines/, LISANS.txt)
+license_checked = "2026-11-30"
+snapshot = "Geofabrik europe/turkey-latest.osm.pbf, indirme 2026-11-29 (MD5 aeeec6dd83fe786dea95488f63f82091, SHA256 b4853f1fa034ec25cad3e1cc5acea21982ba6982230dd173abf538fca3cba9ca); 76 329 yol parçası → 13 953 çizgi (288 otoyol, 5 955 devlet yolu, 6 572 ana yol, 1 138 demiryolu)"
+files = "data/lines/tr.slin"
+
+[[dataset]]
 id = "geoboundaries-tur-adm2"
 name = "Türkiye ilçe sınırları (geoBoundaries gbOpen TUR ADM2, kaynağı OpenStreetMap)"
 url = "https://www.geoboundaries.org/"

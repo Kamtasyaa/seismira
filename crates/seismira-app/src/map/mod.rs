@@ -808,6 +808,14 @@ impl MapWidget {
         self.view.scale
     }
 
+    /// Ekran → (boylam, enlem); boylam görünüm merkezinin kopyasında
+    /// (−180°…180° dışına çıkabilir).
+    pub fn to_lonlat(&self, rect: Rect, p: Pos2) -> (f64, f64) {
+        let w = self.view.screen_to_world(rect, p);
+        let (_, lat) = mercator::from_unit(w[0], w[1]);
+        (w[0] * 360.0 - 180.0, lat)
+    }
+
     /// (boylam, enlem) → ekran; görünüm merkezine en yakın dünya kopyasında.
     pub fn to_screen(&self, rect: Rect, lonlat: (f64, f64)) -> Pos2 {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);

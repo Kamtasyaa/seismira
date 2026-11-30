@@ -95,7 +95,8 @@ jobs:
           # eskisinin yerine geçer ya da eklenir, MANIFEST satırı yenilenir.
           for f in data/SOURCES.toml data/regions/stable.sout data/scenarios/scenarios.json \
               data/districts/districts_tr.sras data/districts/districts_tr.sreg \
-              data/districts/districts_tr.sout data/districts/LISANS.txt; do
+              data/districts/districts_tr.sout data/districts/LISANS.txt \
+              data/lines/tr.slin data/lines/LISANS.txt; do
             mkdir -p "dist/common/$(dirname "$f")"
             cp "$f" "dist/common/$f"
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \

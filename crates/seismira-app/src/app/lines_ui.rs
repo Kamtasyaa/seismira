@@ -1,0 +1,276 @@
+//! Harita altlığı: ana yollar (numara levhalarıyla) ve demiryolları
+//! ([`seismira_core::lines`]; Türkiye, OpenStreetMap, ODbL; ayrı dosya
+//! `data/lines/tr.slin`).
+//!
+//! Yalnızca yakından çizilir (görünen genişlik: otoyol, devlet yolu ve
+//! demiryolu ≤ [`MAX_VIEW_DEG`], ana yol ≤ [`PRIMARY_VIEW_DEG`]); numara
+//! levhaları daha da yakından. Levhalar çizgi boyunca ~[`SHIELD_GAP`] point
+//! aralıkla, birbirinin üstüne binmeyecek şekilde (önce otoyollar). Renk tek
+//! bilgi taşıyıcı değil: demiryolu kesikli (travers), yollar kalınlıkla
+//! ayrılır, levhada numara yazar. Görünüm → "Yollar ve demiryolları".
+
+use super::SeismiraApp;
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke};
+use seismira_core::lines::{Kind, Line};
+
+/// Otoyol, devlet yolu ve demiryolları bu genişlikten (derece) itibaren.
+const MAX_VIEW_DEG: f64 = 12.0;
+/// Ana yollar.
+const PRIMARY_VIEW_DEG: f64 = 6.0;
+/// Otoyol / devlet yolu levhaları.
+const SHIELD_VIEW_DEG: f64 = 6.0;
+/// Ana yol levhaları.
+const PRIMARY_SHIELD_VIEW_DEG: f64 = 3.0;
+/// Aynı çizgi üzerindeki levhalar arası en az ekran uzunluğu (point).
+const SHIELD_GAP: f32 = 260.0;
+
+/// `data/lines/tr.slin`'i okur (~0,8 MB; açılışta).
+pub fn load(path: &std::path::Path) -> Result<Vec<Line>, String> {
+    let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    seismira_core::lines::read(&mut std::io::BufReader::new(f))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+struct Style {
+    width: f32,
+    color: Color32,
+}
+
+fn style(kind: Kind, dark: bool) -> Style {
+    let a = |r, g, b| {
+        if dark {
+            Color32::from_rgb(r, g, b)
+        } else {
+            Color32::from_rgb(r / 2 + 40, g / 2 + 40, b / 2 + 40)
+        }
+    };
+    match kind {
+        Kind::Motorway => Style {
+            width: 2.2,
+            color: a(232, 160, 90),
+        },
+        Kind::Trunk => Style {
+            width: 1.7,
+            color: a(214, 196, 140),
+        },
+        Kind::Primary => Style {
+            width: 1.1,
+            color: a(170, 170, 170),
+        },
+        Kind::RailMain | Kind::RailHighSpeed | Kind::RailOther => Style {
+            width: if kind == Kind::RailHighSpeed {
+                2.6
+            } else {
+                2.2
+            },
+            color: if dark {
+                Color32::from_rgb(205, 205, 215)
+            } else {
+                Color32::from_rgb(60, 60, 70)
+            },
+        },
+    }
+}
+
+/// Levha rengi: otoyol (O-) ve E yolları yeşil, devlet yolu (D-) mavi.
+fn shield_color(text: &str) -> Color32 {
+    match text.chars().next() {
+        Some('O' | 'E') => Color32::from_rgb(0, 112, 60),
+        Some('D') => Color32::from_rgb(20, 70, 150),
+        _ => Color32::from_rgb(90, 90, 90),
+    }
+}
+
+fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
+    let ab = b - a;
+    let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
+    p.distance(a + ab * t)
+}
+
+impl SeismiraApp {
+    /// Altlık çizgileri ve levhalar; fare üstündeki çizginin etiketi döner.
+    pub(super) fn draw_base_lines(&self, ui: &egui::Ui, rect: Rect) -> Option<(String, Pos2)> {
+        let lines = self.base_lines.as_ref()?;
+        if !self.show_lines {
+            return None;
+        }
+        let view_deg = f64::from(rect.width()) / self.map.scale() * 360.0;
+        if view_deg > MAX_VIEW_DEG {
+            return None;
+        }
+        let (w, n) = self.map.to_lonlat(rect, rect.left_top());
+        let (e, s) = self.map.to_lonlat(rect, rect.right_bottom());
+        let (w, s, e, n) = (w as f32, s as f32, e as f32, n as f32);
+        let dark = ui.visuals().dark_mode;
+        let painter = ui.painter_at(rect);
+        let hover = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| rect.contains(*p));
+        let lang = self.lang;
+        let mut best: Option<(f32, &Line)> = None;
+        let visible = |l: &&Line| {
+            (l.kind != Kind::Primary || view_deg <= PRIMARY_VIEW_DEG)
+                && l.bbox[2] >= w
+                && l.bbox[0] <= e
+                && l.bbox[3] >= s
+                && l.bbox[1] <= n
+        };
+        // Ekran noktaları: 1,5 point'ten yakın ardışık köşeler atlanır.
+        let screen = |l: &Line| -> Vec<Pos2> {
+            let mut pts: Vec<Pos2> = Vec::with_capacity(l.pts.len());
+            for p in &l.pts {
+                let q = self.map.to_screen(rect, (f64::from(p[0]), f64::from(p[1])));
+                if pts.last().is_none_or(|last: &Pos2| last.distance(q) >= 1.5) {
+                    pts.push(q);
+                }
+            }
+            if let (Some(last), Some(p)) = (pts.last().copied(), l.pts.last())
+                && pts.len() == 1
+            {
+                let q = self.map.to_screen(rect, (f64::from(p[0]), f64::from(p[1])));
+                if q != last {
+                    pts.push(q);
+                }
+            }
+            pts
+        };
+        let halo = if dark {
+            Color32::from_black_alpha(160)
+        } else {
+            Color32::from_white_alpha(200)
+        };
+        // Sıra: ana yol, devlet yolu, otoyol (üstte), sonra demiryolu.
+        let mut order: Vec<&Line> = lines.iter().filter(visible).collect();
+        order.sort_by_key(|l| match l.kind {
+            Kind::Primary => 0,
+            Kind::Trunk => 1,
+            Kind::Motorway => 2,
+            _ => 3,
+        });
+        let mut drawn: Vec<(&Line, Vec<Pos2>)> = Vec::with_capacity(order.len());
+        for l in order {
+            let pts = screen(l);
+            if pts.len() < 2 {
+                continue;
+            }
+            let st = style(l.kind, dark);
+            if l.kind.is_rail() {
+                painter.add(egui::Shape::line(
+                    pts.clone(),
+                    Stroke::new(st.width + 1.6, halo),
+                ));
+                painter.add(egui::Shape::line(
+                    pts.clone(),
+                    Stroke::new(st.width, st.color),
+                ));
+                // Travers: aralıklı koyu kesikler.
+                painter.extend(egui::Shape::dashed_line(
+                    &pts,
+                    Stroke::new(st.width * 0.55, halo),
+                    5.0,
+                    5.0,
+                ));
+            } else {
+                painter.add(egui::Shape::line(
+                    pts.clone(),
+                    Stroke::new(st.width + 1.2, halo),
+                ));
+                painter.add(egui::Shape::line(
+                    pts.clone(),
+                    Stroke::new(st.width, st.color),
+                ));
+            }
+            if let Some(h) = hover {
+                let d = pts
+                    .windows(2)
+                    .map(|q| seg_dist(h, q[0], q[1]))
+                    .fold(f32::INFINITY, f32::min);
+                if d < 5.0 && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, l));
+                }
+            }
+            drawn.push((l, pts));
+        }
+        // Numara levhaları: önce otoyol, sonra devlet yolu, ana yol.
+        let mut placed: Vec<Rect> = Vec::new();
+        // Aynı numaranın levhaları arasında da en az SHIELD_GAP (çift yönlü
+        // yollar OSM'de ayrı çizgiler; her biri levha koymasın).
+        let mut by_text: std::collections::HashMap<&str, Vec<Pos2>> = Default::default();
+        let font = FontId::proportional(11.0);
+        for kind in [Kind::Motorway, Kind::Trunk, Kind::Primary] {
+            let max_deg = if kind == Kind::Primary {
+                PRIMARY_SHIELD_VIEW_DEG
+            } else {
+                SHIELD_VIEW_DEG
+            };
+            if view_deg > max_deg {
+                continue;
+            }
+            for (l, pts) in drawn.iter().filter(|(l, _)| l.kind == kind) {
+                let text = if l.ref_.is_empty() {
+                    &l.int_ref
+                } else {
+                    &l.ref_
+                };
+                if text.is_empty() {
+                    continue;
+                }
+                // Çizgi boyunca ilk levha SHIELD_GAP/2'de, sonra her SHIELD_GAP'te.
+                let mut next = SHIELD_GAP / 2.0;
+                let mut walked = 0.0f32;
+                for q in pts.windows(2) {
+                    let seg = q[0].distance(q[1]);
+                    while walked + seg >= next {
+                        let t = (next - walked) / seg.max(1e-6);
+                        let c = q[0] + (q[1] - q[0]) * t;
+                        next += SHIELD_GAP;
+                        if !rect.shrink(12.0).contains(c) {
+                            continue;
+                        }
+                        let galley =
+                            painter.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE);
+                        let r = Rect::from_center_size(c, galley.size() + egui::vec2(8.0, 4.0));
+                        if placed.iter().any(|p| p.expand(6.0).intersects(r))
+                            || by_text
+                                .get(text.as_str())
+                                .is_some_and(|v| v.iter().any(|q| q.distance(c) < SHIELD_GAP))
+                        {
+                            continue;
+                        }
+                        by_text.entry(text.as_str()).or_default().push(c);
+                        painter.rect(
+                            r,
+                            3.0,
+                            shield_color(text),
+                            Stroke::new(1.0, Color32::WHITE),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.galley(r.center() - galley.size() / 2.0, galley, Color32::WHITE);
+                        placed.push(r);
+                    }
+                    walked += seg;
+                }
+            }
+        }
+        let (_, l) = best?;
+        let kind = lang.t(match l.kind {
+            Kind::Motorway => "lines-motorway",
+            Kind::Trunk => "lines-trunk",
+            Kind::Primary => "lines-primary",
+            Kind::RailMain => "lines-rail-main",
+            Kind::RailHighSpeed => "lines-rail-hs",
+            Kind::RailOther => "lines-rail",
+        });
+        let label = [l.ref_.as_str(), l.int_ref.as_str(), l.name.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let text = if label.is_empty() {
+            kind
+        } else {
+            format!("{label} ({kind})")
+        };
+        Some((text, hover?))
+    }
+}
