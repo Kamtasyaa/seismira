@@ -1058,9 +1058,16 @@ fn shake_grid(
         }
         if let Some(r) = summaries {
             let lines = regions.and_then(|reg| reg.outlines()).map(|o| {
+                let sp = &g.spec;
+                let east = sp.west + sp.cell * f64::from(sp.width);
+                let south = sp.north - sp.cell * f64::from(sp.height);
+                let (x0, y0) = seismira_core::mercator::to_unit(sp.west, sp.north);
+                let (_, y1) = seismira_core::mercator::to_unit(sp.west, south);
+                let x1 = x0 + (east - sp.west) / 360.0;
                 Arc::new(crate::map::RegionLines::build(
                     o,
                     r.iter().map(|x| x.summary.id),
+                    Some([x0, y0, x1, y1]),
                 ))
             });
             if tx.send(JobMsg::Regions(r, lines)).is_err() {

@@ -53,14 +53,33 @@ pub struct RegionLines {
 
 impl RegionLines {
     /// Verilen bölgelerin halkalarından parça dörtgenleri üretir.
+    ///
+    /// `near`: sarsıntı alanının Mercator kutusu (x0, y0 kuzey, x1, y1 güney;
+    /// x 1'i aşabilir, 180° meridyeni). Çok parçalı bölgelerde yalnızca bu
+    /// kutuya değen parçalar (ada, eksklav) çizilir: Aleut adalarındaki bir
+    /// depremde 2000 km ötedeki Alaska anakarası boyanmasın (2026-11-30
+    /// kullanıcı bildirimi). Hiçbir parça değmiyorsa bölgenin tamamı.
     pub fn build(
         outlines: &seismira_core::region::Outlines,
         ids: impl IntoIterator<Item = RegionId>,
+        near: Option<[f64; 4]>,
     ) -> Self {
         let mut out = Self::default();
         for id in ids {
-            let Some(rings) = outlines.get(usize::from(id).wrapping_sub(1)) else {
+            let Some(all) = outlines.get(usize::from(id).wrapping_sub(1)) else {
                 continue;
+            };
+            let kept: Vec<seismira_core::region::Ring>;
+            let rings: &[seismira_core::region::Ring] = match near {
+                Some(b) if all.len() > 1 => {
+                    kept = all.iter().filter(|r| ring_touches(r, b)).cloned().collect();
+                    if kept.iter().any(|r| !r.hole) {
+                        &kept
+                    } else {
+                        all
+                    }
+                }
+                _ => all,
             };
             let start = out.vertices.len() as u32;
             for ring in rings {
@@ -91,6 +110,23 @@ impl RegionLines {
         }
         out
     }
+}
+
+/// Halkanın sınır kutusu `b`ye (Mercator; x0, y0, x1, y1) değiyor mu?
+/// Halka x'i [0, 1) aralığındadır; kutu 180° meridyenini aşabilir, bu
+/// yüzden ±1 kaydırılmış kopyalar da denenir.
+fn ring_touches(r: &seismira_core::region::Ring, b: [f64; 4]) -> bool {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for p in &r.points {
+        x0 = x0.min(f64::from(p[0]));
+        x1 = x1.max(f64::from(p[0]));
+        y0 = y0.min(f64::from(p[1]));
+        y1 = y1.max(f64::from(p[1]));
+    }
+    let y_ok = y0 <= b[3] && y1 >= b[1];
+    y_ok && [-1.0, 0.0, 1.0]
+        .iter()
+        .any(|s| x0 + s <= b[2] && x1 + s >= b[0])
 }
 
 /// Bir karede çizilecek bölge sınırı.
