@@ -555,6 +555,11 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   uygulamayla YENİDEN DAĞITMA açıkça yazılmadı → dağıtılacak bir türetilmiş
   dosya gerekirse önce sor / teyit iste; doğrulamada kullanım (sonuç
   karşılaştırma, docs/dogrulama.md) koşula uygun.
+  KULLANICI KARARI (2026-11-30): yanıt "atıfla kullanılabilir" diyor; kullanıcı
+  riski üstlenerek Kandilli verisini atıfla UYGULAMADA da kullanma kararı
+  verdi (dağıtılan türetilmiş dosya dahil). Her kullanımda SOURCES.toml
+  kaydı + uygulamada atıf: "Boğaziçi Üniversitesi Kandilli Rasathanesi ve
+  Deprem Araştırma Enstitüsü (KOERI)".
 - Deprem kataloğu: 1900–bugün, Türkiye ve yakın çevresi, parametrik
   (www.koeri.boun.edu.tr/sismo/zeqdb/); 2–3 ay gecikmeli güncellenir.
 - Dalga biçimi: M > 3,5 depremler FTP'den (kimlik bilgisi e-postada);
