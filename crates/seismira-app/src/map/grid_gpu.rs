@@ -20,7 +20,9 @@ pub struct GridUniforms {
     pub first_copy: f32,
     pub t: f32,
     pub opacity: f32,
-    pub _pad: [f32; 3],
+    /// 1: kaba ön sonuç (yumuşatılmış çizim), 0: ince.
+    pub smooth: f32,
+    pub _pad: [f32; 2],
     pub colors: [[f32; 4]; 10],
 }
 

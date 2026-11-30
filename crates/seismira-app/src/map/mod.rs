@@ -83,6 +83,8 @@ pub struct MapWidget {
     grid_pending: Option<Option<Arc<ShakeGrid>>>,
     /// Son verilen ızgara (ölçek değişince yeniden yüklemek için).
     grid_current: Option<Arc<ShakeGrid>>,
+    /// Yüklü ızgara kaba ön sonuç mu (yumuşatılmış çizilir).
+    grid_smooth: bool,
     /// Şiddet ölçeği ve (MMI için) Mw.
     scale: (crate::mmi_style::Scale, f64),
     /// Yüklü ızgaranın geometrisi.
@@ -148,6 +150,7 @@ impl MapWidget {
             gpu_ready: false,
             grid_pending: None,
             grid_current: None,
+            grid_smooth: false,
             scale: (crate::mmi_style::Scale::Shindo, 0.0),
             grid_spec: None,
             grid_time: None,
@@ -171,6 +174,13 @@ impl MapWidget {
     /// Yeni sarsıntı ızgarası (ya da `None`: kaldır). Bir sonraki karede
     /// GPU'ya yüklenir.
     pub fn set_grid(&mut self, grid: Option<Arc<ShakeGrid>>) {
+        self.set_grid_smooth(grid, false);
+    }
+
+    /// `smooth`: kaba ön sonuç (komşu hücreler karıştırılarak çizilir; ince
+    /// ızgara gelince keskinleşir).
+    pub fn set_grid_smooth(&mut self, grid: Option<Arc<ShakeGrid>>, smooth: bool) {
+        self.grid_smooth = smooth;
         self.grid_current.clone_from(&grid);
         self.grid_pending = Some(grid);
     }
@@ -564,7 +574,8 @@ impl MapWidget {
             first_copy: (first_copy - 1) as f32,
             t: t as f32,
             opacity: GRID_OPACITY,
-            _pad: [0.0; 3],
+            smooth: if self.grid_smooth { 1.0 } else { 0.0 },
+            _pad: [0.0; 2],
             colors,
         }
     }
@@ -790,5 +801,31 @@ impl MapWidget {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         let x = x + (self.view.center[0] - x).round();
         self.view.world_to_screen(rect, [x, y])
+    }
+}
+
+#[cfg(test)]
+mod shader_tests {
+    use eframe::wgpu::naga;
+
+    /// Tüm WGSL gölgelendiricileri ayrıştırılır ve doğrulanır (ayrılmış
+    /// sözcük, tür hatası vb. GPU olmadan, CI'da yakalansın; 2026-11-30
+    /// `smooth` alan adı yalnızca çalışırken panik vermişti).
+    #[test]
+    fn wgsl_gecerli() {
+        for (name, src) in [
+            ("map.wgsl", include_str!("map.wgsl")),
+            ("grid.wgsl", include_str!("grid.wgsl")),
+            ("region_lines.wgsl", include_str!("region_lines.wgsl")),
+        ] {
+            let module = naga::front::wgsl::parse_str(src)
+                .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::default(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        }
     }
 }

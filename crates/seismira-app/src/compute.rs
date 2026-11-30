@@ -406,7 +406,8 @@ impl DamageResults {
 pub enum JobMsg {
     Cities(CityResults),
     /// Sarsıntı ızgarası (önce kaba ön sonuç, sonra ince; sonraki öncekinin yerine geçer).
-    Grid(Arc<seismira_core::grid::ShakeGrid>),
+    /// Izgara ve ince mi (false: kaba ön sonuç).
+    Grid(Arc<seismira_core::grid::ShakeGrid>, bool),
     /// İnce ızgaradan bölge özetleri (kimliğe göre sıralı) ve bu
     /// bölgelerin sınır geometrisi.
     Regions(Vec<RegionResult>, Option<Arc<crate::map::RegionLines>>),
@@ -1052,7 +1053,7 @@ fn shake_grid(
             if fine { "ince" } else { "kaba" },
             started.elapsed().as_millis()
         );
-        if tx.send(JobMsg::Grid(g.clone())).is_err() {
+        if tx.send(JobMsg::Grid(g.clone(), fine)).is_err() {
             return;
         }
         if let Some(r) = summaries {
@@ -1067,6 +1068,11 @@ fn shake_grid(
             }
         }
         ctx.request_repaint();
+        // `SEISMIRA_COARSE_ONLY=1`: yalnızca kaba ön sonuç (çizimini ekran
+        // görüntüsüyle denetlemek için; geliştirme).
+        if !fine && std::env::var("SEISMIRA_COARSE_ONLY").is_ok_and(|v| v == "1") {
+            return;
+        }
         if fine && let Some(gr) = ground {
             let t0 = std::time::Instant::now();
             let Some(liq) = gr.liquefaction(&g, &domain, s, scenario.quake.mw, cancel) else {

@@ -646,6 +646,7 @@ impl SeismiraApp {
             tour_step: std::env::var("SEISMIRA_TOUR")
                 .ok()
                 .and_then(|v| v.parse().ok())
+                .filter(|&n: &usize| n < tour_ui::STEPS.len())
                 .or_else(|| {
                     let first = cc
                         .storage
@@ -2621,9 +2622,9 @@ impl eframe::App for SeismiraApp {
                         }
                         self.results = Some(results);
                     }
-                    compute::JobMsg::Grid(grid) => {
+                    compute::JobMsg::Grid(grid, fine) => {
                         self.user.grid = Some(grid.clone());
-                        self.map.set_grid(Some(grid));
+                        self.map.set_grid_smooth(Some(grid), !fine);
                     }
                     compute::JobMsg::Inventory(r) => self.user.inventory_results = Some(r),
                     compute::JobMsg::Infra(r) => self.infra.results = Some(r),
