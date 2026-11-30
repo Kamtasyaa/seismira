@@ -543,3 +543,31 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   modellerin farklı ızgaralarında: atlandı (Kanarya: 448 nokta, PGA %10).
 - Biçim `.shaz` (seismira_core::hazard): katman başına zstd u16 (1·10⁻⁴ g),
   ~90 KB / katman.
+
+## Kandilli Rasathanesi (KOERI, Boğaziçi Üniversitesi) yanıtı (2026-11-30)
+
+Kullanıcının veri isteğine e-posta yanıtı (özet; e-postadaki FTP kullanıcı
+adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
+
+- Koşul: "verilerimiz tüm kullanıcılara açıktır, üniversitemizi referans
+  vererek çalışmalarınızda kullanabilirsiniz". Atıf: Boğaziçi Üniversitesi
+  Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI). Ham veriyi
+  uygulamayla YENİDEN DAĞITMA açıkça yazılmadı → dağıtılacak bir türetilmiş
+  dosya gerekirse önce sor / teyit iste; doğrulamada kullanım (sonuç
+  karşılaştırma, docs/dogrulama.md) koşula uygun.
+- Deprem kataloğu: 1900–bugün, Türkiye ve yakın çevresi, parametrik
+  (www.koeri.boun.edu.tr/sismo/zeqdb/); 2–3 ay gecikmeli güncellenir.
+- Dalga biçimi: M > 3,5 depremler FTP'den (kimlik bilgisi e-postada);
+  2009'dan bugüne sürekli veri miniSEED olarak KOERI-EIDA
+  (eida.koeri.boun.edu.tr/webinterface). FDSN web servisleri kimliksiz
+  çalışıyor (2026-11-30 denendi): station sorgusu KO ağı 278 istasyon;
+  2023-02-06'da ivmeölçer kanalı (HN?) olan 107 istasyon.
+- Faz okumaları da var (parola e-postada; ihtiyaç yok).
+- YOK: istasyonlarda ölçülmüş Vs30, İstanbul bina envanteri, hasar verisi.
+- Diri fay envanteri: MTA'nın işi (Kandilli'de değil) → ileride MTA'ya
+  sorulabilir.
+- Olası kullanım: (1) ivme kayıtlarından PGA / PGV ve JMA aletsel şiddeti
+  (yöntem bkz. faz0 notu: JMA calc_sindo) → Kahramanmaraş 2023, Elazığ
+  2020, Sisam 2020 doğrulaması (PEER dalga biçimi indirilemediği için
+  ilk ölçülmüş kayıt karşılaştırması); (2) Gerçek depremler penceresine
+  Kandilli kaynağı (son depremler; ayrı izin / kullanım koşulu kontrolü).
