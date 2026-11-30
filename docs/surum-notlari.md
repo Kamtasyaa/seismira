@@ -10,6 +10,11 @@ Unsigned build; see KURULUM.txt in the archive.
 
 **Değişiklikler (v0.1.5'ten bu yana)**
 
+- İlk kullanım turu: ilk açılışta 6 adımlık kısa tanıtım (Yardım → Kısa
+  tur ile yeniden açılır)
+- Klavye kısayolları (F1 ya da Yardım → Klavye kısayolları): Ctrl + Enter
+  başlat, Home / End, 1–5 oynatma hızı, Ctrl + ok tuşlarıyla harita
+  kaydırma; Ctrl + / − artık haritayı değil yazı boyutunu değiştirir
 - Paketler küçüldü (~1,85 GB → ~0,75 GB): yol ağı (1,09 GB) artık ayrı
   dosya, GitHub'ın dosya başına 2 GiB sınırı yüzünden. Veri → Yollar ve
   hastaneye erişim penceresinde "Yol ağını indir" düğmesiyle bir kez
@@ -27,6 +32,11 @@ Unsigned build; see KURULUM.txt in the archive.
 
 **Changes since v0.1.5**
 
+- First-run tour: a short 6-step introduction on first launch (reopen from
+  Help → Quick tour)
+- Keyboard shortcuts (F1 or Help → Keyboard shortcuts): Ctrl + Enter to
+  start, Home / End, 1–5 playback speed, Ctrl + arrow keys to pan the map;
+  Ctrl + / − now changes the text size instead of zooming the map
 - Smaller packages (~1.85 GB → ~0.75 GB): the road network (1.09 GB) is
   now a separate file because of GitHub's 2 GiB per-file limit. Download
   it once with "Download road network" in Data → Roads and hospital access
