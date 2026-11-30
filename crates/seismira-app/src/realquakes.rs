@@ -11,6 +11,13 @@
 //! - EMSC-CSEM SeismicPortal: veriler CC BY 4.0, atıf "Credit: EMSC-CSEM
 //!   SeismicPortal, https://www.seismicportal.eu"; FDSN olay servisi
 //!   `fdsnws/event/1/query?format=json` (2026-11-26 denendi).
+//! - Kandilli (Boğaziçi Üniversitesi KOERI): "Türkiye ve yakın çevresindeki
+//!   son depremler" sayfası (`www.koeri.boun.edu.tr/scripts/lst0.asp`, son
+//!   500 deprem, sabit sütunlu metin, windows-1254, saatler Türkiye saati
+//!   UTC+3). Kullanım: kurumun e-posta yanıtı "verilerimiz tüm kullanıcılara
+//!   açıktır, üniversitemizi referans vererek kullanabilirsiniz"
+//!   (2026-11-30; kullanıcı kararı, docs/veri.md). Olay servisi (FDSN event)
+//!   yok; moment tensörü yok (fay düzlemi EMSC'deki gibi varsayılan).
 //! - AFAD: koşullar ve API belgesi resmi sitede bulunamadı → EKLENMEDİ.
 //!
 //! İstekler arka plan iş parçacığında; kimlik bilgisi gönderilmez
@@ -22,14 +29,16 @@ use std::time::Duration;
 pub enum Source {
     Usgs,
     Emsc,
+    Kandilli,
 }
 
 impl Source {
-    pub const ALL: [Source; 2] = [Source::Usgs, Source::Emsc];
+    pub const ALL: [Source; 3] = [Source::Usgs, Source::Emsc, Source::Kandilli];
     pub fn label(self) -> &'static str {
         match self {
             Source::Usgs => "USGS",
             Source::Emsc => "EMSC",
+            Source::Kandilli => "Kandilli",
         }
     }
     /// Atıf metni (çeviri anahtarı).
@@ -37,6 +46,7 @@ impl Source {
         match self {
             Source::Usgs => "real-credit-usgs",
             Source::Emsc => "real-credit-emsc",
+            Source::Kandilli => "real-credit-kandilli",
         }
     }
 }
@@ -91,6 +101,93 @@ fn get(url: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Ham gövde (Kandilli sayfası UTF-8 değil).
+fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    agent()
+        .get(url)
+        .header("User-Agent", "seismira")
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_to_vec()
+        .map_err(|e| e.to_string())
+}
+
+/// windows-1254 (Türkçe) → UTF-8. 0x80–0x9F aralığındaki tipografik
+/// işaretler bu sayfada geçmez; Latin-1'den farklı altı Türkçe harf çevrilir.
+fn decode_1254(b: &[u8]) -> String {
+    b.iter()
+        .map(|&c| match c {
+            0xD0 => 'Ğ',
+            0xDD => 'İ',
+            0xDE => 'Ş',
+            0xF0 => 'ğ',
+            0xFD => 'ı',
+            0xFE => 'ş',
+            c => char::from(c),
+        })
+        .collect()
+}
+
+/// Kandilli "son depremler" metni → depremler. Satır: tarih (YYYY.MM.DD),
+/// saat (Türkiye saati, UTC+3), enlem, boylam, derinlik, MD, ML, Mw ("-.-"
+/// yoksa), yer, çözüm niteliği. Büyüklük: Mw, yoksa ML, yoksa MD.
+pub fn parse_kandilli(text: &str) -> Vec<RealQuake> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let tok: Vec<&str> = line.split_whitespace().collect();
+        if tok.len() < 9 || tok[0].len() != 10 || tok[0].as_bytes()[4] != b'.' {
+            continue;
+        }
+        let Some(local) = parse_iso_ms(&format!("{}T{}", tok[0].replace('.', "-"), tok[1])) else {
+            continue;
+        };
+        let (Ok(lat), Ok(lon), Ok(depth)) = (
+            tok[2].parse::<f64>(),
+            tok[3].parse::<f64>(),
+            tok[4].parse::<f64>(),
+        ) else {
+            continue;
+        };
+        let Some((mag, mag_type)) = [(tok[7], "Mw"), (tok[6], "ML"), (tok[5], "MD")]
+            .into_iter()
+            .find_map(|(v, t)| v.parse::<f64>().ok().filter(|m| *m > 0.0).map(|m| (m, t)))
+        else {
+            continue;
+        };
+        // Yer: 8. belirteçten (Mw) sonra, iki boşluğa kadar. Belirteçler
+        // sırayla aranır ("-.-" satırda birden çok kez geçer).
+        let mut pos = 0;
+        for t in &tok[..8] {
+            pos = line[pos..].find(t).map_or(pos, |k| pos + k + t.len());
+        }
+        let place = line[pos..]
+            .trim_start()
+            .split("  ")
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        out.push(RealQuake {
+            source: Source::Kandilli,
+            id: format!(
+                "koeri-{}{}",
+                tok[0].replace('.', ""),
+                tok[1].replace(':', "")
+            ),
+            time_ms: local - 3 * 3_600_000,
+            lon,
+            lat,
+            depth_km: depth,
+            mag,
+            mag_type: mag_type.to_string(),
+            place,
+            detail: None,
+        });
+    }
+    out
+}
+
 /// Son 30 günün en az `min_mag` depremleri, yeniden eskiye.
 pub fn fetch(source: Source, min_mag: f64) -> Result<Vec<RealQuake>, String> {
     let mut list = match source {
@@ -106,6 +203,10 @@ pub fn fetch(source: Source, min_mag: f64) -> Result<Vec<RealQuake>, String> {
                 "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&starttime={start}&minmagnitude={min_mag}&limit=500&orderby=time"
             ))?)?
         }
+        // Son 500 deprem (yaklaşık birkaç gün; 30 gün değil).
+        Source::Kandilli => parse_kandilli(&decode_1254(&get_bytes(
+            "http://www.koeri.boun.edu.tr/scripts/lst0.asp",
+        )?)),
     };
     list.retain(|q| q.mag >= min_mag);
     list.sort_by_key(|q| std::cmp::Reverse(q.time_ms));
@@ -654,6 +755,28 @@ pub fn format_utc(ms: i64) -> String {
 mod tests {
     use super::*;
 
+    /// Kandilli sayfasından gerçek satırlar (2026-11-30; windows-1254).
+    #[test]
+    fn kandilli_satirlari() {
+        let raw = b"Tarih      Saat      Enlem(N)  Boylam(E) Derinlik(km)  MD   ML   Mw    Yer   \n\
+---------- --------  --------  -------   ----------    ------------    --------------\n\
+2026.11.30 20:53:07  40.3823   27.0330       16.7      -.-  3.5  3.2   BEKIRLI-BIGA (CANAKKALE)                          \xddlksel\n\
+2026.11.30 20:48:31  38.1643   37.8512       11.7      -.-  1.4  -.-   POLAT-DOGANSEHIR (MALATYA)                        \xddlksel\n";
+        let text = decode_1254(raw);
+        assert!(text.contains("İlksel"));
+        let q = parse_kandilli(&text);
+        assert_eq!(q.len(), 2);
+        assert_eq!(q[0].mag, 3.2);
+        assert_eq!(q[0].mag_type, "Mw");
+        assert_eq!(q[0].place, "BEKIRLI-BIGA (CANAKKALE)");
+        assert_eq!(q[1].mag, 1.4);
+        assert_eq!(q[1].mag_type, "ML");
+        assert!((q[1].lon - 37.8512).abs() < 1e-9 && (q[1].depth_km - 11.7).abs() < 1e-9);
+        // Türkiye saati 20:53:07 = 17:53:07 UTC.
+        assert_eq!(q[0].time_ms, parse_iso_ms("2026-11-30T17:53:07Z").unwrap());
+        assert_eq!(q[0].source, Source::Kandilli);
+    }
+
     /// Canlı ağ denemesi (CI'da çalışmaz): `SEISMIRA_NET_TEST=1`.
     #[test]
     fn canli_ag() {
@@ -865,4 +988,19 @@ mod tests {
         assert_eq!(s[0].code, "TK.0101");
         assert!((s[0].pgv_cm_s - 6.0).abs() < 1e-12);
     }
+}
+
+/// Canlı Kandilli sayfası (ağ ister). Elle:
+/// `cargo test -p seismira-app realquakes::kandilli_canli -- --ignored --nocapture`.
+#[cfg(test)]
+#[test]
+#[ignore]
+fn kandilli_canli() {
+    let q = fetch(Source::Kandilli, 0.0).unwrap();
+    eprintln!("{} deprem; ilk: {:?}", q.len(), q.first());
+    assert!(q.len() > 100);
+    assert!(
+        q.iter()
+            .all(|x| (25.0..60.0).contains(&x.lat) && (15.0..55.0).contains(&x.lon))
+    );
 }

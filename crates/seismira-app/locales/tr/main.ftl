@@ -407,8 +407,8 @@ synth-axis = ivme (g) – zaman (s)
 
 ## Gerçek depremler
 menu-real = Gerçek depremler…
-real-title = Gerçek depremler (son 30 gün)
-real-intro = İnternetten son 30 günün depremlerini getirir; seçtiğini senaryo olarak yükleyebilirsin. Yalnızca "Listeyi getir"e basınca bağlanır; uygulamanın geri kalanı internetsiz çalışır.
+real-title = Gerçek depremler
+real-intro = İnternetten son depremleri getirir (USGS ve EMSC son 30 gün, Kandilli son 500 deprem); seçtiğini senaryo olarak yükleyebilirsin. Yalnızca "Listeyi getir"e basınca bağlanır; uygulamanın geri kalanı internetsiz çalışır.
 real-source = Kaynak
 real-minmag = En küçük büyüklük
 real-fetch = Listeyi getir
@@ -422,6 +422,7 @@ real-mt-none = Moment tensörü yok: fay doğrultusu ve eğimi varsayılan; ger�
 real-rupture-used = Fay geometrisi USGS ShakeMap kırılma modelinden ({ $n } parça; hazır senaryolarla aynı kural); kayma açısı moment tensörünün kırılmaya uyan düzleminden.
 real-credit-usgs = Kaynak: U.S. Geological Survey (USGS), earthquake.usgs.gov (kamu malı).
 real-credit-emsc = Kaynak: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
+real-credit-kandilli = Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), Bölgesel Deprem-Tsunami İzleme ve Değerlendirme Merkezi; son 500 deprem, hızlı (ilksel) çözümler.
 real-disclaimer = Bu liste bilgi ve eğitim içindir. Gerçek deprem bilgisi için AFAD, Kandilli, JMA ya da USGS gibi resmi kurumları takip et. (AFAD listesi eklenmedi: kullanım koşulları bulunamadı.)
 
 ## Otomatik rapor

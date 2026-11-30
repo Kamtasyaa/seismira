@@ -611,3 +611,16 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
 - Yalnızca Türkiye (dünya için ~90 GB OSM; roads-*.osm.pbf yalnız yolları
   içeriyor, demiryolu yok). Yol kapanması hesabı bundan bağımsız
   (data/roads/).
+
+## Gerçek depremler: Kandilli kaynağı (2026-11-30)
+
+- Kaynak: Boğaziçi Üniversitesi KOERI "Türkiye ve yakın çevresindeki son
+  depremler" (`http://www.koeri.boun.edu.tr/scripts/lst0.asp`; son 500
+  deprem, hızlı / ilksel çözümler, sabit sütunlu metin, windows-1254,
+  saatler Türkiye saati UTC+3 → UTC'ye çevrilir). KOERI'nin FDSN olay
+  servisi yok (eida.koeri.boun.edu.tr/fdsnws/event 404, 2026-11-30).
+- Koşul: KOERI e-posta yanıtı (2026-11-30), atıfla kullanım; kullanıcı
+  kararı yukarıda. Atıf pencerede (real-credit-kandilli).
+- Büyüklük: Mw, yoksa ML, yoksa MD (tür listede gösterilir; Mw değilse
+  "yaklaşık Mw" uyarısı). Moment tensörü yok: fay düzlemi varsayılan.
+- Denendi: 500 deprem okundu (`realquakes::kandilli_canli`, ağ ister).

@@ -56,11 +56,11 @@ offline.
   tasarımda gerçek kayıtlar önceliklidir. / Spectrum-compatible synthetic
   accelerogram (education only, not for design).
 - **Gerçek depremler (isteğe bağlı, internet):** USGS ve EMSC'den son 30
-  günün depremleri; seçileni senaryo olarak yükleme (USGS'te ShakeMap
+  günün, Kandilli Rasathanesi'nden (KOERI) son 500 depremi; seçileni senaryo olarak yükleme (USGS'te ShakeMap
   kırılma modelinden çok parçalı iz ya da fay düzlemi, kırılmaya uyan
   moment tensörü düzlemi; Slab2 ile ortam tahmini) ve ShakeMap istasyon
   kayıtlarıyla karşılaştırma. Yalnızca istenince bağlanır. / Recent
-  earthquakes from USGS and EMSC, loadable as scenarios and comparable
+  earthquakes from USGS, EMSC and Kandilli (KOERI), loadable as scenarios and comparable
   with ShakeMap station records.
 - **Otomatik rapor:** dışa aktarmada Markdown ve tarayıcıda yazdırılabilir
   HTML (PDF için "Yazdır"): deprem, en çok etkilenen şehirler ve iller,
