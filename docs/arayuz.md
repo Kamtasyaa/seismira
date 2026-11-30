@@ -804,3 +804,12 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   "Irmak-Zonguldak demiryolu (demiryolu, ana hat)".
 - Çizim egui ile (CPU); 1,5 pt'den yakın ardışık köşeler atlanır, kutu
   dışındakiler çizilmez.
+
+## Ekran görüntüsü (2026-11-30)
+
+- Görünüm → "Ekran görüntüsü kaydet" ya da F12: pencerenin görüntüsü
+  `~/Seismira/seismira-ekran-<UTC>.png` (`app/shot_ui.rs`; egui
+  `request_screenshot`). PNG kodlama ve yazma arka plan iş parçacığında;
+  sonuç haritanın üstünde 5 s görünür. `image` bağımlılığı artık isteğe
+  bağlı değil (yalnızca png özelliği); `screenshot` özelliği yalnızca
+  geliştirme aracını (devshot) açar. Video / GIF yok (sonraki iş).

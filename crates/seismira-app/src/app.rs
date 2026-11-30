@@ -23,6 +23,7 @@ mod observed_ui;
 mod real_ui;
 mod report;
 mod roads_ui;
+mod shot_ui;
 mod spectrum_ui;
 mod tour_ui;
 mod user_ui;
@@ -469,6 +470,8 @@ pub struct SeismiraApp {
     /// Altlık: ana yollar ve demiryolları (Türkiye; lines_ui.rs).
     base_lines: Option<Arc<Vec<seismira_core::lines::Line>>>,
     show_lines: bool,
+    /// Ekran görüntüsü (shot_ui.rs).
+    shot: shot_ui::ShotState,
     map: MapWidget,
     /// Sağ paneldeki taslak deprem.
     draft: panel::Draft,
@@ -735,6 +738,7 @@ impl SeismiraApp {
                 .inspect_err(|e| log::info!("altlık çizgileri yok: {e}"))
                 .ok()
                 .map(Arc::new),
+            shot: Default::default(),
             show_lines: cc
                 .storage
                 .and_then(|s| s.get_string(STORAGE_LINES))
@@ -981,6 +985,15 @@ impl SeismiraApp {
                 if self.base_lines.is_some() {
                     ui.checkbox(&mut self.show_lines, t("menu-lines"));
                 }
+                ui.separator();
+                if ui
+                    .add(egui::Button::new(t("menu-screenshot")).shortcut_text("F12"))
+                    .clicked()
+                {
+                    let ctx = ui.ctx().clone();
+                    self.take_screenshot(&ctx);
+                    ui.close();
+                }
                 ui.checkbox(&mut self.reduce_motion, t("menu-reduce-motion"));
                 ui.menu_button(t("menu-scale"), |ui| {
                     use crate::mmi_style::Scale;
@@ -1222,6 +1235,7 @@ impl SeismiraApp {
             self.toggle_region_card((lon, lat));
         }
         self.draw_user_overlays(ui, rect);
+        self.screenshot_ui(ui, rect);
         self.draw_spectrum_marker(ui, rect);
         self.draw_hazard_legend(ui, rect);
         let labels = (lang.t("map-zoom-in"), lang.t("map-zoom-out"));
@@ -3000,7 +3014,7 @@ fn shortcuts_ui(ui: &mut egui::Ui, lang: Lang) {
     } else {
         "Ctrl"
     };
-    let rows: [(String, &str); 12] = [
+    let rows: [(String, &str); 13] = [
         (format!("{ctrl} + Enter"), "sc-start"),
         (lang.t("key-space"), "sc-play"),
         ("← / →".into(), "sc-step"),
@@ -3013,6 +3027,7 @@ fn shortcuts_ui(ui: &mut egui::Ui, lang: Lang) {
         ("Enter / Esc / Backspace".into(), "sc-trace"),
         ("Tab".into(), "sc-tab"),
         ("F1".into(), "sc-help"),
+        ("F12".into(), "sc-screenshot"),
     ];
     egui::Grid::new("shortcuts")
         .num_columns(2)

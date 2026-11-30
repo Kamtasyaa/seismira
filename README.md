@@ -100,7 +100,8 @@ offline.
   O-4, E 80), demiryolları ve ilçe sınırları (yakınlaşınca;
   OpenStreetMap). / Türkiye main roads with route shields, railways and
   district boundaries.
-- Klavye kısayolları (F1) ve ilk açılışta kısa tanıtım turu. / Keyboard
+- Ekran görüntüsü (F12, ~/Seismira), klavye kısayolları (F1) ve ilk
+  açılışta kısa tanıtım turu. / Keyboard
   shortcuts (F1) and a short first-run tour.
 - Türkçe ve İngilizce arayüz, koyu ve açık tema, çok yazı sistemli metin
   (Noto yazı tipleri), "hareketi azalt" ayarı, WCAG AA kontrastı, kalite
@@ -141,8 +142,8 @@ Veri ve analiz / Data and analysis:
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler. /
   Visual polish.
 - Yeni arayüz dilleri (Japonca, İspanyolca…). / More UI languages.
-- Ekran görüntüsü ve simülasyonu video / GIF olarak kaydetme. /
-  Screenshot and video / GIF capture.
+- Simülasyonu video / GIF olarak kaydetme (ekran görüntüsü yapıldı). /
+  Video / GIF capture (screenshots are done).
 - Yüksek çözünürlüklü kıyı ve ayrıntı paketleri, GPU tsunami
   simülasyonu. / High-resolution coast packs, GPU tsunami simulation.
 
