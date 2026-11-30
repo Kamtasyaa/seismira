@@ -3,11 +3,40 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
-## v0.1.6 (taslak)
+## v0.1.6
 
-İyileştirmeler ve düzeltmeler
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.5'ten bu yana)**
+
+- Paketler küçüldü (~1,85 GB → ~0,75 GB): yol ağı (1,09 GB) artık ayrı
+  dosya, GitHub'ın dosya başına 2 GiB sınırı yüzünden. Veri → Yollar ve
+  hastaneye erişim penceresinde "Yol ağını indir" düğmesiyle bir kez
+  indirilir (kaldığı yerden sürer, SHA256 ile doğrulanır). İnternetsiz
+  kurulum için: bu sürüm sayfasındaki değil, data-v0.3.0 sürümündeki
+  seismira-roads-20261129.sroad dosyası data/roads/roads.sroad olarak
+  konur.
+- OpenGL ile çalıştırıldığında (WGPU_BACKEND=gl) bazı Windows
+  sürücülerinde harita sınırlarının uzun çizgilerle bozulması düzeltildi
+- Log dosyası: kullanılan ekran kartı ve çizim arka ucu yazılır; pencere
+  açılamazsa hata kaydedilir; önceki açılışın log'u seismira-onceki.log
+  olarak saklanır
 - Yollar: fay izini kesen tünellerde Hazus tünel eğrisi (önceden yol
   eğrisi); yöntem açıklaması Hazus el kitabının kendisinden doğrulandı
+
+**Changes since v0.1.5**
+
+- Smaller packages (~1.85 GB → ~0.75 GB): the road network (1.09 GB) is
+  now a separate file because of GitHub's 2 GiB per-file limit. Download
+  it once with "Download road network" in Data → Roads and hospital access
+  (resumable, SHA256-verified). Offline install: put
+  seismira-roads-20261129.sroad from the data-v0.3.0 release into
+  data/roads/roads.sroad.
+- Fixed map borders breaking into long lines with OpenGL
+  (WGPU_BACKEND=gl) on some Windows drivers
+- Log file: records the GPU and graphics backend, logs a failure to open
+  the window, keeps the previous run's log as seismira-onceki.log
 - Roads: tunnels crossing the fault trace use the Hazus tunnel curve
   (previously the road curve); method text verified against the Hazus
   manual itself
