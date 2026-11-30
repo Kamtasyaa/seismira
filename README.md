@@ -1,229 +1,207 @@
 # Seismira
 
-Dünya haritası üzerinde çalışan, eğitim ve farkındalık amaçlı, bilimsel
-temelli deprem simülatörü. Haritada bir yere tıklayıp deprem tanımlarsınız
-ya da hazır bir senaryo seçersiniz; P ve S dalgalarının yayılışını, şehir
-ve il bazında şiddeti, erken uyarı sürelerini, tahmini bina hasarını,
-sıvılaşma ve heyelan riskini ve tsunami tehlikesini canlı izlersiniz.
-İnternet gerekmez.
+[![CI](https://github.com/Kamtasyaa/seismira/actions/workflows/ci.yml/badge.svg)](https://github.com/Kamtasyaa/seismira/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Kamtasyaa/seismira?filter=v*&label=release)](https://github.com/Kamtasyaa/seismira/releases/latest)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-An educational, science-based earthquake simulator on a world map. Click
-anywhere (or pick a preset scenario) and watch P/S waves, city and
-regional intensity, early-warning times, estimated building damage,
-liquefaction and landslide hazard, and tsunami threat unfold. Works
-offline.
+**An offline, science-based earthquake simulator on a world map, built
+for education and public awareness.**
 
-> **Bu bir eğitim simülasyonudur.** Gerçek deprem bilgisi için AFAD,
-> Kandilli, JMA veya USGS gibi resmi kurumları takip edin.
->
+[Türkçe README](README.tr.md)
+
+Click anywhere on the map (or pick one of 12 real earthquakes), press
+**Start** and watch the earthquake unfold:
+
+1. P and S waves spread from the epicentre as coloured rings.
+2. An early-warning alert fires and the provinces / states expected to
+   shake strongly start to blink.
+3. As the S wave reaches each city, a JMA Shindo (0–7) intensity box
+   appears; region borders take the intensity colour.
+4. When shaking ends, liquefaction and landslide hazard areas appear,
+   along with estimated building damage, affected hospitals and roads.
+5. For offshore events, coastlines light up with tsunami warning levels
+   and arrival times.
+
+![2023 Kahramanmaraş Mw 7.8: Shindo boxes, province highlights, a landslide square and notifications](docs/images/kahramanmaras.png)
+
+![2011 Tōhoku Mw 9.1: tsunami coastline with JMA categories and arrival notifications](docs/images/tohoku-tsunami.png)
+
 > **This is an educational simulation.** For real earthquake information,
 > follow official agencies such as AFAD, Kandilli, JMA or USGS.
 
-![2023 Kahramanmaraş Mw 7,8: Shindo kutuları, il vurgusu, heyelan karesi ve bildirimler](docs/images/kahramanmaras.png)
+## Why Seismira
 
-![2011 Tōhoku Mw 9,1: JMA kategorileriyle tsunami kıyı şeridi ve varış bildirimleri](docs/images/tohoku-tsunami.png)
+- **Real science, cited and tested.** Every formula is taken from its
+  published source, cited in the code and checked by unit tests against
+  the paper's example values. Results are compared with real earthquakes
+  ([`docs/dogrulama.md`](docs/dogrulama.md), in Turkish).
+- **Works offline on an ordinary laptop.** The base data ships with the
+  app; no account, no server, no tracking. Developed on a laptop with
+  integrated Intel graphics.
+- **More than shaking.** Building damage, critical facilities, road
+  closures and hospital access, ground failure and tsunami in a single
+  scenario.
+- **Useful for engineers and students.** Response spectra with the
+  TBDY-2018 design spectrum, spectrum-compatible synthetic records,
+  ESHM20 hazard, GeoTIFF / CSV / GeoJSON export and printable reports.
 
-## Özellikler / Features
+## Features
 
-- **Sonlu fay modeli:** tek düzlem ya da haritada çizilen çok parçalı
-  fay izi (en çok 31 parça; NGA-West2 GC2 mesafeleri); sığ kabuk,
-  dalma-batma arayüzü ve levha içi depremler. Slab2 ile levha geometrisi
-  önerisi. Kahramanmaraş, İzmit ve Ridgecrest senaryoları USGS'in çok
-  parçalı kırılma izini kullanır. / Finite-fault source: a single plane or
-  a multi-segment fault trace drawn on the map (GC2 distances); crustal,
-  interface and intraslab earthquakes.
-- **Yer hareketi:** sığ kabukta dört NGA-West2 modelinin (ASK14, BSSA14,
-  CB14, CY14) eşit ağırlıklı ortalaması, dalma-batmada Parker vd. (2020;
-  bölgesel katsayılarla), ak135 seyahat süreleri, USGS Vs30 zemin haritası.
-  Sağ panelden model ağırlıkları değiştirilebilir, Akkar, Sandıkkaya ve
-  Bommer (2014) Avrupa–Orta Doğu modeli eklenebilir. / Ground-motion model
-  weights are adjustable; Akkar et al. (2014) can be added.
-- **Şiddet:** JMA Shindo (0–7) ya da MMI (Worden vd. 2012), şehir
-  kutuları, il / eyalet vurgusu, ±1σ belirsizlik aralığı.
-- **Varsayımsal erken uyarı** (JMA ölçütü) ve bildirim akışı.
-- **Kendi verin:** fay izi (GeoJSON), Vs30 zemin haritası (GeoTIFF) ve
-  bina envanteri (CSV) yüklenebilir (Veri menüsü; dosya yolu ya da
-  sürükle-bırak). / Load your own fault trace, Vs30 map and building
-  inventory (Data menu).
-- **Tepki spektrumu:** haritada sağ tıklanan noktada %5 sönümlü spektrum
-  (0,02–6 s, medyan ve ±1σ), kullanıcının girdiği S_S / S_1 ile TBDY-2018
-  yatay elastik tasarım spektrumuyla üst üste; CSV kaydı (Veri menüsü). /
-  Response spectrum at a right-clicked site with the TBDY-2018 design
-  spectrum overlay.
-- **Yapay ivme kaydı:** tepki spektrumu penceresinde, senaryo tahminine ya
-  da TBDY spektrumuna uyumlu rastgele fazlı kayıt (ETABS / SAP2000 için
-  zaman–ivme .txt). Eğitim ve ön inceleme içindir; TBDY-2018 2.5.1 gereği
-  tasarımda gerçek kayıtlar önceliklidir. / Spectrum-compatible synthetic
-  accelerogram (education only, not for design).
-- **Gerçek depremler (isteğe bağlı, internet):** USGS ve EMSC'den son 30
-  günün, Kandilli Rasathanesi'nden (KOERI) son 500 depremi; seçileni senaryo olarak yükleme (USGS'te ShakeMap
-  kırılma modelinden çok parçalı iz ya da fay düzlemi, kırılmaya uyan
-  moment tensörü düzlemi; Slab2 ile ortam tahmini) ve ShakeMap istasyon
-  kayıtlarıyla karşılaştırma. Yalnızca istenince bağlanır. / Recent
-  earthquakes from USGS, EMSC and Kandilli (KOERI), loadable as scenarios and comparable
-  with ShakeMap station records.
-- **Otomatik rapor:** dışa aktarmada Markdown ve tarayıcıda yazdırılabilir
-  HTML (PDF için "Yazdır"): deprem, en çok etkilenen şehirler ve iller,
-  hasar, zemin yenilmesi, tsunami, erken uyarı, sınırlar, kaynaklar. /
-  Automatic Markdown / printable HTML report.
-- **Dışa aktarma:** sarsıntı haritaları GeoTIFF (JMA şiddeti, PGV, PGA),
-  şehir / bölge tabloları CSV, fay izi ve zemin yenilmesi GeoJSON
-  (EPSG:4326; QGIS / ArcGIS). / Export shaking GeoTIFFs, city and region
-  CSVs and GeoJSON layers.
-- **Bina hasarı:** Türkiye ve Avrupa için ESRM20 (hasar durumları);
-  Japonya, ABD, Meksika ve dünya için GEM bina stoku ve zafiyet modelleri
-  (ortalama hasar oranı; veri paketinde ayrı klasör, CC BY-NC-SA).
-- **Kritik tesisler:** hastane, köprü, viyadük, baraj, trafo merkezi ve
-  doğalgaz hatlarında tahmini sarsıntı; türe göre özet, sıralı liste, CSV,
-  haritada işaretler (dünya geneli, OpenStreetMap). / Estimated shaking at
-  critical facilities worldwide.
-- **Yollar ve hastaneye erişim:** köprü ve tünel hasarı, sıvılaşma,
-  heyelan ve fay atımıyla kapanması olası yollar; şehirlerden en yakın
-  hastaneye süre (önce / sonra) ve hastaneden kopan yol ağı (dünya yol
-  ağı, OpenStreetMap; yöntem Hazus). / Road closures and hospital
-  access times (world road network).
-- **Tehlike haritası (ESHM20):** Avrupa ve Türkiye için 50 yılda %10 ve %2
-  aşılma olasılıklı PGA ve spektral ivme; tepki spektrumunda eş tehlike
-  spektrumu. / ESHM20 hazard maps and uniform hazard spectra.
-- **Toplu senaryo:** bir fay üzerinde büyüklük aralığında çok sayıda
-  deprem, ortalama ve en kötü şiddet haritası. / Batch scenarios on one
-  fault with mean and worst-case maps.
-- **Zemin yenilmesi:** sıvılaşma (Zhu vd. 2017) ve heyelan (Nowicki
-  Jessee vd. 2018), USGS sarı uyarı eşiğiyle ~25 km'lik kareler.
-- **Tsunami:** Okada (1985) taban deformasyonu, fast marching varış
-  süreleri, yakın alan tırmanması (Riquelme vd. 2015), JMA kategorileriyle
-  kıyı şeridi.
-- **12 hazır senaryo** (doğrulama depremleri): 2023 Kahramanmaraş, 1999
-  İzmit, 1999 Düzce, 2020 Elazığ, 2020 Sisam, 2016 Kumamoto, 1995 Kobe,
-  2019 Ridgecrest, 2011 Tōhoku, 2024 Noto, 2010 Maule, 2017 Puebla.
-- **Harita altlığı (Türkiye):** demiryolları (yakınlaşınca;
-  OpenStreetMap); bölge kartında tıklanan noktanın ilçesi. / Türkiye
-  railways; the district of the clicked point in the region card.
-- Ekran görüntüsü (F12, ~/Seismira), klavye kısayolları (F1) ve ilk
-  açılışta kısa tanıtım turu. / Keyboard
-  shortcuts (F1) and a short first-run tour.
-- Türkçe ve İngilizce arayüz, koyu ve açık tema, çok yazı sistemli metin
-  (Noto yazı tipleri), "hareketi azalt" ayarı, WCAG AA kontrastı, kalite
-  ayarı.
+### Earthquake source and ground motion
 
-Her formül yayımlanmış kaynağından alınır ve birim testiyle denetlenir;
-sonuçlar gerçek depremlerle karşılaştırılır (`docs/dogrulama.md`).
-Every formula comes from its published source with unit tests; results
-are validated against real earthquakes (`docs/dogrulama.md`).
+- **Finite-fault source:** a single rectangular plane, or a multi-segment
+  fault trace drawn on the map (up to 31 segments, NGA-West2 GC2
+  distances). Crustal, subduction-interface and intraslab earthquakes;
+  Slab2-based slab geometry suggestions. The Kahramanmaraş, İzmit and
+  Ridgecrest scenarios use USGS multi-segment rupture traces.
+- **Ground-motion models:** equal-weight average of four NGA-West2 models
+  (ASK14, BSSA14, CB14, CY14) for shallow crustal events; Parker et al.
+  (2020) with regional coefficients for subduction. Model weights are
+  adjustable, and Akkar, Sandıkkaya & Bommer (2014) can be added.
+- **Travel times and site:** ak135 travel times, USGS Vs30 site map.
 
-Durum: son sürüm **v0.1.7** (2026-11-30; ilk sürüm v0.1.0, 2026-11-23). Geliştirme sürüyor.
-Status: latest release **v0.1.7** (2026-11-30; first release v0.1.0,
-2026-11-23). Development continues.
+### Intensity and warning
 
-## Eklenecekler / Roadmap
+- JMA Shindo (0–7) or MMI (Worden et al. 2012), city boxes, province /
+  state highlights, ±1σ uncertainty range.
+- Hypothetical earthquake early warning (JMA criterion) and a
+  notification feed.
 
-Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
-Planned features by priority; order and timing are not fixed.
+### Impact
 
-### Önemli öncelik / High
+- **Building damage:** ESRM20 damage states for Türkiye and Europe; GEM
+  exposure and vulnerability models (mean damage ratio) for Japan, the
+  USA, Mexico and the rest of the world (separate folder in the data
+  bundle, CC BY-NC-SA).
+- **Critical facilities:** estimated shaking at hospitals, bridges,
+  viaducts, dams, substations and gas pipelines worldwide
+  (OpenStreetMap), with a summary by type, a ranked list, CSV and map
+  markers.
+- **Roads and hospital access:** roads likely closed by bridge or tunnel
+  damage, liquefaction, landslides or fault offset; travel time from each
+  city to the nearest hospital before and after the earthquake, and
+  hospitals cut off from the network (world road network from
+  OpenStreetMap; Hazus method).
+- **Ground failure:** liquefaction (Zhu et al. 2017) and landslides
+  (Nowicki Jessee et al. 2018), shown as ~25 km squares at the USGS
+  yellow-alert threshold.
+- **Tsunami:** Okada (1985) seafloor deformation, fast-marching arrival
+  times, near-field run-up (Riquelme et al. 2015), coastline coloured by
+  JMA warning category.
 
-Sismoloji ve yapı / Seismology and structures:
+### Tools for engineers and researchers
 
-- **Eurocode 8 tasarım spektrumu:** tepki spektrumu penceresinde TBDY-2018'in
-  yanında EC8. / Eurocode 8 design spectrum next to TBDY-2018.
+- **Response spectrum:** 5%-damped spectrum (0.02–6 s, median and ±1σ) at
+  any right-clicked site, overlaid with the TBDY-2018 horizontal elastic
+  design spectrum for user-entered S_S / S_1; CSV export.
+- **Synthetic accelerogram:** random-phase record matched to the scenario
+  spectrum or the TBDY spectrum, saved as time–acceleration .txt for
+  ETABS / SAP2000. For education and preliminary studies only; TBDY-2018
+  §2.5.1 gives priority to recorded ground motions in design.
+- **Hazard maps (ESHM20):** PGA and spectral acceleration with 10% and 2%
+  probability of exceedance in 50 years for Europe and Türkiye; uniform
+  hazard spectrum in the response-spectrum window.
+- **Batch scenarios:** many earthquakes over a magnitude range on one
+  fault, with mean and worst-case intensity maps.
+- **Your own data:** load a fault trace (GeoJSON), a Vs30 map (GeoTIFF) or
+  a building inventory (CSV) from the Data menu, by file path or drag and
+  drop.
+- **Export:** shaking maps as GeoTIFF (JMA intensity, PGV, PGA), city and
+  region tables as CSV, fault trace and ground-failure layers as GeoJSON
+  (EPSG:4326, ready for QGIS / ArcGIS).
+- **Automatic report:** Markdown and printable HTML (print to PDF from the
+  browser) with the earthquake, most affected cities and provinces,
+  damage, ground failure, tsunami, early warning, limitations and sources.
 
-Veri ve analiz / Data and analysis:
+### Real earthquakes (optional, online)
 
-- **AFAD deprem listesi:** gerçek depremler penceresine AFAD kaynağı
-  (kullanım izni istendi). / AFAD earthquake list (permission requested).
-- **Küresel olasılıksal tehlike:** Avrupa ve Türkiye dışı için GEM küresel
-  tehlike haritası (ticari olmayan lisans; ESHM20 haritaları ve fay
-  üzerinde toplu senaryo yapıldı). / Global hazard outside Europe (GEM,
-  non-commercial; ESHM20 maps and batch scenarios are done).
+The last 30 days from USGS and EMSC and the latest 500 events from
+Kandilli Observatory (KOERI). Any event can be loaded as a scenario (for
+USGS: a multi-segment trace or fault plane from the ShakeMap rupture
+model, the moment-tensor plane that fits the rupture, Slab2-based tectonic
+setting) and compared with ShakeMap station records. The app connects
+only when you ask it to.
 
-### Normal öncelik / Normal
+### Interface
 
-- Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler. /
-  Visual polish.
-- Yeni arayüz dilleri (Japonca, İspanyolca…). / More UI languages.
-- Simülasyonu video / GIF olarak kaydetme (ekran görüntüsü yapıldı). /
-  Video / GIF capture (screenshots are done).
-- Yüksek çözünürlüklü kıyı ve ayrıntı paketleri, GPU tsunami
-  simülasyonu. / High-resolution coast packs, GPU tsunami simulation.
+- Turkish and English UI, dark and light themes, text in many writing
+  systems (embedded Noto fonts), WCAG AA contrast, a "reduce motion"
+  setting and quality presets.
+- Türkiye base map: railways when zoomed in (OpenStreetMap); the region
+  card shows the district of the clicked point.
+- Screenshots (F12, saved to ~/Seismira), keyboard shortcuts (F1) and a
+  short tour on first launch.
 
-## İndirme / Download
+### 12 preset scenarios (validation earthquakes)
 
-Hazır paketler (Windows, macOS Apple Silicon / Intel, Linux):
-[Sürümler / Releases](https://github.com/Kamtasyaa/seismira/releases/latest)
-(v0.1.6'dan itibaren her biri ~0,75 GB; v0.1.5 ~1,85 GB). Arşivi açıp
-`seismira` dosyasını çalıştırmanız yeterli; ayrıntılar arşivdeki
-`KURULUM.txt` dosyasında. Yol ağı (~1,09 GB) GitHub'ın dosya başına 2 GiB
-sınırı yüzünden ayrı dosyadır; uygulamada Veri → Yollar ve hastaneye erişim
-penceresinden tek tıkla indirilir.
+2023 Kahramanmaraş, 1999 İzmit, 1999 Düzce, 2020 Elazığ, 2020 Samos,
+2016 Kumamoto, 1995 Kobe, 2019 Ridgecrest, 2011 Tōhoku, 2024 Noto,
+2010 Maule, 2017 Puebla.
 
-Uygulama **imzasızdır** (kod imzalama ücretli): Windows'ta "Ek bilgi →
-Yine de çalıştır", macOS'ta Sistem Ayarları → Gizlilik ve Güvenlik →
-"Yine de Aç".
+## Download
 
-Not: Windows sürümü yalnızca CI'da derlenip test ediliyor; gerçek bir
-Windows bilgisayarda denenmedi. Sorun görürseniz log dosyasıyla
-(`KURULUM.txt`) bildirin.
+Prebuilt packages for Windows, macOS (Apple Silicon and Intel) and Linux
+are on the [Releases](https://github.com/Kamtasyaa/seismira/releases/latest)
+page (~0.75 GB each). Extract the archive and run `seismira`; see
+`KURULUM.txt` in the archive for details. The world road network
+(~1.09 GB) is a separate file because of GitHub's 2 GiB per-file limit;
+download it in the app from Data → Roads and hospital access.
 
-Prebuilt packages for Windows, macOS and Linux are on the
-[Releases](https://github.com/Kamtasyaa/seismira/releases/latest) page
-(~0.75 GB each from v0.1.6; the ~1.09 GB road network is a separate
-file, downloaded in the app from Data → Roads and hospital access). The app is **unsigned**: on Windows choose "More info → Run
-anyway"; on macOS use System Settings → Privacy & Security → "Open
-Anyway". See `KURULUM.txt` in the archive.
+The app is **unsigned** (code signing is paid): on Windows choose "More
+info → Run anyway"; on macOS use System Settings → Privacy & Security →
+"Open Anyway".
 
-Note: the Windows build is compiled and tested only in CI; it has not been
-tried on a real Windows PC. Please report problems with the log file
-(see `KURULUM.txt`).
+The Windows build is compiled and tested in CI; testing on real Windows
+PCs has only just started and known issues remain. If something goes
+wrong, please open an issue with the log file (see `KURULUM.txt`).
 
-## Kaynaktan derleme / Build from source
+## Build from source
 
 ```bash
-python3 scripts/prepare_data.py   # veri (bir kez) / data (once)
+python3 scripts/prepare_data.py   # data (once)
 cargo run --release -p seismira-app
 ```
 
-Zemin yenilmesi katmanları için (büyük indirme, ~3,6 GB) / for the ground
-failure layers (large download): `python3 scripts/prepare_data.py --ground`.
-GEM paketi (CC BY-NC-SA, ticari kullanım yok) / GEM package:
-`python3 scripts/prepare_data.py --gem`. Kritik tesisler ve yol ağı
-(OpenStreetMap, ~90 GB indirme) / critical facilities and road network:
-`--infra`, `--roads`. Dağıtım veri paketi / release
-data bundle: `python3 scripts/package_data.py <sürüm>`.
+Optional data:
 
-## Veri talepleri / Data requests
+| Command | What it adds |
+|---|---|
+| `python3 scripts/prepare_data.py --ground` | Ground-failure layers (~3.6 GB download) |
+| `python3 scripts/prepare_data.py --gem` | GEM package (CC BY-NC-SA, non-commercial) |
+| `python3 scripts/prepare_data.py --infra --roads` | Critical facilities and road network (OpenStreetMap, ~90 GB download) |
+| `python3 scripts/package_data.py <version>` | Release data bundle |
 
-Bazı veri setleri açıkça yeniden dağıtılabilir değil. Kurumlardan izin ya
-da veri istendi; yanıt gelene kadar bu veriler yalnızca yerelde
-kullanılır, uygulamayla dağıtılmaz.
+## Roadmap
 
-Some datasets are not openly redistributable. Permission or data was
-requested from the institutions below; until they reply, such data is
-used locally only and is not shipped with the app.
+Planned features by priority; order and timing are not fixed.
 
-| Kurum / Institution | Ne için / Purpose | Durum / Status |
-|---|---|---|
-| PEER, UC Berkeley (NGA-West2) | Ölçülmüş kayıtlarla CY14 doğrulaması / CY14 validation with recorded ground motions | Kayıt izni verildi; yeniden dağıtım sorusu yanıtsız / Registration approved; redistribution question unanswered |
-| Universidade de Santiago de Compostela (Fan vd. yeraltı su seviyesi) | Sıvılaşma (Zhu 2017 genel model) / Liquefaction (general model) | İzin bekleniyor; dağıtılan sürümde kıyı modeli / Pending; shipped build uses the coastal model |
-| Universität Hamburg (GLiM vektör litoloji) | Heyelan / Landslides | İzin istendi (2026-11); dağıtılan sürümde açık lisanslı 0,5° GLiM (CC BY 3.0) / Requested; shipped build uses the open 0.5° GLiM |
-| Boğaziçi Üniv. Kandilli Rasathanesi (KOERI) | Deprem kataloğu ve dalga biçimi kayıtları (doğrulama) / Catalogue and waveforms (validation) | Yanıt geldi (2026-11-30): veriler herkese açık, üniversiteye atıfla kullanılabilir. Vs30 ve bina verisi yok / Replied: open to all with attribution; no Vs30 or building data |
-| Düzce Üniv., İTÜ, ODTÜ EERC, DEÜ | Türkiye verileri (kayıtlar, zemin) / Turkish data (records, site) | İstendi; yanıt bekleniyor / Requested; pending |
-| NIED J-SHIS (Japonya) | Zemin verisinin (Vs30) kullanım teyidi / Confirmation of site data use | Kullanım koşulları izin veriyor; teyit istendi / Terms allow use; confirmation requested |
+**High priority**
 
-Japonya'daki diğer veriler (JMA, e-Stat) Devlet Standart Kullanım
-Koşulları (CC BY 4.0 uyumlu) ile yayımlanıyor; izin gerekmez.
-Other Japanese data (JMA, e-Stat) is published under the Government
-Standard Terms of Use (CC BY 4.0 compatible); no permission needed.
+- Eurocode 8 design spectrum next to TBDY-2018 in the response-spectrum
+  window.
+- AFAD earthquake list in the real-earthquakes window (permission
+  requested).
+- Global probabilistic hazard outside Europe and Türkiye (GEM global
+  hazard map, non-commercial licence).
 
-Ayrıntılar ve lisanslar / Details and licences: `docs/veri.md`,
-`data/SOURCES.toml`, uygulamada / in the app: Yardım → Veri kaynakları ve
-lisanslar / Help → Data sources and licenses.
+**Normal priority**
 
-## Lisans / License
+- Visual polish: map style, panel layout, smooth transitions.
+- More UI languages (Japanese, Spanish, …).
+- Video / GIF capture of a simulation.
+- High-resolution coastline and detail packs, GPU tsunami simulation.
 
-Kod: GPL-3.0-or-later (bkz. `LICENSE`). Veriler kendi lisanslarıyla
-dağıtılır; ayrıntı `data/SOURCES.toml` ve `docs/veri.md`. GEM paketiyle
-dağıtılan sürüm satılamaz (CC BY-NC-SA).
+## Data and licences
 
-Code: GPL-3.0-or-later (see `LICENSE`). Data is distributed under its own
-licences; see `data/SOURCES.toml` and `docs/veri.md`. Builds bundled with
-the GEM package may not be sold (CC BY-NC-SA).
+Every dataset's source, licence and attribution is listed in
+[`data/SOURCES.toml`](data/SOURCES.toml) and in the app under Help → Data
+sources and licenses. Some datasets are not openly redistributable;
+permission requests to institutions and their status are tracked in
+[`docs/data-requests.md`](docs/data-requests.md).
+
+## License
+
+Code: GPL-3.0-or-later (see [`LICENSE`](LICENSE)). Data is distributed
+under its own licences; see `data/SOURCES.toml` and `docs/veri.md`. Builds
+bundled with the GEM package may not be sold (CC BY-NC-SA).
