@@ -7,6 +7,15 @@ pub mod view;
 
 pub use region_lines::RegionLines;
 
+/// İlçe kimliklerinin ortak çizim kaynağındaki kayması (il kimlikleri
+/// 4 596'ya kadar; [`seismira_core::region::ID_MASK`] 0x7FFF).
+pub const DISTRICT_ID_OFFSET: seismira_core::region::RegionId = 0x4000;
+
+/// İlçe sınırları bu yakınlaştırmadan itibaren çizilir: görünen genişlik
+/// en çok bu kadar boylam derecesi (~650 km; uzaktan yalnızca iller,
+/// kalabalık olmasın).
+pub const DISTRICT_MAX_VIEW_DEG: f64 = 8.0;
+
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use seismira_core::grid::{GridSpec, ShakeGrid};
 
@@ -112,10 +121,13 @@ pub struct RegionStyle {
     pub line_width: f32,
     /// Dolgu rengi (opaklık dahil); tam saydamsa dolgu çizilmez.
     pub fill: Color32,
+    /// Altındaki koyu konturun ek kalınlığı (point; 0: kontur yok). İl
+    /// sınırları [`HALO_EXTRA`], ince ilçe çizgileri daha az.
+    pub halo: f32,
 }
 
 /// Sınırın altındaki koyu kontur (kontrast için): renk ve ek kalınlık.
-const HALO_EXTRA: f32 = 2.5;
+pub const HALO_EXTRA: f32 = 2.5;
 
 /// Sarsıntı ızgarası katmanının opaklığı (görsel ayar): sınırlar ve
 /// şehir kutuları okunur kalsın.
@@ -518,12 +530,12 @@ impl MapWidget {
         }
         // Önce tüm konturlar, sonra renkli çizgiler: komşu bölgenin konturu
         // bir önceki bölgenin rengini örtmesin.
-        for st in styles.iter().filter(|s| s.line_width > 0.0) {
+        for st in styles.iter().filter(|s| s.line_width > 0.0 && s.halo > 0.0) {
             if let Some(r) = self.line_ranges.get(&st.id) {
                 lines.push(line(
                     r.clone(),
                     crate::theme::halo(),
-                    st.line_width + HALO_EXTRA,
+                    st.line_width + st.halo,
                 ));
             }
         }

@@ -196,6 +196,7 @@ running-hint = Simülasyon açıkken haritada bir ile tıklayınca bölge kartı
 region-max = En yüksek: { $s }
 region-max-city = En yüksek: { $s } ({ $city })
 region-typical = Yaygın: { $s } (yerleşim alanının en az %10'u)
+region-district = { $name } ilçesi: en yüksek { $s }
 region-arrivals = İlk P: T+{ $p }, ilk S: T+{ $s }
 region-lead = Erken uyarı: bölgedeki ilk S'ten { $s } s önce
 region-liquefaction = Sıvılaşma: ~{ $km2 } km² etkilenen alan (olası { $lo }–{ $hi })

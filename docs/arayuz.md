@@ -777,3 +777,17 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   çerçeveyle vurgulanır (animasyon yok, "hareketi azalt"tan bağımsız); kart
   hedefin yanında. Testlerde ve ekran görüntüsü aracında kendiliğinden
   çıkmaz; `SEISMIRA_TOUR=<adım>` o adımı açar.
+
+## İlçe sınırları ve çok parçalı bölgeler (2026-11-30)
+
+- Türkiye ilçeleri (veri: docs/veri.md) ikinci katman: sarsıntı başlayınca
+  ilçe sınırı ilçenin o anki yaygın sınıfının renginde ince çizgi (1,2 pt,
+  ince koyu kontur; yanıp sönmez, dolgu yok), il sınırlarının ALTINDA.
+  Yalnızca yakından: görünen genişlik ≤ 8° (`DISTRICT_MAX_VIEW_DEG`).
+  Bildirim, hasar, erken uyarı il bazında. Bölge kartında tıklanan noktanın
+  ilçesi: "Gölcük ilçesi: en yüksek Shindo 6+".
+- Çok parçalı bölgelerde yalnızca sarsıntı hesap alanına (ızgara kutusu)
+  değen parçalar çizilir (Aleut adalarındaki depremde Alaska anakarası
+  boyanmaz; kullanıcı bildirimi, macOS ekran görüntüsü).
+- Kaba ön sonuç ızgarası komşu hücreler karıştırılarak yumuşak çizilir;
+  ince ızgara hücre hücre (yeniden örnekleme yok).

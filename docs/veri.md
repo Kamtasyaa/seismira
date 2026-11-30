@@ -576,3 +576,21 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   2020, Sisam 2020 doğrulaması (PEER dalga biçimi indirilemediği için
   ilk ölçülmüş kayıt karşılaştırması); (2) Gerçek depremler penceresine
   Kandilli kaynağı (son depremler; ayrı izin / kullanım koşulu kontrolü).
+
+## Türkiye ilçe sınırları (2026-11-30, kullanıcı kararı: il içinde ikinci katman)
+
+- Kaynak: geoBoundaries gbOpen TUR ADM2 (Runfola vd. 2020), kaynağı
+  OpenStreetMap, lisans ODbL 1.0 (API meta verisi: boundaryLicense; GADM
+  DEĞİL). 973 ilçe, temsil yılı 2021. Sadeleştirilmiş GeoJSON (3,9 MB,
+  SHA256 dd19f2b9…); `scripts/fetch_districts.py` → `seismira-data
+  districts` → `data/districts/districts_tr.{sras,sreg,sout}` (~1 MB, depoda;
+  ODbL olduğu için yollar / tesisler gibi AYRI klasör + LISANS.txt).
+- Biçim il dosyalarıyla aynı (`regions::build`; illerin çıktısı bu
+  yeniden düzenlemeden sonra baytı baytına aynı, 2026-11-30 denendi).
+  `.sreg` `iso` alanı ilçenin bağlı olduğu ilin ISO kodu: ilçe içindeki bir
+  noktanın Natural Earth il rasterındaki kimliği; denize düşerse köşe
+  oylaması, o da yoksa ~20 km içinde en yakın il (Adalar). "Prince
+  Islands" adı "Adalar" yapıldı.
+- Uygulama (docs/arayuz.md): bildirimler, hasar ve erken uyarı İL bazında
+  kalır (ESRM20 il düzeyinde); ilçe sınırları haritada ince çizgi, bölge
+  kartında tıklanan noktanın ilçesi.

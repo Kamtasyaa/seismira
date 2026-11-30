@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Türkiye ilçe sınırları → data/districts/districts_tr.{sras,sreg,sout}.
+
+Kaynak: geoBoundaries gbOpen TUR ADM2 (Runfola vd. 2020, PLoS ONE 15(4)
+e0231866), kaynağı OpenStreetMap, lisans ODbL 1.0 (geoBoundaries API
+meta verisi, 2026-11-30). Sadeleştirilmiş GeoJSON sürümü SHA256 ile
+sabitlenir. Dönüşüm: `seismira-data districts` (il rasterı, Vs30 ızgarası
+ve GHSL yerleşim katmanı gerekir; bkz. scripts/prepare_data.py).
+
+Çıktılar depoda durur (~1 MB); yalnızca kaynak değişirse yeniden üretilir.
+
+Kullanım (depo kökünden): python3 scripts/fetch_districts.py
+"""
+
+import hashlib
+import pathlib
+import subprocess
+import sys
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+URL = (
+    "https://www.geoboundaries.org/data/snapshots/"
+    "1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/"
+    "gbOpen/TUR/ADM2/geoBoundaries-TUR-ADM2_simplified.geojson"
+)
+SHA256 = "dd19f2b9ffa1ada9a51dd99ceebe9ebf1a30d200aa18565182ffd0af5b6ef4f7"
+RAW = ROOT / "data" / "raw" / "geoboundaries" / "geoBoundaries-TUR-ADM2_simplified.geojson"
+GHSL = ROOT / "data" / "raw" / "ghsl" / "GHS_BUILT_S_E2020_GLOBE_R2023A_4326_30ss_V1_0.tif"
+
+
+def sha256(p: pathlib.Path) -> str:
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def main() -> int:
+    if not RAW.exists():
+        RAW.parent.mkdir(parents=True, exist_ok=True)
+        print(f"indiriliyor: {URL}")
+        urllib.request.urlretrieve(URL, RAW)
+    got = sha256(RAW)
+    if got != SHA256:
+        print(f"SHA256 uyuşmadı: {got}")
+        return 1
+    tool = ROOT / "target" / "release" / ("seismira-data" + (".exe" if sys.platform == "win32" else ""))
+    if not tool.exists():
+        print("önce: cargo build --release -p seismira-data")
+        return 1
+    out = ROOT / "data" / "districts"
+    out.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            str(tool), "districts", str(RAW),
+            str(ROOT / "data" / "regions" / "admin1.sras"),
+            str(ROOT / "data" / "vs30" / "vs30.sras"),
+            str(GHSL),
+            str(out / "districts_tr.sras"),
+            str(out / "districts_tr.sreg"),
+        ],
+        check=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

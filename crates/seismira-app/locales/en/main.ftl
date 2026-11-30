@@ -196,6 +196,7 @@ running-hint = While a simulation is open, clicking a region on the map opens it
 region-max = Highest: { $s }
 region-max-city = Highest: { $s } ({ $city })
 region-typical = Widespread: { $s } (at least 10% of the built-up area)
+region-district = { $name } district: highest { $s }
 region-arrivals = First P: T+{ $p }, first S: T+{ $s }
 region-lead = Early warning: { $s } s before the first S in the region
 region-liquefaction = Liquefaction: ~{ $km2 } km² of area affected (likely { $lo }–{ $hi })

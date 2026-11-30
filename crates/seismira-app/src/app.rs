@@ -186,6 +186,7 @@ fn region_styles(
                     line,
                     line_width: width,
                     fill,
+                    halo: crate::map::HALO_EXTRA,
                 },
             ));
         }
@@ -193,6 +194,38 @@ fn region_styles(
     // Güçlü olan üstte (ortak sınırlarda).
     out.sort_by_key(|(o, _)| *o);
     (out.into_iter().map(|(_, s)| s).collect(), blinking)
+}
+
+/// İlçe sınırları: ince çizgi, ilçenin o anki yaygın sınıfının renginde
+/// (sarsıntı başladıktan sonra; yanıp sönmez, dolgu yok). İl stillerinin
+/// ALTINDA çizilsin diye önce gelir.
+fn district_styles(
+    results: &[compute::RegionResult],
+    t: f64,
+    (scale, mw): (crate::mmi_style::Scale, f64),
+) -> Vec<crate::map::RegionStyle> {
+    let mut out: Vec<(u8, crate::map::RegionStyle)> = results
+        .iter()
+        .filter_map(|r| {
+            let s = &r.summary;
+            let now = s.typical_at(t)?;
+            let c = region_level(scale, mw, s.typical, s.pgv_typical)
+                .rising(now, s.typical)
+                .color();
+            Some((
+                now as u8,
+                crate::map::RegionStyle {
+                    id: s.id + crate::map::DISTRICT_ID_OFFSET,
+                    line: c,
+                    line_width: 1.2,
+                    fill: Color32::TRANSPARENT,
+                    halo: 1.2,
+                },
+            ))
+        })
+        .collect();
+    out.sort_by_key(|(o, _)| *o);
+    out.into_iter().map(|(_, s)| s).collect()
 }
 
 /// Bölge değerinin seçili ölçekteki karşılığı: Shindo ızgaradan, MMI
@@ -492,6 +525,8 @@ pub struct SeismiraApp {
     region_events: Vec<RegionEvent>,
     /// Bölge sonuçları (durum ve vurgu için) ve varsayımsal erken uyarı.
     region_results: Vec<compute::RegionResult>,
+    /// İlçe sonuçları (Türkiye; yalnızca harita çizgisi ve bölge kartı).
+    district_results: Vec<compute::RegionResult>,
     alert: Option<Alert>,
     /// Şehir hesabı (arka planda) ve sonuçları.
     job: Option<compute::Job>,
@@ -727,6 +762,7 @@ impl SeismiraApp {
             regions,
             region_events: Vec::new(),
             region_results: Vec::new(),
+            district_results: Vec::new(),
             user: Default::default(),
             spectrum: Default::default(),
             real: Default::default(),
@@ -991,6 +1027,21 @@ impl SeismiraApp {
                 self.clock.playing,
                 (self.scale, self.sim.as_ref().map_or(0.0, |s| s.quake.mw)),
             );
+            // İlçeler yalnızca yakından (görünen genişlik ≤ ~8°).
+            let view_deg = f64::from(rect.width()) / self.map.scale() * 360.0;
+            let styles = if view_deg <= crate::map::DISTRICT_MAX_VIEW_DEG
+                && !self.district_results.is_empty()
+            {
+                let mut all = district_styles(
+                    &self.district_results,
+                    self.clock.t,
+                    (self.scale, self.sim.as_ref().map_or(0.0, |s| s.quake.mw)),
+                );
+                all.extend(styles);
+                all
+            } else {
+                styles
+            };
             self.map.set_region_styles(styles);
             if blinking {
                 ui.ctx().request_repaint();
@@ -1159,7 +1210,7 @@ impl SeismiraApp {
         let labels = (lang.t("map-zoom-in"), lang.t("map-zoom-out"));
         self.map.zoom_buttons(ui, rect, (&labels.0, &labels.1));
         if let Some((id, at)) = self.region_card {
-            self.draw_region_card(ui, rect, id, self.map.to_screen(rect, at));
+            self.draw_region_card(ui, rect, id, at, self.map.to_screen(rect, at));
         }
         if let (Some(i), Some(p)) = (hovered_city, hover_pos) {
             self.city_card(ui, rect, i, p);
@@ -1550,6 +1601,7 @@ impl SeismiraApp {
         ui: &egui::Ui,
         rect: egui::Rect,
         id: seismira_core::region::RegionId,
+        lonlat: (f64, f64),
         at: egui::Pos2,
     ) {
         let lang = self.lang;
@@ -1593,6 +1645,27 @@ impl SeismiraApp {
             lang.t_args("region-typical", &[("s", typical.text(lang))]),
             text,
         ));
+        // Tıklanan noktanın ilçesi (Türkiye): adı ve en yüksek değeri.
+        if let Some(d) = regions.districts.as_ref()
+            && let Ok(did) = d.map.id_at(lonlat.0, lonlat.1)
+            && let Some(dres) = self.district_results.iter().find(|r| r.summary.id == did)
+            && let Some(dinfo) = d.info(did)
+        {
+            let ds = &dres.summary;
+            lines.push((
+                lang.t_args(
+                    "region-district",
+                    &[
+                        ("name", dinfo.name_tr.clone()),
+                        (
+                            "s",
+                            region_level(self.scale, mw, ds.max, ds.pgv_max).text(lang),
+                        ),
+                    ],
+                ),
+                text,
+            ));
+        }
         lines.push((
             lang.t_args(
                 "region-arrivals",
@@ -1994,6 +2067,7 @@ impl SeismiraApp {
         self.city_events.clear();
         self.region_events.clear();
         self.region_results.clear();
+        self.district_results.clear();
         self.damage = None;
         self.alert = None;
         self.sim = None;
@@ -2622,6 +2696,7 @@ impl eframe::App for SeismiraApp {
                         }
                         self.results = Some(results);
                     }
+                    compute::JobMsg::Districts(d) => self.district_results = d,
                     compute::JobMsg::Grid(grid, fine) => {
                         self.user.grid = Some(grid.clone());
                         self.map.set_grid_smooth(Some(grid), !fine);

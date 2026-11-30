@@ -38,25 +38,23 @@ pub const BUILT_FRACTION: f64 = 0.01;
 /// Bir kesişim: satır, x (boylam), bölge kimliği.
 type Crossing = (u32, f64, u16);
 
+/// Bir halka: delik mi, boylam / enlem köşeleri.
+pub type LonLatRing = (bool, Vec<(f64, f64)>);
+
+/// Bir bölge: bilgisi ve halkaları. Boş halka listesi: geometrisiz kayıt
+/// (kimliği yine ayrılır).
+pub struct Feature {
+    pub info: RegionInfo,
+    pub rings: Vec<LonLatRing>,
+}
+
+/// Natural Earth Admin-1 shapefile'ı → bölgeler.
 pub fn run(shp: &Path, vs30: &Path, ghsl: &Path, out_raster: &Path, out_info: &Path) -> Result<()> {
-    let out_outlines = out_raster.with_extension("sout");
-    let mut outlines: Outlines = Vec::new();
-    let grid = Raster::open(std::fs::read(vs30)?)?.grid;
-    let mut built = GeoTiff::open(ghsl)?;
-    let (gw, gh) = built.size();
-    let (b_west, b_north, b_cell) = (built.west, built.north, built.cell);
-    let mut built_rows: Vec<f32> = Vec::new();
-    let mut built_cells = 0u64;
     let mut reader = shapefile::Reader::from_path(shp)
         .with_context(|| format!("{} açılamadı", shp.display()))?;
-    let mut infos = Vec::new();
-    let mut crossings: Vec<Crossing> = Vec::new();
-    // Temsil noktaları (bölge, sütun, satır).
-    let mut reps: Vec<(u16, u32, u32)> = Vec::new();
-    let (west, north, cell) = (grid.west, grid.north, grid.cell);
+    let mut feats = Vec::new();
     for item in reader.iter_shapes_and_records() {
         let (shape, rec) = item?;
-        let id = u16::try_from(infos.len() + 1).context("65535'ten fazla bölge")?;
         let iso_a2 = text(&rec, "iso_a2");
         let country = match iso_a2.as_bytes() {
             [a, b] if a.is_ascii_alphabetic() => [*a, *b],
@@ -69,30 +67,65 @@ pub fn run(shp: &Path, vs30: &Path, ghsl: &Path, out_raster: &Path, out_info: &P
         let name_tr = Some(text(&rec, "name_tr"))
             .filter(|s| !s.is_empty())
             .unwrap_or(name_en.clone());
-        infos.push(RegionInfo {
+        let info = RegionInfo {
             country,
             iso: text(&rec, "iso_3166_2"),
             name_en,
             name_tr,
-        });
-        let poly = match shape {
-            Shape::Polygon(p) => p,
-            Shape::NullShape => {
-                outlines.push(Vec::new());
-                continue;
-            }
+        };
+        let rings = match shape {
+            Shape::Polygon(p) => p
+                .rings()
+                .iter()
+                .map(|ring| {
+                    (
+                        matches!(ring, PolygonRing::Inner(_)),
+                        ring.points().iter().map(|p| (p.x, p.y)).collect(),
+                    )
+                })
+                .collect(),
+            Shape::NullShape => Vec::new(),
             other => bail!("beklenmeyen şekil: {}", other.shapetype()),
         };
+        feats.push(Feature { info, rings });
+    }
+    build(&feats, vs30, ghsl, out_raster, out_info)
+}
+
+/// Bölgeler → kimlik rasterı (`.sras`), bilgiler (`.sreg`), sınır halkaları
+/// (`.sout`). Kimlik = sıra + 1.
+pub fn build(
+    feats: &[Feature],
+    vs30: &Path,
+    ghsl: &Path,
+    out_raster: &Path,
+    out_info: &Path,
+) -> Result<()> {
+    let out_outlines = out_raster.with_extension("sout");
+    let mut outlines: Outlines = Vec::new();
+    let grid = Raster::open(std::fs::read(vs30)?)?.grid;
+    let mut built = GeoTiff::open(ghsl)?;
+    let (gw, gh) = built.size();
+    let (b_west, b_north, b_cell) = (built.west, built.north, built.cell);
+    let mut built_rows: Vec<f32> = Vec::new();
+    let mut built_cells = 0u64;
+    let mut infos = Vec::new();
+    let mut crossings: Vec<Crossing> = Vec::new();
+    // Temsil noktaları (bölge, sütun, satır).
+    let mut reps: Vec<(u16, u32, u32)> = Vec::new();
+    let (west, north, cell) = (grid.west, grid.north, grid.cell);
+    for f in feats {
+        let id = u16::try_from(infos.len() + 1).context("65535'ten fazla bölge")?;
+        infos.push(f.info.clone());
         outlines.push(
-            poly.rings()
+            f.rings
                 .iter()
-                .map(|ring| Ring {
-                    hole: matches!(ring, PolygonRing::Inner(_)),
-                    points: ring
-                        .points()
+                .map(|(hole, pts)| Ring {
+                    hole: *hole,
+                    points: pts
                         .iter()
-                        .map(|p| {
-                            let (x, y) = seismira_core::mercator::to_unit(p.x, p.y);
+                        .map(|&(lon, lat)| {
+                            let (x, y) = seismira_core::mercator::to_unit(lon, lat);
                             [x as f32, y as f32]
                         })
                         .collect(),
@@ -100,17 +133,14 @@ pub fn run(shp: &Path, vs30: &Path, ghsl: &Path, out_raster: &Path, out_info: &P
                 .collect(),
         );
         let mut largest: Option<(usize, (f64, f64))> = None;
-        for ring in poly.rings() {
-            let pts = ring.points();
-            if let PolygonRing::Outer(_) = ring
-                && largest.is_none_or(|(n, _)| pts.len() > n)
-            {
+        for (hole, pts) in &f.rings {
+            if !*hole && !pts.is_empty() && largest.is_none_or(|(n, _)| pts.len() > n) {
                 // Temsil noktası: en büyük dış halkanın köşelerinin ortalaması
                 // değil (dışbükey olmayabilir), ilk köşesi.
-                largest = Some((pts.len(), (pts[0].x, pts[0].y)));
+                largest = Some((pts.len(), pts[0]));
             }
             for e in pts.windows(2) {
-                let (x1, y1, x2, y2) = (e[0].x, e[0].y, e[1].x, e[1].y);
+                let ((x1, y1), (x2, y2)) = (e[0], e[1]);
                 if y1 == y2 {
                     continue;
                 }

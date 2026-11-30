@@ -131,13 +131,27 @@ pub struct Regions {
     /// planda açılır.
     outlines_path: std::path::PathBuf,
     outlines: std::sync::OnceLock<Option<seismira_core::region::Outlines>>,
+    /// İkinci düzey: Türkiye ilçeleri (`data/districts/`, geoBoundaries / OSM,
+    /// ODbL; yoksa `None`). `.sreg`'de `iso` bağlı olduğu ilin kodudur.
+    pub districts: Option<Arc<Regions>>,
 }
 
 impl Regions {
-    /// `data/regions/admin1.sras` + `.sreg` (küçük: ~3,5 MB, belleğe alınır).
+    /// `data/regions/admin1.sras` + `.sreg` (küçük: ~3,5 MB, belleğe alınır)
+    /// ve varsa ilçeler (`data/districts/districts_tr.*`, ~1 MB; ODbL, ayrı
+    /// klasör).
     pub fn load(dir: &std::path::Path) -> Result<Arc<Self>, String> {
-        let raster = dir.join("admin1.sras");
-        let info = dir.join("admin1.sreg");
+        let mut r = Self::load_named(dir, "admin1")?;
+        r.districts = Self::load_named(&dir.with_file_name("districts"), "districts_tr")
+            .inspect_err(|e| log::info!("ilçe verisi yok: {e}"))
+            .ok()
+            .map(Arc::new);
+        Ok(Arc::new(r))
+    }
+
+    fn load_named(dir: &std::path::Path, stem: &str) -> Result<Self, String> {
+        let raster = dir.join(format!("{stem}.sras"));
+        let info = dir.join(format!("{stem}.sreg"));
         let err = |p: &std::path::Path, e: std::io::Error| format!("{}: {e}", p.display());
         let map = std::fs::read(&raster)
             .and_then(seismira_core::region::RegionMap::open)
@@ -145,12 +159,13 @@ impl Regions {
         let infos = std::fs::File::open(&info)
             .and_then(|f| seismira_core::region::read_infos(&mut std::io::BufReader::new(f)))
             .map_err(|e| err(&info, e))?;
-        Ok(Arc::new(Self {
+        Ok(Self {
             map,
             infos,
-            outlines_path: dir.join("admin1.sout"),
+            outlines_path: dir.join(format!("{stem}.sout")),
             outlines: std::sync::OnceLock::new(),
-        }))
+            districts: None,
+        })
     }
 
     /// Sınır halkaları (ilk çağrıda dosyadan okunur; arayüz iş parçacığında
@@ -406,6 +421,8 @@ impl DamageResults {
 pub enum JobMsg {
     Cities(CityResults),
     /// Sarsıntı ızgarası (önce kaba ön sonuç, sonra ince; sonraki öncekinin yerine geçer).
+    /// İlçe sonuçları (ince geçişte, `Regions`'tan önce gelir).
+    Districts(Vec<RegionResult>),
     /// Izgara ve ince mi (false: kaba ön sonuç).
     Grid(Arc<seismira_core::grid::ShakeGrid>, bool),
     /// İnce ızgaradan bölge özetleri (kimliğe göre sıralı) ve bu
@@ -1046,6 +1063,10 @@ fn shake_grid(
         } else {
             None
         };
+        let districts = regions
+            .and_then(|r| r.districts.as_deref())
+            .filter(|_| fine)
+            .and_then(|d| region_results(d, &g, &domain, s, cities, sites).map(|x| (d, x)));
         log::info!(
             "sarsıntı ızgarası {}×{} ({}) {} ms",
             g.spec.width,
@@ -1064,12 +1085,25 @@ fn shake_grid(
                 let (x0, y0) = seismira_core::mercator::to_unit(sp.west, sp.north);
                 let (_, y1) = seismira_core::mercator::to_unit(sp.west, south);
                 let x1 = x0 + (east - sp.west) / 360.0;
-                Arc::new(crate::map::RegionLines::build(
-                    o,
-                    r.iter().map(|x| x.summary.id),
-                    Some([x0, y0, x1, y1]),
-                ))
+                let near = Some([x0, y0, x1, y1]);
+                let mut lines =
+                    crate::map::RegionLines::build(o, r.iter().map(|x| x.summary.id), near);
+                // İlçe sınırları aynı çizim kaynağında, kimlikleri kaydırılmış.
+                if let Some((d, dr)) = &districts
+                    && let Some(dout) = d.outlines()
+                {
+                    lines.append(
+                        crate::map::RegionLines::build(dout, dr.iter().map(|x| x.summary.id), near),
+                        crate::map::DISTRICT_ID_OFFSET,
+                    );
+                }
+                Arc::new(lines)
             });
+            if let Some((_, dr)) = districts
+                && tx.send(JobMsg::Districts(dr)).is_err()
+            {
+                return;
+            }
             if tx.send(JobMsg::Regions(r, lines)).is_err() {
                 return;
             }

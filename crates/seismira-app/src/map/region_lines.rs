@@ -112,6 +112,27 @@ impl RegionLines {
     }
 }
 
+impl RegionLines {
+    /// `other`ı sona ekler; kimlikleri `offset` kadar kaydırır (ilçe
+    /// katmanı il kimlikleriyle çakışmasın).
+    pub fn append(&mut self, other: Self, offset: RegionId) {
+        let v0 = self.vertices.len() as u32;
+        let f0 = self.fill_vertices.len() as u32;
+        let i0 = self.fill_indices.len() as u32;
+        self.vertices.extend(other.vertices);
+        self.fill_vertices.extend(other.fill_vertices);
+        self.fill_indices
+            .extend(other.fill_indices.into_iter().map(|i| i + f0));
+        for (id, r) in other.ranges {
+            self.ranges.insert(id + offset, r.start + v0..r.end + v0);
+        }
+        for (id, r) in other.fill_ranges {
+            self.fill_ranges
+                .insert(id + offset, r.start + i0..r.end + i0);
+        }
+    }
+}
+
 /// Halkanın sınır kutusu `b`ye (Mercator; x0, y0, x1, y1) değiyor mu?
 /// Halka x'i [0, 1) aralığındadır; kutu 180° meridyenini aşabilir, bu
 /// yüzden ±1 kaydırılmış kopyalar da denenir.

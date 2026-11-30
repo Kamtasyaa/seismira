@@ -58,6 +58,9 @@ FILES = [
     # ODbL: ayrı dosya, başka veriyle birleştirilmez (kullanıcı kararı
     # 2026-11-27: ana pakette, herkese aynı veri).
     ("infra/infra.sinf", "openstreetmap-infra"),
+    ("districts/districts_tr.sras", "geoboundaries-tur-adm2"),
+    ("districts/districts_tr.sreg", "geoboundaries-tur-adm2"),
+    ("districts/districts_tr.sout", "geoboundaries-tur-adm2"),
     # CC BY-NC-SA: ayrı klasör, kendi lisans notu; paket satılamaz (kullanıcı
     # kararı 2026-11-28, CLAUDE.md Bölüm 12–13).
     ("gem/gem.svul", "gem-exposure + gem-vulnerability"),
@@ -108,7 +111,7 @@ def main() -> int:
         print(f"yol ağı (ayrı ek): {roads_out.relative_to(ROOT)} {roads_out.stat().st_size} bayt sha256 {sha256(roads_out)}")
     else:
         print("uyarı: data/roads/roads.sroad yok (python3 scripts/prepare_data.py --roads)")
-    for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("roads-LISANS.txt", "roads/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
+    for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("roads-LISANS.txt", "roads/LISANS.txt"), ("districts-LISANS.txt", "districts/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
         shutil.copy2(notices / src, out / "data" / dst)
 
     # Sıvılaşma: dağıtılabilir kıyı modeli (yeraltı suyu katmanı olmadan).

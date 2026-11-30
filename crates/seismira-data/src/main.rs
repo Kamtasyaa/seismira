@@ -27,6 +27,7 @@ mod aig;
 mod bathy;
 mod city_sites;
 mod coast_points;
+mod districts;
 mod exposure;
 mod gem;
 mod geotiff;
@@ -226,6 +227,14 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
+        [cmd, geojson, admin1, vs30, ghsl, raster, info] if cmd == "districts" => districts::run(
+            Path::new(geojson),
+            Path::new(admin1),
+            Path::new(vs30),
+            Path::new(ghsl),
+            Path::new(raster),
+            Path::new(info),
+        ),
         [cmd, shp, vs30, ghsl, raster, info] if cmd == "regions" => regions::run(
             Path::new(shp),
             Path::new(vs30),

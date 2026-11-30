@@ -444,6 +444,17 @@ snapshot = "OSM kıta özütleri, 29 Kasım 2026 indirmesi: antarctica, central-
 files = "data/roads/roads.sroad"
 
 [[dataset]]
+id = "geoboundaries-tur-adm2"
+name = "Türkiye ilçe sınırları (geoBoundaries gbOpen TUR ADM2, kaynağı OpenStreetMap)"
+url = "https://www.geoboundaries.org/"
+license = "ODbL-1.0"
+attribution = "© OpenStreetMap contributors (ODbL 1.0). geoBoundaries: Runfola, D. et al. (2020) geoBoundaries: A global database of political administrative boundaries. PLoS ONE 15(4): e0231866."
+modified = true            # ikili biçime çevrildi (30″ kimlik rasterı + GHSL yerleşim biti, halkalar, bağlı il), "Prince Islands" → "Adalar"; AYRI klasör (data/districts/, LISANS.txt)
+license_checked = "2026-11-30"
+snapshot = "geoBoundaries API (gbOpen/TUR/ADM2): boundaryYearRepresented 2021, sourceDataUpdateDate 2023-01-19, buildDate 2026-11-02, 973 ilçe; geoBoundaries-TUR-ADM2_simplified.geojson SHA256 dd19f2b9ffa1ada9a51dd99ceebe9ebf1a30d200aa18565182ffd0af5b6ef4f7"
+files = "data/districts/districts_tr.sras, data/districts/districts_tr.sreg, data/districts/districts_tr.sout"
+
+[[dataset]]
 id = "eshm20-hazard"
 name = "ESHM20 Avrupa Sismik Tehlike Modeli: hazır tehlike haritaları (50 yılda %10 ve %2; PGA, SA 0,1–3 s; referans kaya)"
 url = "https://doi.org/10.12686/a15"
