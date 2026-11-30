@@ -1063,7 +1063,8 @@ impl SeismiraApp {
             );
             // İlçeler yalnızca yakından (görünen genişlik ≤ ~8°).
             let view_deg = f64::from(rect.width()) / self.map.scale() * 360.0;
-            let styles = if view_deg <= crate::map::DISTRICT_MAX_VIEW_DEG
+            let styles = if crate::map::SHOW_DISTRICTS
+                && view_deg <= crate::map::DISTRICT_MAX_VIEW_DEG
                 && !self.district_results.is_empty()
             {
                 let mut all = district_styles(

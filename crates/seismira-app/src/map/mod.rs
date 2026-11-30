@@ -11,6 +11,11 @@ pub use region_lines::RegionLines;
 /// 4 596'ya kadar; [`seismira_core::region::ID_MASK`] 0x7FFF).
 pub const DISTRICT_ID_OFFSET: seismira_core::region::RegionId = 0x4000;
 
+/// İlçe sınırları haritada çizilsin mi. 2026-11-30 kullanıcı kararı: KAPALI
+/// ("çok göz yoruyor"); ilçe yalnızca bölge kartında (tıklanan noktanın
+/// ilçesi). Veri ve kod duruyor.
+pub const SHOW_DISTRICTS: bool = false;
+
 /// İlçe sınırları bu yakınlaştırmadan itibaren çizilir: görünen genişlik
 /// en çok bu kadar boylam derecesi (~650 km; uzaktan yalnızca iller,
 /// kalabalık olmasın).

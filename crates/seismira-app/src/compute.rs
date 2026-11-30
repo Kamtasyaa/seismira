@@ -1089,7 +1089,8 @@ fn shake_grid(
                 let mut lines =
                     crate::map::RegionLines::build(o, r.iter().map(|x| x.summary.id), near);
                 // İlçe sınırları aynı çizim kaynağında, kimlikleri kaydırılmış.
-                if let Some((d, dr)) = &districts
+                if crate::map::SHOW_DISTRICTS
+                    && let Some((d, dr)) = &districts
                     && let Some(dout) = d.outlines()
                 {
                     lines.append(

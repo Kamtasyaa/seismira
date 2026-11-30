@@ -824,3 +824,8 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   "yollar çok belirgin" denip sönükleştirildi). Yalnızca demiryolları
   (sönük: 1,3 pt, yarı saydam). `lines_ui::SHOW_ROADS = false`; veri
   (data/lines/tr.slin, yollar dahil) ve kod duruyor, geri açılabilir.
+- 2026-11-30 (aynı gece) kullanıcı kararı: ilçe sınırları haritadan
+  KALDIRILDI ("çok göz yoruyor"): altlık ve simülasyondaki renkli ilçe
+  çizgileri kapalı (`map::SHOW_DISTRICTS = false`). İlçe hesabı sürer;
+  yalnızca bölge kartında tıklanan noktanın ilçesi ("Gölcük ilçesi: en
+  yüksek Shindo 6+"). Veri ve kod duruyor.

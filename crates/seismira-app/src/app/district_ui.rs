@@ -25,7 +25,9 @@ pub(super) type DistrictBase = Arc<OnceLock<Vec<DistrictRing>>>;
 /// Halkaları arka planda hazırlar.
 pub(super) fn spawn_load(regions: Option<&Arc<crate::compute::Regions>>) -> DistrictBase {
     let cell: DistrictBase = Arc::new(OnceLock::new());
-    if let Some(d) = regions.and_then(|r| r.districts.clone()) {
+    if crate::map::SHOW_DISTRICTS
+        && let Some(d) = regions.and_then(|r| r.districts.clone())
+    {
         let out = cell.clone();
         std::thread::spawn(move || {
             let Some(outlines) = d.outlines() else { return };
@@ -59,6 +61,9 @@ pub(super) fn spawn_load(regions: Option<&Arc<crate::compute::Regions>>) -> Dist
 
 impl SeismiraApp {
     pub(super) fn draw_district_base(&self, ui: &egui::Ui, rect: Rect) {
+        if !crate::map::SHOW_DISTRICTS {
+            return;
+        }
         let Some(rings) = self.district_base.get() else {
             return;
         };
