@@ -1,0 +1,606 @@
+{
+ "type": "FeatureCollection",
+ "source": "KOERI-EIDA FDSN, http://eida.koeri.boun.edu.tr",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     32.9763,
+     36.1069
+    ]
+   },
+   "properties": {
+    "code": "KO.BOZY",
+    "network": "KO",
+    "name": "Bozyazi, Mersin, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 0.8556,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 4.576,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 1.3075,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 3.728,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     38.3356,
+     39.0929
+    ]
+   },
+   "properties": {
+    "code": "KO.ARPRA",
+    "network": "KO",
+    "name": "Arapgir, Malatya, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 10.235,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 42.286,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 9.6343,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 48.972,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     37.1574,
+     37.3916
+    ]
+   },
+   "properties": {
+    "code": "KO.KHMN",
+    "network": "KO",
+    "name": "Pazarcik, Kahramanmaras, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 102.3685,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 520.515,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 82.4529,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 619.314,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     37.8955,
+     40.3244
+    ]
+   },
+   "properties": {
+    "code": "KO.KYHL",
+    "network": "KO",
+    "name": "Koyulhisar, Sivas, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 5.8376,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 8.173,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.9196,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 5.515,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     34.9902,
+     37.6623
+    ]
+   },
+   "properties": {
+    "code": "KO.CMRD",
+    "network": "KO",
+    "name": "Camardi, Nigde, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.203,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 5.011,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.1362,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 7.184,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     36.6768,
+     40.712
+    ]
+   },
+   "properties": {
+    "code": "KO.ERBG",
+    "network": "KO",
+    "name": "Erbaa, Tokat, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 3.0849,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 3.394,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 1.6168,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 4.288,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     34.868,
+     39.2101
+    ]
+   },
+   "properties": {
+    "code": "KO.KOZK",
+    "network": "KO",
+    "name": "Kozakli, Nevsehir, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 3.5291,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 10.098,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 3.2999,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 9.822,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     33.9464,
+     36.3925
+    ]
+   },
+   "properties": {
+    "code": "KO.SLFK",
+    "network": "KO",
+    "name": "Silifke, Mersin, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 1.9081,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 13.712,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.0314,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 14.078,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     35.375,
+     36.573
+    ]
+   },
+   "properties": {
+    "code": "KO.KRTS",
+    "network": "KO",
+    "name": "Karatas, Adana, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 11.0568,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 42.398,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 8.0286,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 55.974,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     38.833,
+     39.927
+    ]
+   },
+   "properties": {
+    "code": "KO.RFHY",
+    "network": "KO",
+    "name": "Refahiye, Erzincan, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 0.5111,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 1.249,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 5.8297,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 14.295,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     37.5388,
+     39.6942
+    ]
+   },
+   "properties": {
+    "code": "KO.TUNC",
+    "network": "KO",
+    "name": "Kiziloren, Hafik, Sivas, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 9.2599,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 15.518,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 4.0422,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 13.46,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     33.2636,
+     37.174
+    ]
+   },
+   "properties": {
+    "code": "KO.KRMN",
+    "network": "KO",
+    "name": "Karaman, Turkiye",
+    "station_type": "seismic",
+    "source": "KOERI (Boğaziçi Üniversitesi Kandilli Rasathanesi)",
+    "channels": [
+     {
+      "name": "HNE",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 1.5787,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 5.747,
+        "units": "cm/s^2"
+       }
+      ]
+     },
+     {
+      "name": "HNN",
+      "amplitudes": [
+       {
+        "name": "pgv",
+        "value": 2.0203,
+        "units": "cm/s"
+       },
+       {
+        "name": "pga",
+        "value": 6.236,
+        "units": "cm/s^2"
+       }
+      ]
+     }
+    ],
+    "distances": {}
+   }
+  }
+ ]
+}

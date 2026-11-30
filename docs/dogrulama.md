@@ -1164,3 +1164,21 @@ karşılaştırıldı). Sonuçlar (uygulama, hazır senaryo):
 `validate-tsunami` (düğüm düzlemi, otomatik boyut): Tōhoku R0 35,1 m,
 bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
 16,1 m, 5/8); Noto değişmedi (13,8 m, 8/13).
+
+## Kandilli (KOERI) ivme kayıtlarıyla PGV: Kahramanmaraş 2023 (2026-11-30, ön sonuç)
+
+- Veri: KO ağı ivmeölçerleri (HN?), KOERI-EIDA FDSN (kimliksiz), merkez
+  üssüne ≤ 400 km 13 istasyon, 12'si indirildi (NIG veri yok). Betik
+  `scripts/fetch_koeri_validation.py`: tepki çıkarma (hız, ön süzgeç
+  0,05–0,1 / 40–45 Hz), yatay bileşen tepe değerleri; çıktı
+  `data/validation/kahramanmaras2023/koeri_stationlist.json` ve
+  `koeri_pgv.csv`. Atıf: Boğaziçi Üniversitesi Kandilli Rasathanesi ve
+  Deprem Araştırma Enstitüsü (KOERI).
+- Komut: `seismira-data validate-shakemap <koeri_stationlist.json>
+  --scenario kahramanmaras2023 --vs30 data/vs30/vs30.sras` (Vs30'suz liste:
+  A yok, B = C).
+- Sonuç (11 istasyon model aralığında): C ort. ln −0,37, std 0,71,
+  ΔI −0,30, |ΔI| < 1 %91. ShakeMap listesindeki 16 KO istasyonundan biri
+  (ARPRA) bizim işlemle 9,9 cm/s, ShakeMap 11,4 cm/s (geometrik ort.):
+  işleme tutarlı. Az istasyon (çoğu 160–390 km): ön sonuç; istasyon
+  bazında inceleme ve Elazığ / Sisam sonraki oturumda.

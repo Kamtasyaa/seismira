@@ -333,9 +333,11 @@ fn aig_check(dir: &Path, tifs: &[String]) -> Result<()> {
 struct Row {
     code: String,
     obs: f64,
-    a: f64,
+    /// A (ShakeMap mesafeleri ve Vs30'u); kendi ürettiğimiz istasyon
+    /// listesinde (ör. Kandilli kayıtları) yok.
+    a: Option<f64>,
     b: f64,
-    /// ShakeMap Rrup (km).
+    /// ShakeMap Rrup (km); yoksa bizim fay geometrimizden.
     rrup: f64,
     /// C (Vs30 haritası verildiyse).
     c: Option<f64>,
@@ -375,7 +377,7 @@ struct Summary {
 /// Seçilen karşılaştırma: 0 A, 1 B, 2 C.
 fn pick(r: &Row, k: usize) -> Option<f64> {
     match k {
-        0 => Some(r.a),
+        0 => r.a,
         1 => Some(r.b),
         _ => r.c,
     }
@@ -526,24 +528,38 @@ fn compare_shakemap(
             }
             _ => continue,
         };
-        let vs30 = p["vs30"].as_f64().context("vs30")?;
         let d = &p["distances"];
         let coords = f["geometry"]["coordinates"].as_array().context("konum")?;
         let site = (
             coords[0].as_f64().context("boylam")?,
             coords[1].as_f64().context("enlem")?,
         );
-        let (Some(rrup), Some(rjb)) = (d["rrup"].as_f64(), d["rjb"].as_f64()) else {
-            missing += 1; // ShakeMap bazı istasyonlarda mesafe vermiyor
-            continue;
-        };
-        // Yeni ShakeMap sürümleri Rx vermeyebilir: taban bloğu kabul edilir.
-        // (Tavan bloğu terimi cos δ ile çarpılır; dik faylarda etkisi ~0.)
-        let rx = d["rx"].as_f64().unwrap_or(-rjb);
-        // Kabukta ShakeMap kırılması yüzeyden başlıyor (rupture.json):
-        // Ztor = 0 (yalnızca CY14 kullanır).
-        let a = predict(rrup, rjb, rx, 0.0, vs30.clamp(vs_min, vs_max));
         let od = ours.distances(site);
+        // Vs30'u olmayan satır kendi ürettiğimiz listedendir (ör.
+        // scripts/fetch_koeri_validation.py): ShakeMap mesafesi ve Vs30'u
+        // yok → A hesaplanmaz, B'de de Vs30 haritası kullanılır (B = C).
+        let (vs30, a, rrup) = match p["vs30"].as_f64() {
+            Some(vs30) => {
+                let (Some(rrup), Some(rjb)) = (d["rrup"].as_f64(), d["rjb"].as_f64()) else {
+                    missing += 1; // ShakeMap bazı istasyonlarda mesafe vermiyor
+                    continue;
+                };
+                // Yeni ShakeMap sürümleri Rx vermeyebilir: taban bloğu kabul
+                // edilir. (Tavan bloğu terimi cos δ ile çarpılır; dik
+                // faylarda etkisi ~0.)
+                let rx = d["rx"].as_f64().unwrap_or(-rjb);
+                // Kabukta ShakeMap kırılması yüzeyden başlıyor (rupture.json):
+                // Ztor = 0 (yalnızca CY14 kullanır).
+                let Some(a) = predict(rrup, rjb, rx, 0.0, vs30.clamp(vs_min, vs_max)) else {
+                    continue;
+                };
+                (vs30, Some(a), rrup)
+            }
+            None => {
+                let m = vs30_map.context("Vs30'suz istasyon listesi için --vs30 gerekir")?;
+                (m.site(site.0, site.1)?.vs30, None, od.rrup)
+            }
+        };
         let b = predict(
             od.rrup,
             od.rjb,
@@ -570,7 +586,7 @@ fn compare_shakemap(
             (Some(h), Some(m)) => m.is_backarc(h.zone, site.0, site.1),
             _ => None,
         };
-        if let (Some(a), Some(b)) = (a, b) {
+        if let Some(b) = b {
             rows.push(Row {
                 code: p["code"].as_str().unwrap_or("?").to_string(),
                 obs,
@@ -903,11 +919,11 @@ fn report_shakemap(
         let mut out = String::from("code,rrup,obs_ln_pgv,a_ln_pgv,b_ln_pgv,c_ln_pgv,backarc\n");
         for r in &rows {
             out += &format!(
-                "{},{:.2},{:.4},{:.4},{:.4},{},{}\n",
+                "{},{:.2},{:.4},{},{:.4},{},{}\n",
                 r.code,
                 r.rrup,
                 r.obs,
-                r.a,
+                r.a.map_or(String::new(), |a| format!("{a:.4}")),
                 r.b,
                 r.c.map_or(String::new(), |c| format!("{c:.4}")),
                 r.backarc.map_or("", |b| if b { "1" } else { "0" })
