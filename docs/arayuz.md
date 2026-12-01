@@ -620,8 +620,8 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 - İki parmak kaydırma (tıklamadan) = haritayı her yöne kaydır; fare
   tekerleği = yakınlaştır (önceki davranış); iki parmak sıkıştırma
-  (pinch) = yakınlaştır (macOS, Windows hassas dokunmatik yüzey: Ctrl +
-  kaydırma olarak gelir); Ctrl + iki parmak / tekerlek = yakınlaştır
+  (pinch) = yakınlaştır (macOS; Windows için aşağıdaki WINDOWS maddesi);
+  Ctrl + iki parmak / tekerlek = yakınlaştır
   (her yerde). Haritanın sağ kenarında + / − düğmeleri; klavyede + / −.
   Sağ tuşla sürükleme (dokunmatik yüzeyde iki parmakla basılı tutup
   kaydırma) = yakınlaştır: yukarı yakın, aşağı uzak, çapa sürüklemenin
@@ -636,6 +636,20 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   yalnızca macOS / iOS'ta; Linux'ta (Wayland ve X11) iletilmiyor → Linux
   dizüstünde yakınlaştırma Ctrl + iki parmak ya da + / − ile. eframe
   0.37 winit 0.30'a bağlı; ileride winit yükseltilince eklenebilir.
+- WINDOWS (2026-12-01, gerçek cihaz bildirimi): Windows dokunmatik yüzey
+  hareketini eski uygulamalara tekerlek iletisi olarak öykünüyor; bu
+  öykünme iki parmak kaydırmayı başta tek eksene kilitliyor (önce yalnızca
+  yukarı-aşağı ya da sağa-sola), sıkıştırma da yakınlaştırma olarak
+  ulaşmıyordu. Çözüm `touchpad.rs`: Microsoft DirectManipulation (Chromium
+  ve Blender'ın yolu). Harita üstünde (önünde kart / menü / pencere yokken)
+  başlayan hassas dokunmatik yüzey teması `DM_POINTERHITTEST`'te
+  DirectManipulation'a verilir: serbest iki eksen kaydırma + imleç
+  çevresinde sıkıştırma. Panellerde ve kartlarda eski tekerlek yolu sürer
+  (liste kaydırma bozulmaz); dokunmatik ekran ve fare etkilenmez. Hata
+  olursa modül kendini kapatır (log'a yazar); `SEISMIRA_NO_DM=1` elle
+  kapatır. Kaydırma yönü `PAN_SIGN` sabitiyle çevrilir (ekran testi
+  bekliyor). Yeni bağımlılık (yalnızca Windows): `windows` + `windows-core`
+  0.62 (wgpu'nun zaten çektiği sürüm), `raw-window-handle` 0.6.
 
 ## Gözlemlerle karşılaştırma (2026-11-27, README "Önemli")
 

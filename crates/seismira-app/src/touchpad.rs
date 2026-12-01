@@ -85,9 +85,13 @@ mod imp {
         last: Cell<[f32; 3]>,
         zoom: Cell<f32>,
         pan: Cell<[f32; 2]>,
+        /// Hareket sürüyor (RUNNING / INERTIA). Yalnızca o sırada gelen
+        /// dönüşüm farkı haritaya uygulanır; hareket sonundaki sıfırlama
+        /// güncellemesi yalnızca kaydedilir.
         active: Cell<bool>,
-        /// Hareket sonu sıfırlaması sürüyor: gelen dönüşüm yalnızca kayıt.
-        resetting: Cell<bool>,
+        /// Yeni hareketin ilk güncellemesi yalnızca taban olarak kaydedilir:
+        /// DM'nin başlangıç dönüşümü birim olmasa da harita sıçramaz.
+        baseline: Cell<bool>,
     }
 
     impl Shared {
@@ -103,8 +107,23 @@ mod imp {
         shared: Rc<Shared>,
         ctx: egui::Context,
         map_hovered: Cell<bool>,
+        /// Tek seferlik teşhis satırları yazıldı mı: [ilk temas, ilk temas
+        /// hatası, dokunmatik yüzey değil, harita dışında].
+        logged: Cell<[bool; 4]>,
         // Yaşam süresi boyunca tutulur.
         _manager: IDirectManipulationManager,
+    }
+
+    impl Dm {
+        /// Teşhis: her olay türü için yalnızca ilk kez log'a yazar.
+        fn log_once(&self, i: usize, msg: impl FnOnce() -> String) {
+            let mut l = self.logged.get();
+            if !l[i] {
+                l[i] = true;
+                self.logged.set(l);
+                log::info!("dokunmatik yüzey: {}", msg());
+            }
+        }
     }
 
     thread_local! {
@@ -131,13 +150,12 @@ mod imp {
             let s = &self.shared;
             let running =
                 current == DIRECTMANIPULATION_RUNNING || current == DIRECTMANIPULATION_INERTIA;
-            s.active.set(running);
-            if running {
-                s.resetting.set(false);
+            if running && !s.active.get() {
+                s.baseline.set(true);
             }
+            s.active.set(running);
             if current == DIRECTMANIPULATION_READY {
                 // Hareket bitti: dönüşümü birim dönüşüme döndür.
-                s.resetting.set(true);
                 if let Some(v) = viewport.as_ref() {
                     unsafe { v.ZoomToRect(0.0, 0.0, VIEWPORT, VIEWPORT, false)? };
                 }
@@ -167,8 +185,11 @@ mod imp {
             let now = [m[0], m[4], m[5]];
             let s = &self.shared;
             let last = s.last.replace(now);
+            if !s.active.get() || s.baseline.replace(false) {
+                return Ok(());
+            }
             let positive = |v: f32| v > 0.0;
-            if s.resetting.get() || !positive(now[0]) || !positive(last[0]) {
+            if !positive(now[0]) || !positive(last[0]) {
                 return Ok(());
             }
             let ds = now[0] / last[0];
@@ -273,6 +294,7 @@ mod imp {
             let shared = Rc::new(Shared {
                 last: Cell::new([1.0, 0.0, 0.0]),
                 zoom: Cell::new(1.0),
+                baseline: Cell::new(true),
                 ..Default::default()
             });
             let handler: IDirectManipulationViewportEventHandler = Handler {
@@ -283,10 +305,13 @@ mod imp {
             viewport
                 .AddEventHandler(Some(hwnd), &handler)
                 .map_err(|e| step("AddEventHandler", e))?;
-            // İçerik sınırı değiştiyse görüşü birim dönüşüme getir.
-            let _ = viewport.ZoomToRect(0.0, 0.0, VIEWPORT, VIEWPORT, false);
             manager.Activate(hwnd).map_err(|e| step("Activate", e))?;
             viewport.Enable().map_err(|e| step("Enable", e))?;
+            // İçerik sınırı değiştiyse görüşü birim dönüşüme getir (zorunlu
+            // değil: farklar taban kaydıyla hesaplanır).
+            if let Err(e) = viewport.ZoomToRect(0.0, 0.0, VIEWPORT, VIEWPORT, false) {
+                log::info!("dokunmatik yüzey: ilk ZoomToRect: {e}");
+            }
             if !SetWindowSubclass(hwnd, Some(subclass_proc), SUBCLASS_ID, 0).as_bool() {
                 return Err("SetWindowSubclass başarısız".into());
             }
@@ -296,6 +321,7 @@ mod imp {
                 shared,
                 ctx: ctx.clone(),
                 map_hovered: Cell::new(false),
+                logged: Cell::new([false; 4]),
                 _manager: manager,
             })
         }
@@ -315,10 +341,23 @@ mod imp {
                 let id = (wparam.0 & 0xFFFF) as u32;
                 let mut ty = POINTER_INPUT_TYPE(0);
                 let touchpad = unsafe { GetPointerType(id, &mut ty) }.is_ok() && ty == PT_TOUCHPAD;
-                if touchpad && dm.map_hovered.get() {
+                if !touchpad {
+                    dm.log_once(2, || {
+                        format!("DM_POINTERHITTEST: dokunmatik yüzey değil ({ty:?}), geçildi")
+                    });
+                } else if !dm.map_hovered.get() {
+                    dm.log_once(3, || {
+                        "DM_POINTERHITTEST: imleç haritada değil, tekerlek yoluna bırakıldı".into()
+                    });
+                } else {
                     match unsafe { dm.viewport.SetContact(id) } {
-                        Ok(()) => dm.ctx.request_repaint(),
-                        Err(e) => log::debug!("dokunmatik yüzey: SetContact: {e}"),
+                        Ok(()) => {
+                            dm.log_once(0, || {
+                                "ilk dokunmatik yüzey teması DirectManipulation'a verildi".into()
+                            });
+                            dm.ctx.request_repaint();
+                        }
+                        Err(e) => dm.log_once(1, || format!("SetContact başarısız: {e}")),
                     }
                 }
             }

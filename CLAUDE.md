@@ -86,7 +86,11 @@ açılışta yeniden görünür ve Görünüm menüsünden geri açılır.
 - Dil: Rust (stable).
 - Arayüz: egui + eframe, çizim arka ucu wgpu (Vulkan / DirectX 12 /
   Metal). Eski donanım için OpenGL yedeği wgpu'nun kendi GL arka ucuyla
-  sağlanır (WGPU_BACKEND=opengl). eframe'in ayrı glow çizicisi
+  sağlanır (WGPU_BACKEND=opengl). Windows'ta açılış bekçisi (gpu_guard.rs,
+  2026-12-01): uygulama kendini alt süreçte açar; varsayılan arka uç
+  çökerse / hata verirse / 60 s takılırsa GL'yi o sürüm için hatırlayıp
+  GL ile yeniden açar (kullanıcı kararı: çift tıklamayla açılmalı,
+  PowerShell yok). eframe'in ayrı glow çizicisi
   KULLANILMAZ: harita, geometriyi GPU'da tutan wgpu paint callback ile
   çizilir ve glow bunu desteklemez (2026-11-14 kararı).
 - Paralel hesap: rayon. İptal: AtomicBool ile işbirlikçi iptal.

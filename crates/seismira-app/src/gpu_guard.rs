@@ -127,6 +127,7 @@ fn watch(dir: &Path) -> std::io::Result<i32> {
     let _ = std::fs::remove_file(&ok_file);
     let exe = std::env::current_exe()?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    allow_foreground();
     let mut child = Command::new(&exe)
         .args(&args)
         .env(ENV_OK_FILE, &ok_file)
@@ -160,11 +161,26 @@ fn watch(dir: &Path) -> std::io::Result<i32> {
         dir.join("gpu-gecis.txt"),
         format!("varsayılan arka uç başarısız ({failure}); GL ile yeniden açıldı\n"),
     );
+    allow_foreground();
     Command::new(&exe)
         .args(&args)
         .env("WGPU_BACKEND", "gl")
         .spawn()?;
     Ok(0)
+}
+
+/// Windows: bekçinin penceresi yok; alt sürecin penceresi Explorer'ın
+/// arkasında ya da yalnızca görev çubuğunda yanıp sönerek açılmasın diye
+/// öne geçme izni devredilir (ön plan kilidi kuralları, Microsoft Learn
+/// "AllowSetForegroundWindow").
+fn allow_foreground() {
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    // SAFETY: yalnızca bir izin bayrağı; bellek erişimi yok.
+    unsafe {
+        use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
 }
 
 /// Bekçinin bıraktığı geçiş notu (varsa) log'a yazılır ve silinir.
