@@ -3,6 +3,31 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.8
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.7'den bu yana)**
+
+Windows düzeltmeleri
+- Çift tıklamayla açılış: ekran kartı sürücüsü varsayılan çizim yolunda
+  çökerse, hata verirse ya da takılırsa uygulama kendiliğinden OpenGL ile
+  yeniden açılır ve bunu bu sürüm için hatırlar (PowerShell ya da ortam
+  değişkeni gerekmez)
+- Dokunmatik yüzey (touchpad): iki parmakla serbest kaydırma (artık tek
+  eksene kilitlenmiyor) ve sıkıştırarak yakınlaştırma; ilk harekette
+  haritanın sıçraması giderildi
+
+**Changes since v0.1.7**
+
+Windows fixes
+- Double-click start: if the graphics driver crashes, errors or hangs on
+  the default backend, the app restarts itself with OpenGL and remembers
+  this for the version (no PowerShell or environment variable needed)
+- Touchpad: free two-finger panning (no longer locked to one axis) and
+  pinch to zoom; the map no longer jumps on the first gesture
+
 ## v0.1.7
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
