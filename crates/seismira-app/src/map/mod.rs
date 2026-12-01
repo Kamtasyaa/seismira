@@ -325,12 +325,16 @@ impl MapWidget {
         // Girdi (dizüstü / dokunmatik yüzey uyumu, 2026-11-26 kullanıcı
         // isteği): sürükle = kaydır; fare tekerleği = yakınlaştır; dokunmatik
         // yüzeyde iki parmak kaydırma = her yöne kaydır; iki parmak sıkıştırma
-        // (macOS, Windows) ya da Ctrl + iki parmak / tekerlek = yakınlaştır.
+        // (macOS) ya da Ctrl + iki parmak / tekerlek = yakınlaştır.
         // Tekerlek / dokunmatik yüzey ayrımı: winit 0.30 kaynağı yalnızca
         // macOS'ta söylüyor; Wayland'de tekerlek "satır", dokunmatik yüzey
         // "nokta" birimiyle gelir; Windows'ta dokunmatik yüzey kesirli satır
         // verir (tam sayı satır = tekerlek). Linux'ta sıkıştırma winit
         // 0.30'da iletilmiyor: Ctrl + iki parmak ya da + / − düğmeleri.
+        // Windows'ta tekerlek öykünmesi hareketi tek eksene kilitliyor ve
+        // sıkıştırma ulaşmıyordu (2026-12-01 kullanıcı bildirimi): harita
+        // üstündeki dokunmatik yüzey hareketi DirectManipulation ile alınır
+        // (touchpad.rs); serbest kaydırma + imleç çevresinde sıkıştırma.
         // Sol tuş (ya da tek parmak basılı) sürükleme = kaydır; sağ tuş (iki
         // parmak basılı dokunmatik yüzey) sürükleme = yakınlaştır: yukarı
         // yakın, aşağı uzak, çapa sürüklemenin başladığı nokta (Google
@@ -369,6 +373,19 @@ impl MapWidget {
         if response.drag_stopped() && self.zoom_anchor.take().is_some() {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::CursorGrab(egui::CursorGrab::None));
+        }
+        crate::touchpad::set_map_hovered(response.hovered());
+        if let Some(g) = crate::touchpad::poll(ui.ctx()) {
+            if g.pan != egui::Vec2::ZERO {
+                self.view.pan(rect, g.pan);
+            }
+            if (g.zoom - 1.0).abs() > 1e-6 {
+                let at = response
+                    .hover_pos()
+                    .or_else(|| ui.ctx().pointer_latest_pos())
+                    .unwrap_or(rect.center());
+                self.view.zoom_at(rect, at, f64::from(g.zoom));
+            }
         }
         if let Some(p) = response.hover_pos() {
             let (wheel, pan, zoom) = ui.input(|i| {

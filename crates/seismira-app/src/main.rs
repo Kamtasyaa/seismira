@@ -12,6 +12,7 @@ mod compute;
 mod devshot;
 mod export;
 mod fonts;
+mod gpu_guard;
 mod ground_style;
 mod i18n;
 mod map;
@@ -26,6 +27,7 @@ mod sources;
 mod text_test;
 mod theme;
 mod timeline;
+mod touchpad;
 mod tsunami;
 mod userdata;
 
@@ -36,11 +38,29 @@ pub const MSAA: u32 = 4;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    // Açılış bekçisi log'dan önce: bekçi süreci log dosyasına dokunmaz.
+    let (force_gl, note) = match gpu_guard::start() {
+        gpu_guard::Start::Exit(code) => std::process::exit(code),
+        gpu_guard::Start::Run { force_gl, note } => (force_gl, note),
+    };
     init_logging();
+    gpu_guard::log_switch_note();
+    if let Some(n) = note {
+        log::info!("{n}");
+    }
 
     // Çizim: wgpu (Vulkan / DirectX 12 / Metal). Bunlar yoksa wgpu kendi
     // OpenGL arka ucuna düşer; WGPU_BACKEND=opengl ile zorlanabilir.
+    // Varsayılan arka uç açılışta başarısız olduysa bekçi GL'yi seçer
+    // (bkz. gpu_guard.rs).
+    let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
+    if force_gl {
+        let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+        setup.instance_descriptor.backends = eframe::wgpu::Backends::GL;
+        wgpu_options.wgpu_setup = eframe::egui_wgpu::WgpuSetup::CreateNew(setup);
+    }
     let options = eframe::NativeOptions {
+        wgpu_options,
         viewport: egui::ViewportBuilder::default()
             .with_title(i18n::Lang::from_system().t("app-title"))
             .with_app_id("seismira")

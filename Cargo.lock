@@ -3422,6 +3422,7 @@ dependencies = [
  "log",
  "memmap2",
  "pollster",
+ "raw-window-handle",
  "rayon",
  "rfd",
  "seismira-core",
@@ -3433,6 +3434,8 @@ dependencies = [
  "toml",
  "unic-langid",
  "ureq",
+ "windows",
+ "windows-core",
  "winit",
 ]
 

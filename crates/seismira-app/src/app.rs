@@ -590,6 +590,7 @@ impl SeismiraApp {
                 i.driver_info
             );
         }
+        crate::touchpad::init(cc);
         let assets = paths::assets_dir();
         log::info!("varlık klasörü: {}", assets.display());
         // Tema: her açılışta koyu (kullanıcı isteği 2026-11-27: açık tema
@@ -2604,6 +2605,7 @@ impl eframe::App for SeismiraApp {
         let t = |k| lang.t(k);
 
         let ctx = ui.ctx().clone();
+        crate::gpu_guard::frame(&ctx);
         self.user_poll(&ctx);
 
         let mut rects = tour_ui::Rects::empty();
