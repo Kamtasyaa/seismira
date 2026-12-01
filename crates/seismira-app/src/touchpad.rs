@@ -24,6 +24,7 @@
 //! yazar; uygulama eski yolla çalışmayı sürdürür. `SEISMIRA_NO_DM=1` ile
 //! elle kapatılır (karşılaştırma için).
 //!
+//! Linux / Wayland: sıkıştırma touchpad_wayland.rs'de (aynı arayüz).
 //! Diğer sistemlerde tüm işlevler boştur.
 
 use eframe::egui;
@@ -37,14 +38,18 @@ pub struct Gesture {
     pub pan: egui::Vec2,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub use imp::{init, poll, set_map_hovered};
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "touchpad_wayland.rs"]
+mod imp;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn init(_cc: &eframe::CreationContext<'_>) {}
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set_map_hovered(_on: bool) {}
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn poll(_ctx: &egui::Context) -> Option<Gesture> {
     None
 }

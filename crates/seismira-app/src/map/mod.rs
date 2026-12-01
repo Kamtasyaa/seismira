@@ -330,7 +330,8 @@ impl MapWidget {
         // macOS'ta söylüyor; Wayland'de tekerlek "satır", dokunmatik yüzey
         // "nokta" birimiyle gelir; Windows'ta dokunmatik yüzey kesirli satır
         // verir (tam sayı satır = tekerlek). Linux'ta sıkıştırma winit
-        // 0.30'da iletilmiyor: Ctrl + iki parmak ya da + / − düğmeleri.
+        // 0.30'da iletilmiyor: Wayland'de touchpad_wayland.rs alır
+        // (2026-12-02); X11'de Ctrl + iki parmak ya da + / − düğmeleri.
         // Windows'ta tekerlek öykünmesi hareketi tek eksene kilitliyor ve
         // sıkıştırma ulaşmıyordu (2026-12-01 kullanıcı bildirimi): harita
         // üstündeki dokunmatik yüzey hareketi DirectManipulation ile alınır
@@ -344,12 +345,23 @@ impl MapWidget {
         // yakınlaştırma ham fare hareketinden (Event::MouseMoved) hesaplanır.
         // Kilit desteklenmezse (ör. X11) ya da ham hareket gelmezse imleç
         // hareket eder ve sürükleme farkı kullanılır.
-        if response.drag_started_by(egui::PointerButton::Secondary) {
+        // Dokunmatik ekranda sağ tuş sürüklemesi yakınlaştırma DEĞİL
+        // (2026-12-02 Windows bildirimi: sıkıştırmadan sonra ekran touchpad
+        // gibi davranıyordu). Windows dokunmayı fare iletisine de çevirir
+        // (winit WM_TOUCH'ta bu öykünmeyi süzmüyor); basılı tutma ve bazı
+        // iki parmak hareketleri sağ tuş olur. Sonuç: imleç kilitlenir ve tek
+        // parmak sürükleme yakınlaştırır. Dokunma sürerken başlayan sağ tuş
+        // sürüklemesi kaydırma sayılır.
+        let touching = ui.input(|i| i.any_touches());
+        if response.drag_started_by(egui::PointerButton::Secondary) && !touching {
             self.zoom_anchor = response.interact_pointer_pos();
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::CursorGrab(egui::CursorGrab::Locked));
         }
-        if response.dragged_by(egui::PointerButton::Secondary) {
+        if self.zoom_anchor.is_some()
+            && !touching
+            && response.dragged_by(egui::PointerButton::Secondary)
+        {
             let raw: Option<f32> = ui.input(|i| {
                 i.raw
                     .events
@@ -370,7 +382,14 @@ impl MapWidget {
         } else if response.dragged() {
             self.view.pan(rect, response.drag_delta());
         }
-        if response.drag_stopped() && self.zoom_anchor.take().is_some() {
+        // Kilit, sağ tuş sürüklemesi her ne sebeple biterse bitsin ve ekrana
+        // dokunulunca hemen bırakılır (bitiş olayı kaybolsa da imleç kilitli
+        // kalmasın; kilitliyken dokunmatik ekranda düğmelere de
+        // basılamıyordu, 2026-12-02 bildirimi).
+        if self.zoom_anchor.is_some()
+            && (touching || !response.dragged_by(egui::PointerButton::Secondary))
+        {
+            self.zoom_anchor = None;
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::CursorGrab(egui::CursorGrab::None));
         }

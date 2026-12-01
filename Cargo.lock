@@ -3434,6 +3434,8 @@ dependencies = [
  "toml",
  "unic-langid",
  "ureq",
+ "wayland-client",
+ "wayland-protocols",
  "windows",
  "windows-core",
  "winit",

@@ -56,3 +56,8 @@ windows-core = "0.62.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = "0.30.13"
+# Wayland dokunmatik yüzey sıkıştırması (touchpad_wayland.rs). Sürümler
+# winit'in zaten çektikleriyle aynı (yeni indirme yok).
+raw-window-handle = "0.6.2"
+wayland-client = { version = "0.31.15", features = ["system"] }
+wayland-protocols = { version = "0.32.13", features = ["client", "unstable"] }

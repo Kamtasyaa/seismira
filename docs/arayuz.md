@@ -620,7 +620,8 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 - İki parmak kaydırma (tıklamadan) = haritayı her yöne kaydır; fare
   tekerleği = yakınlaştır (önceki davranış); iki parmak sıkıştırma
-  (pinch) = yakınlaştır (macOS; Windows için aşağıdaki WINDOWS maddesi);
+  (pinch) = yakınlaştır (macOS; Windows ve Linux için aşağıdaki
+  maddeler);
   Ctrl + iki parmak / tekerlek = yakınlaştır
   (her yerde). Haritanın sağ kenarında + / − düğmeleri; klavyede + / −.
   Sağ tuşla sürükleme (dokunmatik yüzeyde iki parmakla basılı tutup
@@ -632,10 +633,25 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   yüzey sürekli "nokta" (PixelDelta) birimiyle gelir (winit 0.30.13
   wayland/seat/pointer kaynağı); Windows'ta dokunmatik yüzey kesirli
   satır, tekerlek tam sayı satır.
-- BİLİNEN SINIR: winit 0.30.13'te sıkıştırma hareketi (PinchGesture)
-  yalnızca macOS / iOS'ta; Linux'ta (Wayland ve X11) iletilmiyor → Linux
-  dizüstünde yakınlaştırma Ctrl + iki parmak ya da + / − ile. eframe
-  0.37 winit 0.30'a bağlı; ileride winit yükseltilince eklenebilir.
+- LINUX (2026-12-02, kullanıcı isteği "her yerde aynı olsun"): winit
+  0.30.13'te sıkıştırma hareketi (PinchGesture) yalnızca macOS / iOS'ta.
+  Wayland'de `touchpad_wayland.rs` alır: winit'in Wayland bağlantısı
+  paylaşılır, ayrı kuyrukta `zwp_pointer_gestures_v1` sıkıştırma nesnesi
+  açılır (kendi iş parçacığında). Harita üstünde başlayan sıkıştırma =
+  imleç çevresinde yakınlaştır + parmak ortasıyla kaydır. GNOME Wayland'de
+  log'da doğrulandı ("sıkıştırma: ... hazır", "ilk hareket (haritada)").
+  X11 DESTEKLENMEZ (kullanıcı kararı 2026-12-02): orada Ctrl + iki parmak
+  ya da + / −. `SEISMIRA_NO_PINCH=1` kapatır. Yeni bağımlılık (yalnızca
+  Linux, winit'in zaten çektiği sürümler): `wayland-client` 0.31,
+  `wayland-protocols` 0.32, `raw-window-handle` 0.6. winit sıkıştırmayı
+  Wayland'de kendisi iletince dosya kaldırılır.
+- DOKUNMATİK EKRAN + SAĞ TUŞ (2026-12-02, Windows bildirimi: sıkıştırmadan
+  sonra ekran touchpad gibi davranıyor, düğmelere basılamıyordu): Windows
+  dokunmayı fare iletisine de çeviriyor (winit WM_TOUCH'ta süzmüyor), basılı
+  tutma vb. sağ tuş oluyor → sağ tuş sürükleme yakınlaştırması imleci
+  kilitliyordu. Artık dokunma sürerken sağ tuş sürüklemesi yakınlaştırma
+  başlatmaz, dokunulunca kilit hemen bırakılır, kilit sürükleme hangi
+  yolla biterse bitsin kalkar (`map/mod.rs`).
 - WINDOWS (2026-12-01, gerçek cihaz bildirimi): Windows dokunmatik yüzey
   hareketini eski uygulamalara tekerlek iletisi olarak öykünüyor; bu
   öykünme iki parmak kaydırmayı başta tek eksene kilitliyor (önce yalnızca
