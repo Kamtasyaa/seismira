@@ -335,30 +335,30 @@ mod imp {
         _id: usize,
         _data: usize,
     ) -> LRESULT {
-        if msg == DM_POINTERHITTEST {
-            if let Some(dm) = current() {
-                // GET_POINTERID_WPARAM: alt 16 bit.
-                let id = (wparam.0 & 0xFFFF) as u32;
-                let mut ty = POINTER_INPUT_TYPE(0);
-                let touchpad = unsafe { GetPointerType(id, &mut ty) }.is_ok() && ty == PT_TOUCHPAD;
-                if !touchpad {
-                    dm.log_once(2, || {
-                        format!("DM_POINTERHITTEST: dokunmatik yüzey değil ({ty:?}), geçildi")
-                    });
-                } else if !dm.map_hovered.get() {
-                    dm.log_once(3, || {
-                        "DM_POINTERHITTEST: imleç haritada değil, tekerlek yoluna bırakıldı".into()
-                    });
-                } else {
-                    match unsafe { dm.viewport.SetContact(id) } {
-                        Ok(()) => {
-                            dm.log_once(0, || {
-                                "ilk dokunmatik yüzey teması DirectManipulation'a verildi".into()
-                            });
-                            dm.ctx.request_repaint();
-                        }
-                        Err(e) => dm.log_once(1, || format!("SetContact başarısız: {e}")),
+        if msg == DM_POINTERHITTEST
+            && let Some(dm) = current()
+        {
+            // GET_POINTERID_WPARAM: alt 16 bit.
+            let id = (wparam.0 & 0xFFFF) as u32;
+            let mut ty = POINTER_INPUT_TYPE(0);
+            let touchpad = unsafe { GetPointerType(id, &mut ty) }.is_ok() && ty == PT_TOUCHPAD;
+            if !touchpad {
+                dm.log_once(2, || {
+                    format!("DM_POINTERHITTEST: dokunmatik yüzey değil ({ty:?}), geçildi")
+                });
+            } else if !dm.map_hovered.get() {
+                dm.log_once(3, || {
+                    "DM_POINTERHITTEST: imleç haritada değil, tekerlek yoluna bırakıldı".into()
+                });
+            } else {
+                match unsafe { dm.viewport.SetContact(id) } {
+                    Ok(()) => {
+                        dm.log_once(0, || {
+                            "ilk dokunmatik yüzey teması DirectManipulation'a verildi".into()
+                        });
+                        dm.ctx.request_repaint();
                     }
+                    Err(e) => dm.log_once(1, || format!("SetContact başarısız: {e}")),
                 }
             }
         }
