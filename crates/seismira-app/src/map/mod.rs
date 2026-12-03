@@ -433,7 +433,9 @@ impl MapWidget {
                 }
                 (wheel, pan, i.zoom_delta())
             });
-            if pan != egui::Vec2::ZERO {
+            // Sıkıştırırken gelen iki parmak kaydırma yok sayılır (Linux,
+            // 2026-12-03: yakınlaşırken harita kayıyordu).
+            if pan != egui::Vec2::ZERO && !crate::touchpad::pinch_active() {
                 self.view.pan(rect, pan);
             }
             let factor = f64::from(zoom) * (wheel * WHEEL_ZOOM_PER_LINE).exp();

@@ -45,6 +45,15 @@ pub use imp::{init, poll, set_map_hovered};
 #[path = "touchpad_wayland.rs"]
 mod imp;
 
+/// Haritada dokunmatik yüzey sıkıştırması sürüyor mu (Wayland). Sürerken
+/// iki parmak kaydırma olayları haritayı kaydırmaz.
+#[cfg(target_os = "linux")]
+pub use imp::pinch_active;
+#[cfg(not(target_os = "linux"))]
+pub fn pinch_active() -> bool {
+    false
+}
+
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn init(_cc: &eframe::CreationContext<'_>) {}
 #[cfg(not(any(windows, target_os = "linux")))]
