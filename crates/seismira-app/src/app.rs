@@ -591,6 +591,7 @@ impl SeismiraApp {
             );
         }
         crate::touchpad::init(cc);
+        crate::clip::install(&cc.egui_ctx);
         let assets = paths::assets_dir();
         log::info!("varlık klasörü: {}", assets.display());
         // Tema: her açılışta koyu (kullanıcı isteği 2026-11-27: açık tema
@@ -2859,6 +2860,7 @@ impl eframe::App for SeismiraApp {
 
         self.tour_ui(ui.ctx(), &rects);
 
+        crate::clip::set_lang(ui.ctx(), lang);
         crate::clip::self_test(ui.ctx());
         #[cfg(feature = "screenshot")]
         // Arka plan hesabı (ızgara, bölgeler) bitmeden görüntü alınmasın.

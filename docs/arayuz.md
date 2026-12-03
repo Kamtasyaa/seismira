@@ -748,6 +748,18 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   S_1, dosya yolu). Seçim yoksa tüm metin; menü platforma kes / kopyala /
   yapıştır isteği gönderir (ViewportCommand::Request*).
 - Etiket metinleri seçilebilir (egui varsayılanı); seçilen metin Ctrl+C ile.
+- 2026-12-03 (kullanıcı isteği: "harita hariç her yerde"): fareyle seçilen
+  etiket metnine (paneller, bildirimler, kartlar, pencereler) sağ tık →
+  Kes / Kopyala / Yapıştır menüsü; salt okunur metinde Kes ve Yapıştır
+  soluk. `clip::SelectionMenu` (egui eklentisi): egui'de sağ basış etiket
+  seçimini sıfırlıyor ve seçili metin dışarıdan okunamıyor; bu yüzden
+  giriş kancası, seçim varken harita ve girdi kutuları dışındaki sağ
+  basışı (+ bırakışı) yutup yerine `Event::Copy` koyar, çıkış kancası
+  egui'nin ürettiği pano komutunu panoya gitmeden alır (sağ tık panoyu
+  değiştirmez) ve menüyü açar. Haritada (arka plan katmanı) sağ tık
+  haritaya aittir; harita üstündeki kart ve pencereler hariç tutulmaz.
+  Seçim yokken sağ tık eskisi gibi (yalnızca girdi kutularında menü).
+  kittest `etiket_secimi_sag_tik` (tıklanabilir bildirim satırı içinde).
 - Doğrulama (2026-11-27): kittest `kopyala_menuden` / `yapistir_menuden`
   (menü → Copy / Paste olayı → pano / değer); gerçek Wayland oturumunda
   `SEISMIRA_CLIPTEST=1` panoya yazıp RequestPaste ile geri okudu

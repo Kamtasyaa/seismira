@@ -321,6 +321,7 @@ impl MapWidget {
         let rect = ui.max_rect();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
         self.view.normalize(rect);
+        crate::clip::set_map_rect(ui.ctx(), rect);
 
         // Girdi (dizüstü / dokunmatik yüzey uyumu, 2026-11-26 kullanıcı
         // isteği): sürükle = kaydır; fare tekerleği = yakınlaştır; dokunmatik

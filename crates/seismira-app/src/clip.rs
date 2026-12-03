@@ -6,10 +6,17 @@
 //! karede odaktaki kutuya ulaşır. Seçim yoksa Kes / Kopyala tüm metni alır,
 //! Yapıştır tüm metnin yerine geçer (sayı kutusunda beklenen davranış);
 //! seçim varsa yalnızca o.
+//!
+//! Etiketlerde (paneller, bildirimler, kartlar, pencereler) fareyle seçilen
+//! metin için de sağ tık menüsü vardır ([`SelectionMenu`], 2026-12-03
+//! kullanıcı isteği: "harita hariç her yerde"). Salt okunur metinde Kes ve
+//! Yapıştır soluk görünür.
 
 use crate::i18n::Lang;
 use eframe::egui::{self, Response, Ui, ViewportCommand, Widget};
 use egui::text::{CCursor, CCursorRange};
+use egui::text_selection::LabelSelectionState;
+use egui::{Event, OutputCommand, PointerButton, Pos2, Rect};
 
 /// Kutunun metin durumunda seçim yoksa tümünü seçer; odağı verir.
 fn prepare(ctx: &egui::Context, id: egui::Id, select_all: bool) {
@@ -40,6 +47,9 @@ impl EditMenu for Response {
         if !enabled {
             return self;
         }
+        // Burada sağ tık kutunun kendi menüsünü açar (etiket seçimi menüsü değil).
+        let rect = self.rect;
+        ctx.with_plugin(|m: &mut SelectionMenu| m.edit_rects.push(rect));
         self.context_menu(|ui| {
             let item = |ui: &mut Ui, key: &str, shortcut: &str| {
                 ui.add(egui::Button::new(lang.t(key)).shortcut_text(shortcut))
@@ -67,6 +77,161 @@ impl EditMenu for Response {
             }
         });
         self
+    }
+}
+
+/// Seçili etiket metninde sağ tık menüsü.
+///
+/// egui'de etiket metni fareyle seçilip Ctrl+C ile kopyalanabiliyor, ama sağ
+/// tık seçimi siliyor (sağ basış yeni bir seçim başlatır) ve seçili metin
+/// dışarıdan okunamıyor. Bu eklenti iki kanca kullanır:
+/// 1. Giriş kancası: etiket seçimi varken haritanın ve girdi kutularının
+///    dışında sağ tuşa basılırsa basış (ve bırakış) girdiden çıkarılır
+///    (seçim bozulmaz), yerine bir `Copy` olayı konur. egui seçili metni bu
+///    karede kendisi toplar ve panoya yazma komutu üretir.
+/// 2. Çıkış kancası: o komut panoya gitmeden alınır (sağ tık panoyu
+///    değiştirmesin); metin saklanır, menü imleç konumunda açılır.
+///    "Kopyala" seçilince metin panoya yazılır.
+#[derive(Default)]
+pub struct SelectionMenu {
+    lang: Option<Lang>,
+    /// Harita alanı (son kare). Haritada sağ tık haritaya aittir.
+    map_rect: Option<Rect>,
+    /// Sağ tık menüsü olan girdi kutularının alanları (son kare).
+    edit_rects: Vec<Rect>,
+    /// Bu karede `Copy` eklendi: çıktıdaki pano komutu yakalanacak.
+    capture: Option<Pos2>,
+    /// Yutulan basışın bırakışı da yutulacak.
+    swallow_release: bool,
+    /// Açık menü: konum ve seçili metin.
+    open: Option<(Pos2, String)>,
+}
+
+/// Menü eklentisini kurar (uygulama açılışında bir kez).
+pub fn install(ctx: &egui::Context) {
+    ctx.add_plugin(SelectionMenu::default());
+}
+
+/// Her karede: arayüz dili.
+pub fn set_lang(ctx: &egui::Context, lang: Lang) {
+    ctx.with_plugin(|m: &mut SelectionMenu| m.lang = Some(lang));
+}
+
+/// Her karede: harita alanı (orada sağ tık haritaya aittir).
+pub fn set_map_rect(ctx: &egui::Context, rect: Rect) {
+    ctx.with_plugin(|m: &mut SelectionMenu| m.map_rect = Some(rect));
+}
+
+impl SelectionMenu {
+    fn over_map(&self, ctx: &egui::Context, pos: Pos2) -> bool {
+        // Harita orta panelin arka plan katmanında; üstündeki kartlar ve
+        // pencereler başka katmanda.
+        self.map_rect.is_some_and(|r| r.contains(pos))
+            && ctx
+                .layer_id_at(pos)
+                .is_none_or(|l| l.order == egui::Order::Background)
+    }
+}
+
+impl egui::Plugin for SelectionMenu {
+    fn debug_name(&self) -> &'static str {
+        "SelectionMenu"
+    }
+
+    fn on_begin_pass(&mut self, _ui: &mut Ui) {
+        self.edit_rects.clear();
+    }
+
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        let selection = ctx
+            .with_plugin(|s: &mut LabelSelectionState| s.has_selection())
+            .unwrap_or(false);
+        let typing = ctx.text_edit_focused();
+        let mut at = None;
+        input.events.retain(|e| match e {
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Secondary,
+                pressed: true,
+                ..
+            } if selection
+                && !typing
+                && at.is_none()
+                && !self.over_map(ctx, *pos)
+                && !self.edit_rects.iter().any(|r| r.contains(*pos)) =>
+            {
+                at = Some(*pos);
+                self.swallow_release = true;
+                false
+            }
+            Event::PointerButton {
+                button: PointerButton::Secondary,
+                pressed: false,
+                ..
+            } if self.swallow_release => {
+                self.swallow_release = false;
+                false
+            }
+            _ => true,
+        });
+        if let Some(pos) = at {
+            input.events.push(Event::Copy);
+            self.capture = Some(pos);
+            self.open = None;
+        }
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let Some(pos) = self.capture.take() else {
+            return;
+        };
+        let cmds = &mut output.platform_output.commands;
+        if let Some(i) = cmds
+            .iter()
+            .position(|c| matches!(c, OutputCommand::CopyText(_)))
+            && let OutputCommand::CopyText(text) = cmds.remove(i)
+        {
+            self.open = Some((pos, text));
+            ctx.request_repaint();
+        }
+    }
+
+    fn on_end_pass(&mut self, ui: &mut Ui) {
+        let Some((pos, text)) = self.open.take() else {
+            return;
+        };
+        let lang = self.lang.unwrap_or(Lang::Tr);
+        let ctx = ui.ctx().clone();
+        let id = egui::Id::unique("seismira-selection-menu");
+        let mut open = true;
+        egui::Popup::new(
+            id,
+            ctx.clone(),
+            egui::PopupAnchor::Position(pos),
+            egui::LayerId::new(egui::Order::Foreground, id),
+        )
+        .kind(egui::PopupKind::Menu)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .style(egui::containers::menu::menu_style)
+        .open_bool(&mut open)
+        .show(|ui| {
+            let item = |ui: &mut Ui, key: &str, shortcut: &str, enabled: bool| {
+                ui.add_enabled(
+                    enabled,
+                    egui::Button::new(lang.t(key)).shortcut_text(shortcut),
+                )
+                .clicked()
+            };
+            item(ui, "edit-cut", "Ctrl+X", false);
+            if item(ui, "edit-copy", "Ctrl+C", true) {
+                ctx.copy_text(text.clone());
+                ui.close();
+            }
+            item(ui, "edit-paste", "Ctrl+V", false);
+        });
+        if open && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.open = Some((pos, text));
+        }
     }
 }
 
@@ -230,5 +395,101 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run();
         assert!((*h.state() - 6.8).abs() < 1e-9, "{}", h.state());
+    }
+
+    fn press(h: &mut egui_kittest::Harness<'_>, pos: Pos2, button: PointerButton, pressed: bool) {
+        h.event(Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run();
+    }
+
+    fn copied_text(h: &egui_kittest::Harness<'_>) -> Option<String> {
+        h.output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                OutputCommand::CopyText(t) => Some(t.clone()),
+                _ => None,
+            })
+    }
+
+    /// Etikette fareyle seçilen metne sağ tık: seçim bozulmaz, pano
+    /// değişmez, menü açılır; "Kopyala" seçili metni panoya yazar. Seçim
+    /// yokken sağ tık menü açmaz. Etiket, bildirim satırı gibi tıklanabilir
+    /// bir çerçevenin içinde (seçim yine çalışmalı).
+    #[test]
+    fn etiket_secimi_sag_tik() {
+        let lang = Lang::Tr;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size([400.0, 200.0])
+            .with_context_setup(move |ctx| {
+                crate::fonts::install(ctx, &crate::paths::assets_dir(), lang);
+                install(ctx);
+            })
+            .build_ui(|ui| {
+                let r = egui::Frame::group(ui.style())
+                    .show(ui, |ui| {
+                        ui.add(egui::Label::new("Merkez üssü İzmit").wrap());
+                    })
+                    .response
+                    .interact(egui::Sense::click());
+                let _ = r.clicked();
+                let _ = ui.button("başka");
+            });
+        h.run();
+        let r = h.get_by_label("Merkez üssü İzmit").rect();
+        let (a, b) = (r.left_center() + egui::vec2(1.0, 0.0), r.right_center());
+
+        // Seçim yokken sağ tık: menü yok.
+        press(&mut h, a, PointerButton::Secondary, true);
+        press(&mut h, a, PointerButton::Secondary, false);
+        assert!(h.query_by_label_contains(&lang.t("edit-copy")).is_none());
+
+        // Sürükleyerek tümünü seç.
+        h.event(Event::PointerMoved(a));
+        h.run();
+        press(&mut h, a, PointerButton::Primary, true);
+        h.event(Event::PointerMoved(b));
+        h.run();
+        h.event(Event::PointerMoved(b + egui::vec2(20.0, 0.0)));
+        h.run();
+        press(
+            &mut h,
+            b + egui::vec2(20.0, 0.0),
+            PointerButton::Primary,
+            false,
+        );
+
+        // Sağ tık: pano yazılmaz, menü açılır.
+        h.event(Event::PointerMoved(r.center()));
+        h.run();
+        h.event(Event::PointerButton {
+            pos: r.center(),
+            button: PointerButton::Secondary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+        assert_eq!(copied_text(&h), None, "sağ tık panoya yazmamalı");
+        h.run();
+        press(&mut h, r.center(), PointerButton::Secondary, false);
+        assert!(
+            h.query_by_label_contains(&lang.t("edit-copy")).is_some(),
+            "menü açılmadı"
+        );
+        h.get_by_label_contains(&lang.t("edit-copy")).click();
+        let mut got = None;
+        for _ in 0..3 {
+            h.step();
+            got = got.or_else(|| copied_text(&h));
+        }
+        assert_eq!(got.as_deref(), Some("Merkez üssü İzmit"));
+        h.run();
+        assert!(h.query_by_label_contains(&lang.t("edit-copy")).is_none());
     }
 }
