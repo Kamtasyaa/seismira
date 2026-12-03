@@ -412,7 +412,7 @@ synth-axis = acceleration (g) – time (s)
 ## Real earthquakes
 menu-real = Real earthquakes…
 real-title = Real earthquakes
-real-intro = Fetches recent earthquakes from the internet (USGS and EMSC: last 30 days; Kandilli: last 500 events); you can load the one you choose as a scenario. It only connects when you press "Fetch list"; the rest of the application works offline.
+real-intro = Fetches earthquakes from the internet (USGS and EMSC: last 30 days; Kandilli: last 500 events; "Kandilli 1900–": historical catalogue); you can load the one you choose as a scenario. It only connects when you press "Fetch list"; the rest of the application works offline.
 real-source = Source
 real-minmag = Minimum magnitude
 real-fetch = Fetch list
@@ -427,6 +427,9 @@ real-rupture-used = Fault geometry from the USGS ShakeMap rupture model ({ $n } 
 real-credit-usgs = Source: U.S. Geological Survey (USGS), earthquake.usgs.gov (public domain).
 real-credit-emsc = Source: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
 real-credit-kandilli = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), Regional Earthquake-Tsunami Monitoring Center; last 500 earthquakes, rapid (preliminary) solutions.
+real-credit-kandilli-cat = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), earthquake catalogue (www.koeri.boun.edu.tr/sismo/zeqdb).
+real-years = Years
+real-catalog-note = Turkey and surroundings (25–46° E, 34–43° N). The catalogue is updated with a 2–3 month delay; choose "Kandilli" for recent earthquakes. Long ranges can take up to half a minute; at most { $n } earthquakes are listed (the most recent).
 real-disclaimer = This list is for information and education. For real earthquake information follow official agencies such as AFAD, Kandilli, JMA or USGS. (AFAD list not included: terms of use could not be found.)
 
 ## Automatic report

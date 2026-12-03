@@ -1182,6 +1182,34 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
   (ARPRA) bizim işlemle 9,9 cm/s, ShakeMap 11,4 cm/s (geometrik ort.):
   işleme tutarlı. Az istasyon (çoğu 160–390 km): ön sonuç; istasyon
   bazında inceleme ve Elazığ / Sisam sonraki oturumda.
+- İstasyon bazında (2026-12-03; `--csv`, C = bizim geometri + Vs30;
+  azimut merkez üssünden):
+
+| İstasyon | azimut | Rrup km | gözlem / model PGV cm/s | ln(göz/mod) |
+|---|---|---|---|---|
+| TUNC | 9° | 195 | 6,1 / 5,7 | +0,08 |
+| KYHL | 12° | 256 | 4,1 / 2,8 | +0,38 |
+| RFHY | 27° | 211 | 1,7 / 3,7 | −0,76 |
+| ARPRA | 29° | 115 | 9,9 / 6,0 | +0,50 |
+| KHMN | 34° | 13 | 91,9 / 52,9 | +0,55 |
+| KRTS | 244° | 84 | 9,4 / 13,6 | −0,36 |
+| BOZY | 252° | 298 | 1,1 / 5,2 | −1,59 |
+| SLFK | 252° | 209 | 2,0 / 5,0 | −0,93 |
+| KRMN | 270° | 283 | 1,8 / 4,3 | −0,88 |
+| CMRD | 286° | 160 | 2,2 / 5,9 | −1,00 |
+| KOZK | 320° | 269 | 3,4 / 3,8 | −0,10 |
+
+  Belirgin azimut deseni: kuzey-kuzeydoğu (9–34°, Malatya / Sivas yönü)
+  ortalama +0,15 (KHMN 13 km'de ×1,7, 1σ içinde); batı-güneybatı
+  (244–286°, Adana / Mersin / Konya / Karaman, Toroslar'ın ötesi)
+  ortalama −0,95, model ×2–5 FAZLA. Olası nedenler (ayırt edilemedi):
+  Toroslar / Orta Anadolu yolunda daha güçlü sönüm (CY14'te bölgesel
+  anelastik terim Türkiye için ayrı değil), kırılmanın yönlenmesi
+  (Pazarcık kırılması ağırlıkla KD ve GB'ya; batıdaki istasyonlar faya
+  dik), istasyon zemini (KO istasyonlarının ölçülmüş Vs30'u yok, KOERI
+  yanıtı). Aynı depremde ShakeMap'in 192 istasyonu ΔI −0,02 veriyor;
+  KOERI alt kümesi küçük ve uzak. Model DEĞİŞTİRİLMEDİ; bölgesel sönüm
+  ancak daha çok kayıtla (AFAD, izin bekleniyor) incelenebilir.
 
 ## Yeni hazır senaryolar: Elazığ 2020, Sisam 2020, Düzce 1999, Kobe 1995 (2026-11-30)
 

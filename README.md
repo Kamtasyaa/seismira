@@ -118,8 +118,9 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 
 ### Real earthquakes (optional, online)
 
-The last 30 days from USGS and EMSC and the latest 500 events from
-Kandilli Observatory (KOERI). Any event can be loaded as a scenario (for
+The last 30 days from USGS and EMSC, the latest 500 events from
+Kandilli Observatory (KOERI), and Kandilli's catalogue of earthquakes in and
+around Turkey since 1900 (by year range). Any event can be loaded as a scenario (for
 USGS: a multi-segment trace or fault plane from the ShakeMap rupture
 model, the moment-tensor plane that fits the rupture, Slab2-based tectonic
 setting) and compared with ShakeMap station records. The app connects

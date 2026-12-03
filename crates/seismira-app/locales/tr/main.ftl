@@ -412,7 +412,7 @@ synth-axis = ivme (g) – zaman (s)
 ## Gerçek depremler
 menu-real = Gerçek depremler…
 real-title = Gerçek depremler
-real-intro = İnternetten son depremleri getirir (USGS ve EMSC son 30 gün, Kandilli son 500 deprem); seçtiğini senaryo olarak yükleyebilirsin. Yalnızca "Listeyi getir"e basınca bağlanır; uygulamanın geri kalanı internetsiz çalışır.
+real-intro = İnternetten depremleri getirir (USGS ve EMSC son 30 gün, Kandilli son 500 deprem, "Kandilli 1900–" tarihsel katalog); seçtiğini senaryo olarak yükleyebilirsin. Yalnızca "Listeyi getir"e basınca bağlanır; uygulamanın geri kalanı internetsiz çalışır.
 real-source = Kaynak
 real-minmag = En küçük büyüklük
 real-fetch = Listeyi getir
@@ -427,6 +427,9 @@ real-rupture-used = Fay geometrisi USGS ShakeMap kırılma modelinden ({ $n } pa
 real-credit-usgs = Kaynak: U.S. Geological Survey (USGS), earthquake.usgs.gov (kamu malı).
 real-credit-emsc = Kaynak: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
 real-credit-kandilli = Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), Bölgesel Deprem-Tsunami İzleme ve Değerlendirme Merkezi; son 500 deprem, hızlı (ilksel) çözümler.
+real-credit-kandilli-cat = Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), deprem kataloğu (www.koeri.boun.edu.tr/sismo/zeqdb).
+real-years = Yıllar
+real-catalog-note = Türkiye ve yakın çevresi (25–46° D, 34–43° K). Katalog 2–3 ay gecikmeli güncellenir; son depremler için "Kandilli" kaynağını seç. Uzun aralıklar yarım dakika kadar sürebilir; en çok { $n } deprem listelenir (en yeniler).
 real-disclaimer = Bu liste bilgi ve eğitim içindir. Gerçek deprem bilgisi için AFAD, Kandilli, JMA ya da USGS gibi resmi kurumları takip et. (AFAD listesi eklenmedi: kullanım koşulları bulunamadı.)
 
 ## Otomatik rapor

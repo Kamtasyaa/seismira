@@ -624,3 +624,24 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
 - Büyüklük: Mw, yoksa ML, yoksa MD (tür listede gösterilir; Mw değilse
   "yaklaşık Mw" uyarısı). Moment tensörü yok: fay düzlemi varsayılan.
 - Denendi: 500 deprem okundu (`realquakes::kandilli_canli`, ağ ister).
+
+## Gerçek depremler: Kandilli tarihsel katalog (2026-12-03)
+
+- Kaynak: KOERI deprem kataloğu arama sayfası
+  (`www.koeri.boun.edu.tr/sismo/zeqdb/`), formun çağırdığı
+  `submitRecSearchT.asp?bYear=…&eYear=…&EnMin/EnMax/BoyMin/BoyMax=…&MAGMin=…
+  &MAGMax=9.9&DerMin=0&DerMax=700&Tip=Deprem&ofName=…` (sayfanın kendi
+  JavaScript'inden okundu; API belgesi yok). Koşul: yukarıdaki KOERI
+  yanıtı (atıfla), atıf pencerede `real-credit-kandilli-cat`.
+- Yanıt HTML, windows-1254; kayıtlar `<br>` ile, alanlar sekmeyle: No,
+  deprem kodu, tarih, saat, enlem, boylam, derinlik, xM, MD, ML, Mw, Ms,
+  Mb, tip, yer. Saatler UTC (1999 İzmit 00:01:37,6; USGS 00:01:39,8;
+  2023 Pazarcık 01:17:32). Büyüklük seçimi: Mw, yoksa Ms, ML, MD, Mb,
+  hiçbiri yoksa xM; Mw değilse pencere "yaklaşık Mw" uyarısı verir.
+- Arama alanı 25–46° D, 34–43° K (formun varsayılanı 26–45 / 35–42).
+  Hız: 1999 tek yıl M ≥ 7 ~30 s, 1900–2026 M ≥ 6 ~33 s (159 deprem),
+  M ≥ 4,5 ~39 s (4609 deprem, 580 kB). Zaman aşımı 150 s; en çok 5000
+  deprem listelenir (en yeniler), liste yalnız görünen satırları çizer.
+- Katalog 2–3 ay gecikmeli; son depremler için "Kandilli" (lst0.asp).
+- Testler: `kandilli_katalog_satirlari` (gerçek satırlar, 1939 Erzincan
+  Ms, 1999 İzmit Mw, MD yedeği), `kandilli_katalog_canli` (ağ, elle).

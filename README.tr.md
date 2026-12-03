@@ -117,7 +117,8 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
 ### Gerçek depremler (isteğe bağlı, internet)
 
 USGS ve EMSC'den son 30 günün, Kandilli Rasathanesi'nden (KOERI) son 500
-depremi. Seçilen deprem senaryo olarak yüklenebilir (USGS'te ShakeMap
+depremi ve Kandilli kataloğundan 1900'den bu yana Türkiye ve çevresindeki
+depremler (yıl aralığıyla). Seçilen deprem senaryo olarak yüklenebilir (USGS'te ShakeMap
 kırılma modelinden çok parçalı iz ya da fay düzlemi, kırılmaya uyan
 moment tensörü düzlemi, Slab2 ile ortam tahmini) ve ShakeMap istasyon
 kayıtlarıyla karşılaştırılabilir. Uygulama yalnızca istendiğinde

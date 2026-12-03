@@ -1,5 +1,6 @@
 //! "Gerçek depremler" penceresi ([`crate::realquakes`]): son 30 günün
-//! depremleri listelenir, seçilen senaryoya aktarılır.
+//! depremleri (ya da Kandilli kataloğunda seçilen yıllar) listelenir,
+//! seçilen senaryoya aktarılır.
 //!
 //! Ortam tahmini (VARSAYIM, docs/arayuz.md): Slab2 levhası varsa odak levha
 //! yüzeyine ≤ 20 km ve ≤ 40 km derinde → arayüz (levha doğrultu / eğimi,
@@ -19,6 +20,8 @@ pub(super) struct RealState {
     pub show: bool,
     source: Source,
     min_mag: f64,
+    /// Kandilli katalog yıl aralığı.
+    years: (i32, i32),
     loading: Option<Receiver<Fetch>>,
     list: Vec<RealQuake>,
     error: Option<String>,
@@ -33,6 +36,7 @@ impl Default for RealState {
             show: false,
             source: Source::Usgs,
             min_mag: 5.5,
+            years: (1900, current_year()),
             loading: None,
             list: Vec::new(),
             error: None,
@@ -41,6 +45,15 @@ impl Default for RealState {
             msg: None,
         }
     }
+}
+
+/// Bugünün yılı (UTC).
+fn current_year() -> i32 {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    // 365,2425 günlük ortalama yıl: yıl sınırında bir gün sapma önemsiz.
+    1970 + (secs as f64 / (365.2425 * 86_400.0)) as i32
 }
 
 impl SeismiraApp {
@@ -111,6 +124,29 @@ impl SeismiraApp {
                         .response
                         .labelled_by(l);
                     let busy = st.loading.is_some();
+                    if st.source == Source::KandilliCatalog {
+                        ui.separator();
+                        let max = current_year();
+                        let l = ui.label(t("real-years")).id;
+                        ui.add(crate::clip::WithMenu(
+                            egui::DragValue::new(&mut st.years.0)
+                                .range(1900..=max)
+                                .speed(0.2),
+                            lang,
+                        ))
+                        .labelled_by(l);
+                        ui.label("–");
+                        ui.add(crate::clip::WithMenu(
+                            egui::DragValue::new(&mut st.years.1)
+                                .range(1900..=max)
+                                .speed(0.2),
+                            lang,
+                        ))
+                        .labelled_by(l);
+                        if st.years.0 > st.years.1 {
+                            std::mem::swap(&mut st.years.0, &mut st.years.1);
+                        }
+                    }
                     if ui
                         .add_enabled(!busy, egui::Button::new(t("real-fetch")))
                         .clicked()
@@ -121,6 +157,16 @@ impl SeismiraApp {
                         ui.spinner();
                     }
                 });
+                if st.source == Source::KandilliCatalog {
+                    ui.label(
+                        RichText::new(lang.t_args(
+                            "real-catalog-note",
+                            &[("n", realquakes::CATALOG_MAX.to_string())],
+                        ))
+                        .small()
+                        .weak(),
+                    );
+                }
                 if let Some(e) = &st.error {
                     ui.colored_label(
                         crate::panel::warn_color(),
@@ -135,10 +181,18 @@ impl SeismiraApp {
                         .small()
                         .weak(),
                     );
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for (i, q) in st.list.iter().enumerate() {
+                    // Katalogda binlerce satır olabilir: yalnız görünenler çizilir.
+                    let row_h = ui.text_style_height(&egui::TextStyle::Small)
+                        + 2.0 * ui.spacing().button_padding.y
+                        + ui.spacing().item_spacing.y;
+                    egui::ScrollArea::vertical().max_height(320.0).show_rows(
+                        ui,
+                        row_h,
+                        st.list.len(),
+                        |ui, rows| {
+                            for (i, q) in
+                                st.list.iter().enumerate().skip(rows.start).take(rows.len())
+                            {
                                 let text = format!(
                                     "{} · M{} {} · {} · {} km",
                                     realquakes::format_utc(q.time_ms),
@@ -157,7 +211,8 @@ impl SeismiraApp {
                                     st.selected = Some(i);
                                 }
                             }
-                        });
+                        },
+                    );
                     ui.horizontal(|ui| {
                         let busy = st.applying.is_some();
                         if ui
@@ -183,11 +238,16 @@ impl SeismiraApp {
         self.real.show = open;
         if fetch {
             let (tx, rx) = std::sync::mpsc::channel();
-            let (src, min, c) = (self.real.source, self.real.min_mag, ctx.clone());
+            let (src, min, years, c) = (
+                self.real.source,
+                self.real.min_mag,
+                self.real.years,
+                ctx.clone(),
+            );
             let _ = std::thread::Builder::new()
                 .name("gerçek-depremler".into())
                 .spawn(move || {
-                    let _ = tx.send(realquakes::fetch(src, min));
+                    let _ = tx.send(realquakes::fetch(src, min, years));
                     c.request_repaint();
                 });
             self.real.loading = Some(rx);

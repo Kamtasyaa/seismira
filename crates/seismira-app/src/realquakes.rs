@@ -18,6 +18,13 @@
 //!   açıktır, üniversitemizi referans vererek kullanabilirsiniz"
 //!   (2026-11-30; kullanıcı kararı, docs/veri.md). Olay servisi (FDSN event)
 //!   yok; moment tensörü yok (fay düzlemi EMSC'deki gibi varsayılan).
+//! - Kandilli deprem kataloğu (aynı kurum, aynı koşul): 1900–bugün,
+//!   parametrik, 2–3 ay gecikmeli (`www.koeri.boun.edu.tr/sismo/zeqdb/`;
+//!   arama formunun çağırdığı `submitRecSearchT.asp`, 2026-12-03 denendi).
+//!   Yanıt HTML; satırlar `<br>` ile, alanlar sekmeyle ayrılmış: No, deprem
+//!   kodu, tarih, saat (UTC; 1999 İzmit 00:01:37,6, USGS 00:01:39,8), enlem,
+//!   boylam, derinlik, xM, MD, ML, Mw, Ms, Mb, tip, yer. Büyük aralıklar
+//!   yavaş (1900–2026, M ≥ 6: ~33 s).
 //! - AFAD: koşullar ve API belgesi resmi sitede bulunamadı → EKLENMEDİ.
 //!
 //! İstekler arka plan iş parçacığında; kimlik bilgisi gönderilmez
@@ -30,15 +37,23 @@ pub enum Source {
     Usgs,
     Emsc,
     Kandilli,
+    /// Kandilli tarihsel katalog (1900–bugün, yıl aralığıyla).
+    KandilliCatalog,
 }
 
 impl Source {
-    pub const ALL: [Source; 3] = [Source::Usgs, Source::Emsc, Source::Kandilli];
+    pub const ALL: [Source; 4] = [
+        Source::Usgs,
+        Source::Emsc,
+        Source::Kandilli,
+        Source::KandilliCatalog,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Source::Usgs => "USGS",
             Source::Emsc => "EMSC",
             Source::Kandilli => "Kandilli",
+            Source::KandilliCatalog => "Kandilli 1900–",
         }
     }
     /// Atıf metni (çeviri anahtarı).
@@ -47,6 +62,7 @@ impl Source {
             Source::Usgs => "real-credit-usgs",
             Source::Emsc => "real-credit-emsc",
             Source::Kandilli => "real-credit-kandilli",
+            Source::KandilliCatalog => "real-credit-kandilli-cat",
         }
     }
 }
@@ -88,6 +104,22 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(20)))
         .build()
         .into()
+}
+
+/// Katalog araması yavaş: ayrı, uzun zaman aşımı.
+fn get_bytes_slow(url: &str) -> Result<Vec<u8>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(150)))
+        .build()
+        .into();
+    agent
+        .get(url)
+        .header("User-Agent", "seismira")
+        .call()
+        .map_err(|e| e.to_string())?
+        .body_mut()
+        .read_to_vec()
+        .map_err(|e| e.to_string())
 }
 
 fn get(url: &str) -> Result<String, String> {
@@ -188,8 +220,78 @@ pub fn parse_kandilli(text: &str) -> Vec<RealQuake> {
     out
 }
 
-/// Son 30 günün en az `min_mag` depremleri, yeniden eskiye.
-pub fn fetch(source: Source, min_mag: f64) -> Result<Vec<RealQuake>, String> {
+/// Katalog arama alanı (derece): Türkiye ve yakın çevresi (formun
+/// varsayılanı 35–42 K, 26–45 D; biraz genişletildi).
+pub const CATALOG_BOX: [f64; 4] = [25.0, 46.0, 34.0, 43.0];
+/// Katalogda en çok bu kadar deprem listelenir (en yeniler).
+pub const CATALOG_MAX: usize = 5000;
+
+/// Kandilli katalog arama adresi (`submitRecSearchT.asp`; formun
+/// gönderdiği alanlar).
+pub fn catalog_url(min_mag: f64, years: (i32, i32)) -> String {
+    let [w, e, s, n] = CATALOG_BOX;
+    format!(
+        "http://www.koeri.boun.edu.tr/sismo/zeqdb/submitRecSearchT.asp?\
+         bYear={}&bMont=01&bDay=01&eYear={}&eMont=12&eDay=31\
+         &EnMin={s}&EnMax={n}&BoyMin={w}&BoyMax={e}\
+         &MAGMin={min_mag:.1}&MAGMax=9.9&DerMin=0&DerMax=700\
+         &Tip=Deprem&ofName=seismira.txt",
+        years.0, years.1
+    )
+}
+
+/// Kandilli katalog yanıtı (HTML) → depremler. Büyüklük: Mw, yoksa Ms, ML,
+/// MD, Mb; hiçbiri yoksa xM (kataloğun özet büyüklüğü).
+pub fn parse_kandilli_catalog(html: &str) -> Vec<RealQuake> {
+    let mut out = Vec::new();
+    for line in html.split("<br>") {
+        // İlk kayıt başlık çizgisinin hemen arkasında: "<hr>000001\t…".
+        let line = line.rsplit("<hr>").next().unwrap_or(line);
+        let f: Vec<&str> = line.split('\t').map(str::trim).collect();
+        if f.len() < 15 || f[0].len() != 6 || !f[0].bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        let Some(time_ms) = parse_iso_ms(&format!("{}T{}", f[2].replace('.', "-"), f[3])) else {
+            continue;
+        };
+        let (Ok(lat), Ok(lon), Ok(depth)) = (
+            f[4].parse::<f64>(),
+            f[5].parse::<f64>(),
+            f[6].parse::<f64>(),
+        ) else {
+            continue;
+        };
+        let Some((mag, mag_type)) = [
+            (f[10], "Mw"),
+            (f[11], "Ms"),
+            (f[9], "ML"),
+            (f[8], "MD"),
+            (f[12], "Mb"),
+            (f[7], "xM"),
+        ]
+        .into_iter()
+        .find_map(|(v, t)| v.parse::<f64>().ok().filter(|m| *m > 0.0).map(|m| (m, t))) else {
+            continue;
+        };
+        out.push(RealQuake {
+            source: Source::KandilliCatalog,
+            id: format!("koeri-cat-{}", f[1]),
+            time_ms,
+            lon,
+            lat,
+            depth_km: depth,
+            mag,
+            mag_type: mag_type.to_string(),
+            place: f[14].to_string(),
+            detail: None,
+        });
+    }
+    out
+}
+
+/// Son 30 günün (katalogda `years` aralığının) en az `min_mag`
+/// depremleri, yeniden eskiye.
+pub fn fetch(source: Source, min_mag: f64, years: (i32, i32)) -> Result<Vec<RealQuake>, String> {
     let mut list = match source {
         Source::Usgs => parse_usgs(&get(
             "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson",
@@ -207,9 +309,13 @@ pub fn fetch(source: Source, min_mag: f64) -> Result<Vec<RealQuake>, String> {
         Source::Kandilli => parse_kandilli(&decode_1254(&get_bytes(
             "http://www.koeri.boun.edu.tr/scripts/lst0.asp",
         )?)),
+        Source::KandilliCatalog => {
+            parse_kandilli_catalog(&decode_1254(&get_bytes_slow(&catalog_url(min_mag, years))?))
+        }
     };
     list.retain(|q| q.mag >= min_mag);
     list.sort_by_key(|q| std::cmp::Reverse(q.time_ms));
+    list.truncate(CATALOG_MAX);
     Ok(list)
 }
 
@@ -756,6 +862,29 @@ mod tests {
     use super::*;
 
     /// Kandilli sayfasından gerçek satırlar (2026-11-30; windows-1254).
+    /// Kandilli katalog yanıtından gerçek satırlar (2026-12-03; 1999-08-17
+    /// sorgusu, sekmeler ve `<br>` korunarak). Saatler UTC.
+    #[test]
+    fn kandilli_katalog_satirlari() {
+        let html = "<hr>                           Bulunan: 3<br><hr><b>No    \tDeprem Kodu\tOlus tarihi\tOlus zamani\tEnlem\tBoylam\tDer(km)\txM\tMD\tML\tMw\tMs\tMb\tTip\tYer</b><br><hr>\
+000001\t19990817090212\t1999.08.17\t09:02:12.00\t40.7700\t31.1100\t0016\t5.0\t5.0\t0.0\t\t0.0\t0.0\tKe\tCINARLI- (DUZCE) [North West  0.2 km]<br>\
+000003\t19990817000137\t1999.08.17\t00:01:37.60\t40.7600\t29.9700\t0018\t7.4\t6.7\t0.0\t7.4\t0.0\t0.0\tKe\tBASISKELE (KOCAELI) [North East  2.0 km]<br>\
+000108\t19391226235720\t1939.12.26\t23:57:20.90\t39.8000\t39.5100\t020.0\t7.9\t7.2\t7.2\t0.0\t7.9\t7.1\tKe\tKURUTILEK- (ERZINCAN) [North East  3.0 km]<br><script>";
+        let q = parse_kandilli_catalog(html);
+        assert_eq!(q.len(), 3);
+        // Mw yok → MD.
+        assert_eq!((q[0].mag, q[0].mag_type.as_str()), (5.0, "MD"));
+        assert_eq!(q[1].source, Source::KandilliCatalog);
+        assert_eq!((q[1].mag, q[1].mag_type.as_str()), (7.4, "Mw"));
+        assert_eq!((q[1].lat, q[1].lon, q[1].depth_km), (40.76, 29.97, 18.0));
+        assert_eq!(format_utc(q[1].time_ms), "1999-08-17 00:01 UTC");
+        assert_eq!(q[1].place, "BASISKELE (KOCAELI) [North East  2.0 km]");
+        // 1970 öncesi; Mw 0,0 → Ms.
+        assert_eq!((q[2].mag, q[2].mag_type.as_str()), (7.9, "Ms"));
+        assert_eq!(format_utc(q[2].time_ms), "1939-12-26 23:57 UTC");
+        assert_eq!(q[2].depth_km, 20.0);
+    }
+
     #[test]
     fn kandilli_satirlari() {
         let raw = b"Tarih      Saat      Enlem(N)  Boylam(E) Derinlik(km)  MD   ML   Mw    Yer   \n\
@@ -784,7 +913,7 @@ mod tests {
             return;
         }
         for src in Source::ALL {
-            let l = fetch(src, 5.0).unwrap();
+            let l = fetch(src, 5.0, (2023, 2023)).unwrap();
             eprintln!(
                 "{}: {} deprem; ilk {:?}",
                 src.label(),
@@ -996,11 +1125,25 @@ mod tests {
 #[test]
 #[ignore]
 fn kandilli_canli() {
-    let q = fetch(Source::Kandilli, 0.0).unwrap();
+    let q = fetch(Source::Kandilli, 0.0, (0, 0)).unwrap();
     eprintln!("{} deprem; ilk: {:?}", q.len(), q.first());
     assert!(q.len() > 100);
     assert!(
         q.iter()
             .all(|x| (25.0..60.0).contains(&x.lat) && (15.0..55.0).contains(&x.lon))
+    );
+}
+
+/// Canlı Kandilli kataloğu (ağ ister, ~10 s). Elle:
+/// `cargo test -p seismira-app realquakes::kandilli_katalog_canli -- --ignored --nocapture`.
+#[cfg(test)]
+#[test]
+#[ignore]
+fn kandilli_katalog_canli() {
+    let q = fetch(Source::KandilliCatalog, 7.0, (1999, 1999)).unwrap();
+    eprintln!("{q:?}");
+    assert!(
+        q.iter()
+            .any(|x| x.place.contains("KOCAELI") && x.mag == 7.4)
     );
 }
