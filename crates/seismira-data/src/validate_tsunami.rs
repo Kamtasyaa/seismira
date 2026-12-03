@@ -118,7 +118,7 @@ pub fn run(
     )?))?;
     let cancel = AtomicBool::new(false);
     // Bölgesel pencere: uygulamadaki kural (crates/seismira-app/src/tsunami.rs).
-    let pre = trigger::assess(mw, depth_km, true);
+    let pre = trigger::assess(mw, depth_km, true, epi);
     let rad = match pre {
         trigger::Assessment::Threat {
             radius_km: Some(rk),
@@ -309,11 +309,13 @@ pub fn run(
         if ty != 2 && ty != 4 {
             continue;
         }
+        // `area` yoksa (ör. Sisam 2020, olay 5757) ülke: daha kaba ama aynı
+        // "en yüksek / en yüksek" ölçüsü.
         let (Some(lon), Some(lat), Some(ho), Some(area)) = (
             it["longitude"].as_f64(),
             it["latitude"].as_f64(),
             it["runupHt"].as_f64(),
-            it["area"].as_str(),
+            it["area"].as_str().or_else(|| it["country"].as_str()),
         ) else {
             continue;
         };

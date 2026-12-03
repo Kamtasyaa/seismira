@@ -343,6 +343,16 @@ pub mod okada85 {
 /// (www.weather.gov/media/ctwp/PDF/Users guide 2017.pdf; data/raw/papers/).
 /// Karayipler dışı ("Atlantic") satırları kullanılır; Karayipler'de bilgi
 /// eşiği 6,0'dır (aynı tablo).
+///
+/// Akdeniz ve bağlı denizler (Marmara, Karadeniz): NEAMTWS karar tablosu.
+/// Kaynak: IOC Manuals and Guides 57 (UNESCO 2011), "Reducing and Managing
+/// the Risk of Tsunamis", Tablo 4.3 "Decision matrix for the
+/// Mediterranean", s. 29 (tablonun kendi kaynağı: ICG/NEAMTWS Interim
+/// Operational Users Guide; güncel işletim kılavuzuyla KARŞILAŞTIRILMADI).
+/// https://unesdoc.unesco.org/images/0021/002147/214734e.pdf
+/// Neden (2026-12-03): Sisam 2020 (Mw 7,0) PTWC tablosuyla "çok küçük"
+/// çıkıyordu; gerçekte KOERI ve NOA Yunanistan ve Türkiye için "Tsunami
+/// Watch" yayımladı, Sığacık'ı su bastı (docs/dogrulama.md).
 pub mod trigger {
     /// Değerlendirme sonucu.
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -366,10 +376,76 @@ pub mod trigger {
     /// Mw ≥ 7,9'da tehdit altındaki kıyıların en geç varış süresi (s).
     pub const BASIN_ETA_S: f64 = 3.0 * 3600.0;
 
+    /// Akdeniz'de "havza boyu" tehdit yarıçapı (km): havzanın tamamından
+    /// büyük (Cebelitarık–Batum ~4000 km). Pratikte bölgesel pencere
+    /// (en çok 14°, app/tsunami.rs) sınırlar.
+    pub const MED_BASIN_KM: f64 = 4000.0;
+
+    /// Merkez üssü NEAMTWS Akdeniz tablosunun alanında mı: Akdeniz, Marmara,
+    /// Karadeniz, Azak. Kaba kutular; karadaki noktalar `at_sea` ile elenir.
+    /// Atlantik tarafı (Biskay, Cádiz, Portekiz), Kızıldeniz ve Hazar dışarıda.
+    pub fn is_mediterranean((lon, lat): (f64, f64)) -> bool {
+        // Akdeniz: Cebelitarık Boğazı (−5,6°) ile Levant (36,5°) arası;
+        // 0° batısında Biskay'ı dışlamak için enlem ≤ 39,5°.
+        let med = (-5.6..=36.5).contains(&lon)
+            && (30.0..=46.0).contains(&lat)
+            && (lon >= 0.0 || lat <= 39.5);
+        // Karadeniz ve Azak (Marmara iki kutuda da).
+        let black = (27.0..=42.0).contains(&lon) && (40.0..=47.5).contains(&lat);
+        med || black
+    }
+
     /// `at_sea`: merkez üssü deniz altında ya da kıyıya çok yakın (tablonun
     /// "under the sea or very near the coast"; nasıl belirleneceği
-    /// uygulamanın işi).
-    pub fn assess(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
+    /// uygulamanın işi). `epicenter` (boylam, enlem) hangi tablonun
+    /// kullanılacağını seçer.
+    pub fn assess(mw: f64, depth_km: f64, at_sea: bool, epicenter: (f64, f64)) -> Assessment {
+        if is_mediterranean(epicenter) {
+            return neamtws_med(mw, depth_km, at_sea);
+        }
+        ptwc(mw, depth_km, at_sea)
+    }
+
+    /// NEAMTWS Akdeniz tablosu (IOC M&G 57, Tablo 4.3). Derinlik < 100 km,
+    /// denizde ya da kıyıya yakın: 5,5–6,0 yerel (< 100 km) Advisory;
+    /// 6,0–6,5 yerel Watch, bölgesel (100–400 km) Advisory; 6,5–7,0 yerel
+    /// ve bölgesel Watch, havza boyu (> 400 km) Advisory; ≥ 7,0 her yerde
+    /// Watch. Derinlik ≥ 100 km: bilgi. Mw < 5,5: mesaj yok. Tehdit alanı
+    /// Advisory ya da Watch verilen uzaklıktır (renkler yine JMA
+    /// yüksekliklerinden). Aralık uçları: alt uç dahil (6,0 → 6,0–6,5).
+    /// Tablo karadaki depremleri de (≤ 40 / 100 km içeride) sayar; bizde
+    /// deniz tabanı kaynağı yoksa tsunami hesaplanamaz: Mw < 6,5'te mesaj
+    /// yok (tablonun "Mw < 6,5 ve kıyıya > 40 km: mesaj yok" satırıyla
+    /// uyumlu), Mw ≥ 6,5'te "karada" bilgisi (PTWC'deki gibi). VARSAYIM:
+    /// Mw ≥ 7,9'da havza boyu yerine okyanus ölçeği (küresel 4′ varış,
+    /// PTWC ile aynı yol): büyük Helen yayı depremlerinde kapsam daralmasın.
+    fn neamtws_med(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
+        if mw < 5.5 {
+            return Assessment::None;
+        }
+        if !at_sea {
+            return if mw < 6.5 {
+                Assessment::None
+            } else {
+                Assessment::Information(Reason::Inland)
+            };
+        }
+        if depth_km >= 100.0 {
+            return Assessment::Information(Reason::TooDeep);
+        }
+        let radius_km = if mw < 6.0 {
+            Some(100.0)
+        } else if mw < 6.5 {
+            Some(400.0)
+        } else if mw < 7.9 {
+            Some(MED_BASIN_KM)
+        } else {
+            None
+        };
+        Assessment::Threat { radius_km }
+    }
+
+    fn ptwc(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
         if mw < 6.5 {
             return Assessment::None;
         }
@@ -397,6 +473,12 @@ pub mod trigger {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        /// Pasifik'te bir nokta (PTWC tablosu).
+        const PAC: (f64, f64) = (142.0, 38.0);
+        fn assess(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
+            super::assess(mw, depth_km, at_sea, PAC)
+        }
 
         #[test]
         fn ptwc_tablo2() {
@@ -436,6 +518,67 @@ pub mod trigger {
                     radius_km: Option::None
                 }
             );
+        }
+
+        /// NEAMTWS Akdeniz tablosu (IOC M&G 57, Tablo 4.3), Ege'de
+        /// (Sisam 2020 merkez üssü) her satır.
+        #[test]
+        fn neamtws_akdeniz_tablo_4_3() {
+            use Assessment::*;
+            let ege = (26.78, 37.90);
+            let a = |mw, d, sea| super::assess(mw, d, sea, ege);
+            let r = |km: f64| Threat {
+                radius_km: Some(km),
+            };
+            assert_eq!(a(5.4, 10.0, true), None);
+            assert_eq!(a(5.5, 10.0, true), r(100.0));
+            assert_eq!(a(5.9, 10.0, true), r(100.0));
+            assert_eq!(a(6.0, 10.0, true), r(400.0));
+            assert_eq!(a(6.4, 99.0, true), r(400.0));
+            assert_eq!(a(6.5, 10.0, true), r(MED_BASIN_KM));
+            // Sisam 2020: PTWC'de "çok küçük", NEAMTWS'de her yerde Watch.
+            assert_eq!(a(7.0, 21.0, true), r(MED_BASIN_KM));
+            assert_ne!(a(7.0, 21.0, true), ptwc(7.0, 21.0, true));
+            assert_eq!(a(7.8, 20.0, true), r(MED_BASIN_KM));
+            assert_eq!(
+                a(8.0, 20.0, true),
+                Threat {
+                    radius_km: Option::None
+                }
+            );
+            // Derinlik ≥ 100 km: bilgi.
+            assert_eq!(a(5.6, 100.0, true), Information(Reason::TooDeep));
+            assert_eq!(a(7.2, 150.0, true), Information(Reason::TooDeep));
+            // Deniz tabanı kaynağı yok.
+            assert_eq!(a(6.2, 10.0, false), None);
+            assert_eq!(a(6.8, 10.0, false), Information(Reason::Inland));
+        }
+
+        #[test]
+        fn akdeniz_alani() {
+            for (ad, p) in [
+                ("Marmara", (28.5, 40.7)),
+                ("Karadeniz", (34.0, 43.5)),
+                ("Azak", (36.5, 46.0)),
+                ("Ege", (25.0, 38.5)),
+                ("Adriyatik", (15.0, 43.0)),
+                ("Ligurya", (8.5, 44.0)),
+                ("Alboran", (-4.0, 36.0)),
+                ("Levant", (35.0, 33.0)),
+                ("Girit güneyi", (25.0, 34.5)),
+            ] {
+                assert!(is_mediterranean(p), "{ad} içeride olmalı");
+            }
+            for (ad, p) in [
+                ("Biskay", (-3.0, 45.0)),
+                ("Cádiz", (-6.5, 36.5)),
+                ("Portekiz", (-9.5, 38.7)),
+                ("Kızıldeniz", (38.0, 20.0)),
+                ("Hazar", (51.0, 42.0)),
+                ("Japonya", (142.0, 38.0)),
+            ] {
+                assert!(!is_mediterranean(p), "{ad} dışarıda olmalı");
+            }
         }
     }
 }
@@ -1228,7 +1371,7 @@ pub mod forecast {
         }
         seeds.sort_unstable_by_key(|s| s.0);
         seeds.dedup_by_key(|s| s.0);
-        let assessment = trigger::assess(q.mw, q.depth_km, !seeds.is_empty());
+        let assessment = trigger::assess(q.mw, q.depth_km, !seeds.is_empty(), q.epicenter);
         let empty = Forecast {
             assessment,
             h_max: up.h_max,
@@ -1240,7 +1383,9 @@ pub mod forecast {
             coast: Vec::new(),
             eta: Vec::new(),
         };
-        if seeds.is_empty() || q.mw < 6.5 {
+        // Akdeniz'de (NEAMTWS) Mw 5,5'ten itibaren tehdit olabilir.
+        let threat = matches!(assessment, trigger::Assessment::Threat { .. });
+        if seeds.is_empty() || (q.mw < 6.5 && !threat) {
             return Some(empty);
         }
         // Yükseklik zinciri (H, d, b, R0, kıyı boyunca azalma) Riquelme vd.

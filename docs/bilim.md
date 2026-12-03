@@ -562,6 +562,31 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     Uygulama: seismira-core `tsunami::trigger::assess` (birim testli).
     "Kıyıya çok yakın" tanımı tabloda yok: uygulamada VARSAYIM (adım 6'da
     yazılacak).
+  - AKDENİZ (2026-12-03, Sisam 2020 bulgusu, docs/dogrulama.md): merkez
+    üssü Akdeniz, Marmara, Karadeniz ya da Azak'taysa (`is_mediterranean`,
+    kaba kutular) PTWC yerine NEAMTWS Akdeniz karar tablosu. KAYNAK: IOC
+    Manuals and Guides 57 (UNESCO 2011), "Reducing and Managing the Risk
+    of Tsunamis", Tablo 4.3 "Decision matrix for the Mediterranean", s. 29
+    (https://unesdoc.unesco.org/images/0021/002147/214734e.pdf; tablonun
+    kaynağı ICG/NEAMTWS Interim Operational Users Guide, güncel işletim
+    kılavuzuyla KARŞILAŞTIRILMADI). Derinlik < 100 km, denizde ya da kıyıya
+    yakın: Mw 5,5–6,0 yerel (< 100 km) Advisory, bölgesel ve havza bilgi;
+    6,0–6,5 yerel Watch, bölgesel (100–400 km) Advisory; 6,5–7,0 yerel +
+    bölgesel Watch, havza (> 400 km) Advisory; ≥ 7,0 her yerde Watch.
+    Derinlik ≥ 100 km: bilgi. Mw < 5,5 ya da karada > 100 km: mesaj yok;
+    Mw < 6,5 ve kıyıya > 40 km: mesaj yok. Tanımlar (Tablo 4.4): Advisory
+    genlik 0,2–0,5 m / tırmanma < 1 m, Watch > 0,5 m / > 1 m.
+    Uygulama: tehdit alanı = Advisory ya da Watch verilen uzaklık (100 /
+    400 km / havza = `MED_BASIN_KM` 4000 km; pratikte bölgesel pencere,
+    en çok 14°). Renkler yine JMA yükseklik kategorilerinden; tehdit
+    alanında yüksekliği olmayan kıyı en az "dikkat" (sarı), PTWC'deki gibi.
+    Aralık uçları: alt uç dahil. VARSAYIMLAR: (1) Mw ≥ 7,9'da havza yerine
+    okyanus ölçeği (küresel 4′ varış, PTWC yolu) — büyük Helen yayı
+    depremlerinde kapsam daralmasın; (2) deniz tabanı kaynağı yoksa
+    (`at_sea` yanlış) Mw < 6,5 mesaj yok, ≥ 6,5 "karada" bilgisi; (3)
+    Marmara ve Karadeniz Akdeniz tablosuna dahil ("connected seas"; tablo
+    adı yalnız Akdeniz diyor). Kuzeydoğu Atlantik tablosu (Tablo 4.2)
+    UYGULANMADI: oralarda PTWC sürüyor.
   - Zaman çizelgesi (Tablo 1): ilk ürün depremden 3–10 dk sonra. İlk uyarı
     anı için JMA hedefi (~3 dk) DOĞRULANDI (2026-11-24, yukarıda).
   - Kıyı yüksekliği (Bölüm II, RIFT): Green yasası A_kıyı = A_açık ·

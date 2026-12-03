@@ -3,7 +3,7 @@
 //!
 //! - Bölgesel pencere (1′, merkez üssü çevresinde): yakın alan tırmanması ve
 //!   bölgesel varış süreleri.
-//! - Mw ≥ 7,9 (PTWC "okyanus ölçeği"): ek olarak küresel 4′ ızgarada varış
+//! - Mw ≥ 7,9 (PTWC "okyanus ölçeği"; Akdeniz'de de, docs/bilim.md 7.10): ek olarak küresel 4′ ızgarada varış
 //!   süreleri (bölgesel pencere dışındaki kıyı noktaları için).
 
 use crate::compute::MappedRaster;
@@ -259,7 +259,7 @@ pub fn coast_links(coast: &[CoastNote]) -> Vec<(u32, u32)> {
     out.into_iter().collect()
 }
 
-/// Bölgesel pencere yarıçapı (derece): PTWC tehdit yarıçapını kapsar.
+/// Bölgesel pencere yarıçapı (derece): PTWC / NEAMTWS tehdit yarıçapını kapsar.
 fn regional_radius_deg(a: trigger::Assessment) -> f64 {
     match a {
         trigger::Assessment::Threat { radius_km: Some(r) } => (r / 111.0 + 2.0).min(14.0),
@@ -277,7 +277,7 @@ pub fn run(
     let g = data.bathy.grid;
     // Önce kaba değerlendirme (pencere boyutu için): Mw ve derinlikten; deniz
     // denetimi asıl hesapta.
-    let pre = trigger::assess(q.mw, q.depth_km, true);
+    let pre = trigger::assess(q.mw, q.depth_km, true, q.epicenter);
     let r = regional_radius_deg(pre);
     let cell = g.cell;
     let west =

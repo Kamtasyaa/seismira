@@ -1218,6 +1218,49 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
 - Elazığ 2020 DOĞRULANAMADI: ShakeMap (atlas ve us v12) ve KOERI'de model
   aralığında yalnızca 2–3 aletsel istasyon; asıl kayıtlar AFAD'da (izin
   bekleniyor).
-- Not (doğrulanmadı): Sisam 2020 senaryosunda tsunami "bilgi (çok küçük)"
-  çıkıyor (H 0,85 m); gerçekte Sığacık'ta su baskını oldu. Gözlenen tırmanma
-  değerleri birincil kaynaktan alınıp tsunami doğrulamasına eklenmeli.
+- Sisam 2020 tsunamisi: aşağıdaki "Tsunami: Sisam 2020" bölümüne bakın
+  (2026-12-03; tetikleme düzeltildi).
+
+
+## Tsunami: Sisam 2020 ve NEAMTWS Akdeniz tablosu (2026-12-03)
+
+- Gözlem: NOAA NCEI / WDS tsunami veritabanı olay 5757 ("AEGEAN SEA",
+  2020-10-30, 268 kayıt; `scripts/fetch_tsunami_validation.py` artık bunu da
+  indirir, data/raw/validation/tsunami/, depoda değil). Tür 2 + 4 en
+  yüksekleri: Ayios Nikolaos (Sisam) 3,35 m, Akarca 2,9 m, Zeytineli 2,4 m.
+  Tür 5 kayıtlarında Sığacık 5,3 m ve Akarca 3,8 m (araç tür 5'i
+  kullanmıyor; Tōhoku / Noto / Maule ile aynı kural).
+- Gerçek uyarı: KOERI (Türkiye) ve NOA (Yunanistan) ~11 dk sonra ilk
+  mesajı yayımladı; Yunanistan ve Türkiye "Tsunami Watch" (en yüksek
+  düzey), diğer ülkeler Advisory / Information (IOC özeti, NOA ön raporu:
+  accelnet.gein.noa.gr/Reports/Samos_Preliminary_Report_EN.pdf).
+- BULGU: yükseklik zinciri doğru, TETİKLEME yanlıştı. Komut: `seismira-data
+  validate-tsunami data/raw/validation/tsunami/ncei_runups_5757.json
+  26.7838,37.8973 7.0 21 93 61 -91 crust` (USGS us7000c7y0, Mww düğüm
+  düzlemi). Önce: `Information(TooSmall)` (PTWC Tablo 2: denizde Mw ≤ 7,0
+  "çok küçük"), oysa R0 3,3 m ≈ gözlenen en yüksek 3,4 m; uygulama hiçbir
+  kıyıyı renklendirmiyor, "tehdit beklenmiyor" diyordu. PTWC tablosu
+  Karayipler / Atlantik içindir; Akdeniz'de NEAMTWS tablosu geçerli (IOC
+  M&G 57, Tablo 4.3; docs/bilim.md 7.10). Bu tabloyla Mw 7,0 → her yerde
+  Watch; uygulamada artık `Threat` (havza boyu).
+- Sonra (aynı komut): `Threat { radius_km: Some(4000.0) }`, H 0,76 m,
+  R0 3,3 m. Bölge bazında (olayda NCEI `area` yok → ülke; araç `area`
+  yoksa ülkeye düşer): Yunanistan gözlem 3,4 m / model 3,3 m (ikisi de
+  mor, aynı), Türkiye 2,9 m / 3,3 m (kırmızı / mor; tür 5 dahil edilse
+  Sığacık 5,3 m → aynı). Nokta bazında aynı kategori %33, ortalama oran
+  ×1,50 (beklenen: formül EN YÜKSEK tırmanmayı verir, bkz. Faz 8).
+- Hazır senaryo (ShakeMap kırılması 22 × 15 km, eğim 55°): R0 1,6 m;
+  ekranda İzmir, Aydın, Kuzey Ege, Balıkesir "tsunami uyarısı" (kırmızı,
+  1–3 m), Muğla, Attika, Güney Ege, Girit… "dikkat" (sarı; doğu Akdeniz
+  kıyılarının tamamı, bölgesel pencere 14°). Sisam'da gözlenen 3,35 m
+  (mor) bu kırılmayla bir kategori düşük kalıyor; küçük kırılma alanı
+  (Riquelme kabukta uygulamanın düzlemini kullanır, docs/bilim.md 7.10).
+- Gerileme taraması (12 hazır senaryo, `validate-tsunami` ilk satırı, önce
+  / sonra): yalnız Sisam (bilgi → tehdit) ve İzmit (tehdit 1000 km →
+  havza; ikisi de tehdit, pencere 11° → 14°) değişti. Kahramanmaraş,
+  Düzce, Elazığ: karada (değişmedi). Japonya, ABD, Şili, Meksika: aynı.
+- Birim testleri: `neamtws_akdeniz_tablo_4_3` (her satır, derinlik,
+  karada), `akdeniz_alani` (Marmara, Karadeniz, Azak, Ege, Adriyatik,
+  Ligurya, Alboran, Levant içeride; Biskay, Cádiz, Portekiz, Kızıldeniz,
+  Hazar dışarıda).
+
