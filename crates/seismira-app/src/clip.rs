@@ -94,7 +94,6 @@ impl EditMenu for Response {
 ///    "Kopyala" seçilince metin panoya yazılır.
 #[derive(Default)]
 pub struct SelectionMenu {
-    lang: Option<Lang>,
     /// Harita alanı (son kare). Haritada sağ tık haritaya aittir.
     map_rect: Option<Rect>,
     /// Sağ tık menüsü olan girdi kutularının alanları (son kare).
@@ -110,11 +109,6 @@ pub struct SelectionMenu {
 /// Menü eklentisini kurar (uygulama açılışında bir kez).
 pub fn install(ctx: &egui::Context) {
     ctx.add_plugin(SelectionMenu::default());
-}
-
-/// Her karede: arayüz dili.
-pub fn set_lang(ctx: &egui::Context, lang: Lang) {
-    ctx.with_plugin(|m: &mut SelectionMenu| m.lang = Some(lang));
 }
 
 /// Her karede: harita alanı (orada sağ tık haritaya aittir).
@@ -195,43 +189,47 @@ impl egui::Plugin for SelectionMenu {
             ctx.request_repaint();
         }
     }
+}
 
-    fn on_end_pass(&mut self, ui: &mut Ui) {
-        let Some((pos, text)) = self.open.take() else {
-            return;
+/// Her karede, arayüz çizilirken: açık seçim menüsünü gösterir. Eklentinin
+/// `on_end_pass`'inde DEĞİL: eklenti kilitliyken arayüz çizmek debug
+/// derlemede egui'nin `on_widget_under_pointer` kancası yüzünden kilitlenir.
+pub fn frame(ctx: &egui::Context, lang: Lang) {
+    let Some((pos, text)) = ctx
+        .with_plugin(|m: &mut SelectionMenu| m.open.take())
+        .flatten()
+    else {
+        return;
+    };
+    let id = egui::Id::unique("seismira-selection-menu");
+    let mut open = true;
+    egui::Popup::new(
+        id,
+        ctx.clone(),
+        egui::PopupAnchor::Position(pos),
+        egui::LayerId::new(egui::Order::Foreground, id),
+    )
+    .kind(egui::PopupKind::Menu)
+    .layout(egui::Layout::top_down_justified(egui::Align::Min))
+    .style(egui::containers::menu::menu_style)
+    .open_bool(&mut open)
+    .show(|ui| {
+        let item = |ui: &mut Ui, key: &str, shortcut: &str, enabled: bool| {
+            ui.add_enabled(
+                enabled,
+                egui::Button::new(lang.t(key)).shortcut_text(shortcut),
+            )
+            .clicked()
         };
-        let lang = self.lang.unwrap_or(Lang::Tr);
-        let ctx = ui.ctx().clone();
-        let id = egui::Id::unique("seismira-selection-menu");
-        let mut open = true;
-        egui::Popup::new(
-            id,
-            ctx.clone(),
-            egui::PopupAnchor::Position(pos),
-            egui::LayerId::new(egui::Order::Foreground, id),
-        )
-        .kind(egui::PopupKind::Menu)
-        .layout(egui::Layout::top_down_justified(egui::Align::Min))
-        .style(egui::containers::menu::menu_style)
-        .open_bool(&mut open)
-        .show(|ui| {
-            let item = |ui: &mut Ui, key: &str, shortcut: &str, enabled: bool| {
-                ui.add_enabled(
-                    enabled,
-                    egui::Button::new(lang.t(key)).shortcut_text(shortcut),
-                )
-                .clicked()
-            };
-            item(ui, "edit-cut", "Ctrl+X", false);
-            if item(ui, "edit-copy", "Ctrl+C", true) {
-                ctx.copy_text(text.clone());
-                ui.close();
-            }
-            item(ui, "edit-paste", "Ctrl+V", false);
-        });
-        if open && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.open = Some((pos, text));
+        item(ui, "edit-cut", "Ctrl+X", false);
+        if item(ui, "edit-copy", "Ctrl+C", true) {
+            ctx.copy_text(text.clone());
+            ui.close();
         }
+        item(ui, "edit-paste", "Ctrl+V", false);
+    });
+    if open && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        ctx.with_plugin(|m: &mut SelectionMenu| m.open = Some((pos, text)));
     }
 }
 
@@ -431,7 +429,8 @@ mod tests {
                 crate::fonts::install(ctx, &crate::paths::assets_dir(), lang);
                 install(ctx);
             })
-            .build_ui(|ui| {
+            .build_ui(move |ui| {
+                frame(ui.ctx(), lang);
                 let r = egui::Frame::group(ui.style())
                     .show(ui, |ui| {
                         ui.add(egui::Label::new("Merkez üssü İzmit").wrap());

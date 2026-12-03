@@ -2860,7 +2860,7 @@ impl eframe::App for SeismiraApp {
 
         self.tour_ui(ui.ctx(), &rects);
 
-        crate::clip::set_lang(ui.ctx(), lang);
+        crate::clip::frame(ui.ctx(), lang);
         crate::clip::self_test(ui.ctx());
         #[cfg(feature = "screenshot")]
         // Arka plan hesabı (ızgara, bölgeler) bitmeden görüntü alınmasın.
