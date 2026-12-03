@@ -27,10 +27,10 @@ açılışta uyarı verir:
 - Linux: Terminalde "./seismira". Vulkan sürücüsü gerekir; eski
   donanımda OpenGL için: WGPU_BACKEND=gl ./seismira
 
-Not: Windows sürümü gerçek bir Windows bilgisayarda denenmedi (yalnızca
-otomatik derleme ve testler). Pencere boş / siyah kalırsa PowerShell'de:
-    $env:WGPU_BACKEND="gl"; .\seismira.exe
-ile deneyin ve log dosyasını bildirin.
+Windows: çift tıklayarak açın. Ekran kartı sürücüsü varsayılan çizim
+yolunda sorun çıkarırsa uygulama kendiliğinden OpenGL ile yeniden açılır
+(ilk açılış bu yüzden biraz uzun sürebilir). Yine de açılmazsa log
+dosyasını bildirin.
 
 SORUN BİLDİRME
 --------------
@@ -81,11 +81,10 @@ system warns on first launch:
 - Linux: run "./seismira" in a terminal. A Vulkan driver is required;
   for OpenGL on older hardware: WGPU_BACKEND=gl ./seismira
 
-Note: the Windows build has not been tried on a real Windows PC (only
-automated builds and tests). If the window stays empty / black, try in
-PowerShell:
-    $env:WGPU_BACKEND="gl"; .\seismira.exe
-and report the log file.
+Windows: double-click to start. If the graphics driver has problems with
+the default renderer, the app restarts itself with OpenGL (so the first
+start may take a little longer). If it still does not open, please report
+the log file.
 
 REPORTING PROBLEMS
 ------------------
