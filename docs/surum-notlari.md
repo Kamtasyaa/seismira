@@ -3,6 +3,53 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.9
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.8'den bu yana)**
+
+Yeni özellikler
+- Gerçek depremler: Kandilli kataloğu ("Kandilli 1900–"): 1900'den bu yana
+  Türkiye ve çevresindeki depremler, yıl aralığıyla; seçilen deprem senaryo
+  olarak yüklenir (Kandilli sunucusu yavaş, sorgu yarım dakika sürebilir)
+- Sağ tık menüsü: harita dışında her yerde fareyle seçilen yazıya sağ
+  tıklayınca Kes / Kopyala / Yapıştır
+- Linux (Wayland): dokunmatik yüzeyde sıkıştırarak yakınlaştırma
+
+Bilimsel düzeltme
+- Tsunami: Akdeniz, Marmara ve Karadeniz'deki depremlerde artık Akdeniz
+  uyarı sisteminin (NEAMTWS) karar tablosu kullanılıyor. Önceden Pasifik
+  ölçütüyle Mw 7,0 ve altı "tsunami için küçük" sayılıyordu; 2020 Sisam
+  depreminde (gerçekte Sığacık'ı su bastı) hiçbir kıyı uyarı almıyordu.
+  Modelin kıyı yüksekliği gözlemle uyumlu (3,3 m / gözlenen 3,4 m).
+
+Düzeltmeler
+- Windows: dokunmatik ekranda sıkıştırma ya da basılı tutma sonrası imleç
+  kilitli kalmıyor, düğmelere basılabiliyor (Windows'ta henüz denenmedi)
+
+**Changes since v0.1.8**
+
+New features
+- Real earthquakes: Kandilli catalogue ("Kandilli 1900–"): earthquakes in
+  and around Turkey since 1900, by year range; load any as a scenario (the
+  Kandilli server is slow, a query can take half a minute)
+- Context menu: right-click on selected text anywhere except the map for
+  Cut / Copy / Paste
+- Linux (Wayland): pinch to zoom on the touchpad
+
+Scientific fix
+- Tsunami: earthquakes in the Mediterranean, Marmara and Black Sea now use
+  the Mediterranean warning system (NEAMTWS) decision matrix. Previously the
+  Pacific criteria treated Mw 7.0 and below as "too small"; the 2020 Samos
+  earthquake (which flooded Sığacık) produced no coastal alert. Modelled
+  coastal height agrees with observation (3.3 m vs. 3.4 m observed).
+
+Fixes
+- Windows: after pinching or long-pressing on a touch screen the cursor no
+  longer stays locked and buttons respond (not yet tested on Windows)
+
 ## v0.1.8
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
