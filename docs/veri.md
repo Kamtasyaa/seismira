@@ -111,6 +111,13 @@ Lisans kuralları:
   başvurulur. 第4条: atıf (表層地盤データ記述ファイル規約'ndaki kaynaklar).
   Bizim vs30.sras'ımız mozaikten yeniden örneklenmiş, kuantalanmış bir
   üründür (işlenmiş); atıf data/SOURCES.toml'a eklendi.
+- Teyit (2026-12-04, J-SHIS 公開担当者, j-shis_a@bosai.go.jp): 2026-11-23
+  tarihli e-postamızda anlatılan kullanım (mozaikten 30″ yeniden örnekleme +
+  kuantalama, ham dosya yok, Wakamatsu & Matsuoka 2013 ve Matsuoka &
+  Wakamatsu 2008 atfı, ücretsiz dağıtım) için "特に問題ないと思います"
+  (özel bir sorun yok). İstek: veriyi nasıl kullandığımızı gösteren bir
+  belge (資料) daha sonra kendilerine gönderilecek. Atıf biçimi için ayrı
+  bir istek belirtmediler; mevcut atıf kalır.
 - Kumamoto şiddet doğrulaması (docs/dogrulama.md Faz 9) Vs30 kaynaklı
   sistematik sapma göstermedi (C − B = −0,02 ΔI).
 

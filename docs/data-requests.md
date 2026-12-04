@@ -15,7 +15,7 @@ used locally only and is not shipped with the app.
 | Universität Hamburg (GLiM vektör litoloji) | Heyelan / Landslides | İzin istendi (2026-11); dağıtılan sürümde açık lisanslı 0,5° GLiM (CC BY 3.0) / Requested; shipped build uses the open 0.5° GLiM |
 | Boğaziçi Üniv. Kandilli Rasathanesi (KOERI) | Deprem kataloğu ve dalga biçimi kayıtları (doğrulama) / Catalogue and waveforms (validation) | Yanıt geldi (2026-11-30): veriler herkese açık, üniversiteye atıfla kullanılabilir. Vs30 ve bina verisi yok / Replied: open to all with attribution; no Vs30 or building data |
 | Düzce Üniv., İTÜ, ODTÜ EERC, DEÜ | Türkiye verileri (kayıtlar, zemin) / Turkish data (records, site) | İstendi; yanıt bekleniyor / Requested; pending |
-| NIED J-SHIS (Japonya) | Zemin verisinin (Vs30) kullanım teyidi / Confirmation of site data use | Kullanım koşulları izin veriyor; teyit istendi / Terms allow use; confirmation requested |
+| NIED J-SHIS (Japonya) | Zemin verisinin (Vs30) kullanım teyidi / Confirmation of site data use | Onaylandı (2026-12-04): sorun yok; kullanımı gösteren belge daha sonra gönderilecek / Confirmed: no issue; a document showing how the data is used is to be sent later |
 
 Japonya'daki diğer veriler (JMA, e-Stat) Devlet Standart Kullanım
 Koşulları (CC BY 4.0 uyumlu) ile yayımlanıyor; izin gerekmez.
