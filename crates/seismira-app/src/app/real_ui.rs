@@ -13,7 +13,7 @@ use eframe::egui::{self, RichText};
 use seismira_core::quake::{FaultType, Quake, Setting, limits};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-type Fetch = Result<Vec<RealQuake>, String>;
+type Fetch = Result<realquakes::Fetched, String>;
 type Apply = (RealQuake, Result<realquakes::Detail, String>);
 
 pub(super) struct RealState {
@@ -23,7 +23,11 @@ pub(super) struct RealState {
     /// Kandilli katalog yıl aralığı.
     years: (i32, i32),
     loading: Option<Receiver<Fetch>>,
+    /// İsteğin başladığı an (bekleme süresi göstergesi).
+    loading_since: Option<std::time::Instant>,
     list: Vec<RealQuake>,
+    /// Liste katalog önbelleğinden geldiyse sunucudan alındığı an (UNIX s).
+    cached_at: Option<i64>,
     error: Option<String>,
     selected: Option<usize>,
     applying: Option<Receiver<Apply>>,
@@ -36,24 +40,17 @@ impl Default for RealState {
             show: false,
             source: Source::Usgs,
             min_mag: 5.5,
-            years: (1900, current_year()),
+            years: (1900, realquakes::current_year()),
             loading: None,
+            loading_since: None,
             list: Vec::new(),
+            cached_at: None,
             error: None,
             selected: None,
             applying: None,
             msg: None,
         }
     }
-}
-
-/// Bugünün yılı (UTC).
-fn current_year() -> i32 {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    // 365,2425 günlük ortalama yıl: yıl sınırında bir gün sapma önemsiz.
-    1970 + (secs as f64 / (365.2425 * 86_400.0)) as i32
 }
 
 impl SeismiraApp {
@@ -65,9 +62,11 @@ impl SeismiraApp {
             match rx.try_recv() {
                 Ok(r) => {
                     self.real.loading = None;
+                    self.real.loading_since = None;
                     match r {
-                        Ok(l) => {
-                            self.real.list = l;
+                        Ok(f) => {
+                            self.real.list = f.list;
+                            self.real.cached_at = f.cached_at;
                             self.real.error = None;
                         }
                         Err(e) => self.real.error = Some(e),
@@ -77,7 +76,10 @@ impl SeismiraApp {
                 Err(TryRecvError::Empty) => {
                     ctx.request_repaint_after(std::time::Duration::from_millis(150));
                 }
-                Err(_) => self.real.loading = None,
+                Err(_) => {
+                    self.real.loading = None;
+                    self.real.loading_since = None;
+                }
             }
         }
         if let Some(rx) = &self.real.applying {
@@ -93,7 +95,8 @@ impl SeismiraApp {
             }
         }
         let mut open = self.real.show;
-        let mut fetch = false;
+        // Some(önbelleği atla).
+        let mut fetch = None;
         let mut apply = None;
         egui::Window::new(t("real-title"))
             .open(&mut open)
@@ -126,7 +129,7 @@ impl SeismiraApp {
                     let busy = st.loading.is_some();
                     if st.source == Source::KandilliCatalog {
                         ui.separator();
-                        let max = current_year();
+                        let max = realquakes::current_year();
                         let l = ui.label(t("real-years")).id;
                         ui.add(crate::clip::WithMenu(
                             egui::DragValue::new(&mut st.years.0)
@@ -151,10 +154,22 @@ impl SeismiraApp {
                         .add_enabled(!busy, egui::Button::new(t("real-fetch")))
                         .clicked()
                     {
-                        fetch = true;
+                        fetch = Some(false);
                     }
                     if busy {
                         ui.spinner();
+                        let s = st.loading_since.map_or(0, |t| t.elapsed().as_secs());
+                        ui.label(
+                            RichText::new(lang.t_args("real-waiting", &[("s", s.to_string())]))
+                                .small()
+                                .weak(),
+                        );
+                        // İstek kesilemez (ureq); yanıtı beklemeyi bırakırız,
+                        // iş parçacığı yanıtı boş kanala yollayıp biter.
+                        if ui.small_button(t("real-cancel")).clicked() {
+                            st.loading = None;
+                            st.loading_since = None;
+                        }
                     }
                 });
                 if st.source == Source::KandilliCatalog {
@@ -174,13 +189,37 @@ impl SeismiraApp {
                     );
                 }
                 if !st.list.is_empty() {
-                    ui.label(
-                        RichText::new(
-                            lang.t_args("real-count", &[("n", lang.num(st.list.len() as f64, 0))]),
-                        )
-                        .small()
-                        .weak(),
-                    );
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new(
+                                lang.t_args(
+                                    "real-count",
+                                    &[("n", lang.num(st.list.len() as f64, 0))],
+                                ),
+                            )
+                            .small()
+                            .weak(),
+                        );
+                        if let Some(at) = st.cached_at {
+                            ui.label(
+                                RichText::new(lang.t_args(
+                                    "real-cached",
+                                    &[("date", realquakes::format_utc(at * 1000))],
+                                ))
+                                .small()
+                                .weak(),
+                            );
+                            if ui
+                                .add_enabled(
+                                    st.loading.is_none(),
+                                    egui::Button::new(RichText::new(t("real-refresh")).small()),
+                                )
+                                .clicked()
+                            {
+                                fetch = Some(true);
+                            }
+                        }
+                    });
                     // Katalogda binlerce satır olabilir: yalnız görünenler çizilir.
                     let row_h = ui.text_style_height(&egui::TextStyle::Small)
                         + 2.0 * ui.spacing().button_padding.y
@@ -236,7 +275,7 @@ impl SeismiraApp {
                 ui.label(RichText::new(t("real-disclaimer")).small().weak());
             });
         self.real.show = open;
-        if fetch {
+        if let Some(refresh) = fetch {
             let (tx, rx) = std::sync::mpsc::channel();
             let (src, min, years, c) = (
                 self.real.source,
@@ -247,10 +286,11 @@ impl SeismiraApp {
             let _ = std::thread::Builder::new()
                 .name("gerçek-depremler".into())
                 .spawn(move || {
-                    let _ = tx.send(realquakes::fetch(src, min, years));
+                    let _ = tx.send(realquakes::fetch(src, min, years, refresh));
                     c.request_repaint();
                 });
             self.real.loading = Some(rx);
+            self.real.loading_since = Some(std::time::Instant::now());
             self.real.msg = None;
         }
         if let Some(q) = apply {

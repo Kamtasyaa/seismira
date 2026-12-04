@@ -429,7 +429,11 @@ real-credit-emsc = Source: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu
 real-credit-kandilli = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), Regional Earthquake-Tsunami Monitoring Center; last 500 earthquakes, rapid (preliminary) solutions.
 real-credit-kandilli-cat = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), earthquake catalogue (www.koeri.boun.edu.tr/sismo/zeqdb).
 real-years = Years
-real-catalog-note = Turkey and surroundings (25–46° E, 34–43° N). The catalogue is updated with a 2–3 month delay; choose "Kandilli" for recent earthquakes. Long ranges can take up to half a minute; at most { $n } earthquakes are listed (the most recent).
+real-waiting = { $s } s
+real-cancel = Cancel
+real-cached = From cache (fetched from the server { $date }).
+real-refresh = Fetch again
+real-catalog-note = Turkey and surroundings (25–46° E, 34–43° N). The catalogue is updated with a 2–3 month delay; choose "Kandilli" for recent earthquakes. Long ranges can take up to half a minute; the result is kept on this computer, so the same or a narrower search is instant afterwards. At most { $n } earthquakes are listed (the most recent).
 real-disclaimer = This list is for information and education. For real earthquake information follow official agencies such as AFAD, Kandilli, JMA or USGS. (AFAD list not included: terms of use could not be found.)
 
 ## Automatic report

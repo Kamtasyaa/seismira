@@ -652,3 +652,13 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
 - Katalog 2–3 ay gecikmeli; son depremler için "Kandilli" (lst0.asp).
 - Testler: `kandilli_katalog_satirlari` (gerçek satırlar, 1939 Erzincan
   Ms, 1999 İzmit Mw, MD yedeği), `kandilli_katalog_canli` (ağ, elle).
+- Önbellek ve bekleme göstergesi (2026-12-04): yanıt (UTF-8 HTML) uygulama
+  durum klasörüne `cache/kandilli/m<10×M>_<yıl>_<yıl>.html` adıyla yazılır
+  (Linux ~/.local/share/seismira). Yeni arama, onu kapsayan (eşik ≤, yıl
+  aralığı ⊇) taze bir dosyadan süzülür: 1900–2026 M ≥ 4,5 bir kez gelince
+  daha dar her arama anında. Tazelik (bizim seçimimiz): son yılı geçen yıl
+  ya da bu yıl olan arama 1 gün (katalog 2–3 ay gecikmeli dolar), daha
+  eskisi 30 gün; süresi geçen dosya silinir. Pencerede "Önbellekten (…
+  alındı)" + "Yeniden getir"; beklerken geçen saniye + "İptal" (istek
+  kesilmez, yanıt yok sayılır). Canlı deneme: sunucu 36,9 s, önbellek
+  < 1 ms (`kandilli_katalog_canli`); kurallar `katalog_onbellegi_*`.

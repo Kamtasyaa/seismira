@@ -289,18 +289,31 @@ pub fn parse_kandilli_catalog(html: &str) -> Vec<RealQuake> {
     out
 }
 
+/// Liste ve (önbellekten geldiyse) alındığı an.
+#[derive(Clone, Debug)]
+pub struct Fetched {
+    pub list: Vec<RealQuake>,
+    /// Kandilli katalog önbelleğinden geldiyse sunucudan alındığı an
+    /// (UNIX s); doğrudan sunucudan geldiyse `None`.
+    pub cached_at: Option<i64>,
+}
+
 /// Son 30 günün (katalogda `years` aralığının) en az `min_mag`
-/// depremleri, yeniden eskiye.
-pub fn fetch(source: Source, min_mag: f64, years: (i32, i32)) -> Result<Vec<RealQuake>, String> {
+/// depremleri, yeniden eskiye. Katalog önce önbellekte aranır
+/// ([`catalog_cache_dir`]); `refresh` önbelleği atlar.
+pub fn fetch(
+    source: Source,
+    min_mag: f64,
+    years: (i32, i32),
+    refresh: bool,
+) -> Result<Fetched, String> {
+    let mut cached_at = None;
     let mut list = match source {
         Source::Usgs => parse_usgs(&get(
             "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson",
         )?)?,
         Source::Emsc => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs()) as i64;
-            let start = iso_date(now - 30 * 86_400);
+            let start = iso_date(now_secs() - 30 * 86_400);
             parse_emsc(&get(&format!(
                 "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&starttime={start}&minmagnitude={min_mag}&limit=500&orderby=time"
             ))?)?
@@ -310,13 +323,158 @@ pub fn fetch(source: Source, min_mag: f64, years: (i32, i32)) -> Result<Vec<Real
             "http://www.koeri.boun.edu.tr/scripts/lst0.asp",
         )?)),
         Source::KandilliCatalog => {
-            parse_kandilli_catalog(&decode_1254(&get_bytes_slow(&catalog_url(min_mag, years))?))
+            let dir = catalog_cache_dir();
+            let hit = (!refresh)
+                .then(|| dir.as_deref().and_then(|d| cache_lookup(d, min_mag, years)))
+                .flatten();
+            let text = match hit {
+                Some((path, at)) => match std::fs::read_to_string(&path) {
+                    Ok(t) => {
+                        cached_at = Some(at);
+                        t
+                    }
+                    Err(e) => {
+                        log::warn!("katalog önbelleği okunamadı ({}): {e}", path.display());
+                        fetch_catalog_text(min_mag, years)?
+                    }
+                },
+                None => {
+                    let t = fetch_catalog_text(min_mag, years)?;
+                    if let Some(d) = &dir {
+                        cache_store(d, min_mag, years, &t);
+                    }
+                    t
+                }
+            };
+            let mut l = parse_kandilli_catalog(&text);
+            // Önbellekteki geniş sorgudan dar olan süzülür.
+            l.retain(|q| (years.0..=years.1).contains(&year_of(q.time_ms)));
+            l
         }
     };
     list.retain(|q| q.mag >= min_mag);
     list.sort_by_key(|q| std::cmp::Reverse(q.time_ms));
     list.truncate(CATALOG_MAX);
-    Ok(list)
+    Ok(Fetched { list, cached_at })
+}
+
+fn fetch_catalog_text(min_mag: f64, years: (i32, i32)) -> Result<String, String> {
+    Ok(decode_1254(&get_bytes_slow(&catalog_url(min_mag, years))?))
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// UNIX ms → yıl (UTC).
+fn year_of(ms: i64) -> i32 {
+    civil(ms.div_euclid(86_400_000)).0 as i32
+}
+
+/// Bugünün yılı (UTC).
+pub fn current_year() -> i32 {
+    year_of(now_secs() * 1000)
+}
+
+// --- Kandilli katalog önbelleği -------------------------------------------
+//
+// Katalog araması yavaş (uzun aralıkta ~30–40 s) ve geçmiş yılların
+// kayıtları neredeyse hiç değişmez. Sunucunun yanıtı (UTF-8'e çevrilmiş
+// HTML) uygulama durum klasörüne sorgu adıyla yazılır:
+// `m<10×büyüklük>_<ilk yıl>_<son yıl>.html`. Yeni sorgu, onu KAPSAYAN
+// (büyüklük eşiği ≤, yıl aralığı ⊇) taze bir dosyadan süzülerek
+// karşılanır: bir kez 1900–2026 M ≥ 4,5 getirilince daha dar her sorgu
+// anında gelir. Tazelik (bizim seçimimiz, kaynakta kural yok): son yılı
+// geçen yıla ya da bu yıla uzanan sorgu 1 gün (katalog 2–3 ay gecikmeli
+// dolar), daha eskiler 30 gün. Süresi geçen dosyalar aramada silinir.
+// Kullanıcı "Yeniden getir" ile önbelleği atlayabilir.
+
+/// Önbellek klasörü (`eframe::storage_dir`, yol ağı indirmesiyle aynı yer).
+pub fn catalog_cache_dir() -> Option<std::path::PathBuf> {
+    eframe::storage_dir("seismira").map(|d| d.join("cache").join("kandilli"))
+}
+
+fn cache_name(min_mag: f64, years: (i32, i32)) -> String {
+    format!(
+        "m{}_{}_{}.html",
+        (min_mag * 10.0).round() as i32,
+        years.0,
+        years.1
+    )
+}
+
+/// Dosya adı → (büyüklük eşiği × 10, yıl aralığı).
+fn parse_cache_name(name: &str) -> Option<(i32, (i32, i32))> {
+    let mut it = name.strip_prefix('m')?.strip_suffix(".html")?.split('_');
+    let m = it.next()?.parse().ok()?;
+    let y0 = it.next()?.parse().ok()?;
+    let y1 = it.next()?.parse().ok()?;
+    it.next().is_none().then_some((m, (y0, y1)))
+}
+
+/// Son yılı `last_year` olan sorgunun tazelik süresi (s).
+fn cache_ttl(last_year: i32, current_year: i32) -> i64 {
+    if last_year >= current_year - 1 {
+        86_400
+    } else {
+        30 * 86_400
+    }
+}
+
+/// Önbellek dosyası (`cached`) sorguyu (`want`) karşılar mı?
+fn covers(cached: (i32, (i32, i32)), want: (i32, (i32, i32))) -> bool {
+    let (cm, (c0, c1)) = cached;
+    let (wm, (w0, w1)) = want;
+    cm <= wm && c0 <= w0 && c1 >= w1
+}
+
+/// Sorguyu karşılayan en yeni taze dosya ve alındığı an (UNIX s).
+fn cache_lookup(
+    dir: &std::path::Path,
+    min_mag: f64,
+    years: (i32, i32),
+) -> Option<(std::path::PathBuf, i64)> {
+    let want = parse_cache_name(&cache_name(min_mag, years))?;
+    let (now, cy) = (now_secs(), current_year());
+    let mut best: Option<(std::path::PathBuf, i64)> = None;
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let name = e.file_name();
+        let Some(key) = name.to_str().and_then(parse_cache_name) else {
+            continue;
+        };
+        let Some(at) = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+        else {
+            continue;
+        };
+        if now - at > cache_ttl(key.1.1, cy) {
+            let _ = std::fs::remove_file(e.path());
+            continue;
+        }
+        if covers(key, want) && best.as_ref().is_none_or(|b| at > b.1) {
+            best = Some((e.path(), at));
+        }
+    }
+    best
+}
+
+/// Yanıtı önbelleğe yazar (önce geçici ada; yarım dosya kalmaz). Hata
+/// yalnızca log'a düşer: önbellek olmadan da uygulama çalışır.
+fn cache_store(dir: &std::path::Path, min_mag: f64, years: (i32, i32), text: &str) {
+    let path = dir.join(cache_name(min_mag, years));
+    let tmp = path.with_extension("tmp");
+    let r = std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&tmp, text))
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    if let Err(e) = r {
+        log::warn!("katalog önbelleğe yazılamadı ({}): {e}", path.display());
+    }
 }
 
 /// USGS olay ayrıntısı: iki düğüm düzlemi, (varsa) ShakeMap kırılma
@@ -861,6 +1019,42 @@ pub fn format_utc(ms: i64) -> String {
 mod tests {
     use super::*;
 
+    /// Önbellek dosya adı gidip gelir; geniş sorgu darını karşılar.
+    #[test]
+    fn katalog_onbellegi_kurallari() {
+        let n = cache_name(4.5, (1900, 2026));
+        assert_eq!(n, "m45_1900_2026.html");
+        assert_eq!(parse_cache_name(&n), Some((45, (1900, 2026))));
+        assert_eq!(parse_cache_name("m45_1900.html"), None);
+        assert_eq!(parse_cache_name("m45_1900_2026_1.html"), None);
+        assert_eq!(parse_cache_name("m45_1900_2026.tmp"), None);
+        let wide = (45, (1900, 2026));
+        assert!(covers(wide, (60, (1999, 1999))));
+        assert!(covers(wide, wide));
+        assert!(!covers(wide, (40, (1999, 1999))));
+        assert!(!covers((45, (1950, 2026)), (45, (1939, 1939))));
+        assert_eq!(cache_ttl(2026, 2026), 86_400);
+        assert_eq!(cache_ttl(2025, 2026), 86_400);
+        assert_eq!(cache_ttl(2024, 2026), 30 * 86_400);
+        // Yıl sınırı: 1999-12-31 23:59 UTC → 1999, 2000-01-01 00:00 → 2000.
+        assert_eq!(year_of(parse_iso_ms("1999-12-31T23:59:59Z").unwrap()), 1999);
+        assert_eq!(year_of(parse_iso_ms("2000-01-01T00:00:00Z").unwrap()), 2000);
+        assert_eq!(year_of(parse_iso_ms("1939-12-26T23:57:00Z").unwrap()), 1939);
+    }
+
+    /// Önbellekte bulma: kapsayan taze dosya seçilir, kapsamayan seçilmez.
+    #[test]
+    fn katalog_onbellegi_arama() {
+        let dir = std::env::temp_dir().join(format!("seismira-kat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        cache_store(&dir, 6.0, (1990, 2000), "x");
+        assert!(cache_lookup(&dir, 6.5, (1999, 1999)).is_some());
+        assert!(cache_lookup(&dir, 5.5, (1999, 1999)).is_none());
+        assert!(cache_lookup(&dir, 6.0, (1980, 1999)).is_none());
+        assert!(!dir.join("m60_1990_2000.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Kandilli sayfasından gerçek satırlar (2026-11-30; windows-1254).
     /// Kandilli katalog yanıtından gerçek satırlar (2026-12-03; 1999-08-17
     /// sorgusu, sekmeler ve `<br>` korunarak). Saatler UTC.
@@ -913,7 +1107,7 @@ mod tests {
             return;
         }
         for src in Source::ALL {
-            let l = fetch(src, 5.0, (2023, 2023)).unwrap();
+            let l = fetch(src, 5.0, (2023, 2023), true).unwrap().list;
             eprintln!(
                 "{}: {} deprem; ilk {:?}",
                 src.label(),
@@ -1125,7 +1319,7 @@ mod tests {
 #[test]
 #[ignore]
 fn kandilli_canli() {
-    let q = fetch(Source::Kandilli, 0.0, (0, 0)).unwrap();
+    let q = fetch(Source::Kandilli, 0.0, (0, 0), true).unwrap().list;
     eprintln!("{} deprem; ilk: {:?}", q.len(), q.first());
     assert!(q.len() > 100);
     assert!(
@@ -1140,10 +1334,20 @@ fn kandilli_canli() {
 #[test]
 #[ignore]
 fn kandilli_katalog_canli() {
-    let q = fetch(Source::KandilliCatalog, 7.0, (1999, 1999)).unwrap();
-    eprintln!("{q:?}");
+    let t0 = std::time::Instant::now();
+    let f = fetch(Source::KandilliCatalog, 7.0, (1999, 1999), true).unwrap();
+    eprintln!("sunucu {:.1} s: {:?}", t0.elapsed().as_secs_f32(), f.list);
+    assert!(f.cached_at.is_none());
     assert!(
-        q.iter()
+        f.list
+            .iter()
             .any(|x| x.place.contains("KOCAELI") && x.mag == 7.4)
     );
+    // Daha dar sorgu (eşik 7,2) önbellekten, süzülerek gelir.
+    let t0 = std::time::Instant::now();
+    let g = fetch(Source::KandilliCatalog, 7.2, (1999, 1999), false).unwrap();
+    eprintln!("önbellek {:.3} s: {:?}", t0.elapsed().as_secs_f32(), g.list);
+    assert!(g.cached_at.is_some());
+    assert!(g.list.iter().all(|x| x.mag >= 7.2));
+    assert!(g.list.iter().any(|x| x.place.contains("KOCAELI")));
 }

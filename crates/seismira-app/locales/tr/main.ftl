@@ -429,7 +429,11 @@ real-credit-emsc = Kaynak: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu
 real-credit-kandilli = Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), Bölgesel Deprem-Tsunami İzleme ve Değerlendirme Merkezi; son 500 deprem, hızlı (ilksel) çözümler.
 real-credit-kandilli-cat = Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI), deprem kataloğu (www.koeri.boun.edu.tr/sismo/zeqdb).
 real-years = Yıllar
-real-catalog-note = Türkiye ve yakın çevresi (25–46° D, 34–43° K). Katalog 2–3 ay gecikmeli güncellenir; son depremler için "Kandilli" kaynağını seç. Uzun aralıklar yarım dakika kadar sürebilir; en çok { $n } deprem listelenir (en yeniler).
+real-waiting = { $s } sn
+real-cancel = İptal
+real-cached = Önbellekten (sunucudan { $date } alındı).
+real-refresh = Yeniden getir
+real-catalog-note = Türkiye ve yakın çevresi (25–46° D, 34–43° K). Katalog 2–3 ay gecikmeli güncellenir; son depremler için "Kandilli" kaynağını seç. Uzun aralıklar yarım dakika kadar sürebilir; sonuç bu bilgisayarda saklanır, aynı ya da daha dar arama sonra anında gelir. En çok { $n } deprem listelenir (en yeniler).
 real-disclaimer = Bu liste bilgi ve eğitim içindir. Gerçek deprem bilgisi için AFAD, Kandilli, JMA ya da USGS gibi resmi kurumları takip et. (AFAD listesi eklenmedi: kullanım koşulları bulunamadı.)
 
 ## Otomatik rapor
