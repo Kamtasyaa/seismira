@@ -54,6 +54,11 @@ impl Default for ObservedState {
 }
 
 impl ObservedState {
+    /// Karşılaştırılacak istasyon kaydı var mı?
+    pub fn has_data(&self) -> bool {
+        self.data.is_some()
+    }
+
     /// Yeni gerçek deprem yüklendi: istasyonları (boşsa yok) kaydeder.
     pub fn set(&mut self, epicenter: (f64, f64), place: &str, stations: Vec<Station>) {
         self.job = None;
@@ -160,6 +165,7 @@ impl SeismiraApp {
         let t = |k: &str| lang.t(k);
         let mut open = self.observed.show;
         let mut on_map = self.observed.on_map;
+        let mut start = false;
         egui::Window::new(t("obs-title"))
             .open(&mut open)
             .default_pos([340.0, 110.0])
@@ -180,6 +186,7 @@ impl SeismiraApp {
                 match sim_q {
                     None => {
                         ui.label(RichText::new(t("obs-start")).weak());
+                        start = ui.button(t("obs-start-button")).clicked();
                     }
                     Some(q) if !self.observed_matches(&q) => {
                         ui.colored_label(crate::panel::warn_color(), t("obs-other-quake"));
@@ -195,19 +202,31 @@ impl SeismiraApp {
                             ui.label(t("obs-no-overlap"));
                         }
                         Some((rows, Some(s))) => {
-                            summary_ui(ui, lang, s);
+                            // Önce sonuç (tek cümle), ayrıntı katlanmış:
+                            // kullanıcı ilk sürümü "fazla karmaşık" buldu
+                            // (2026-11-27).
+                            verdict_ui(ui, lang, s);
                             ui.checkbox(&mut on_map, t("obs-on-map"));
                             legend_ui(ui, lang);
-                            egui::CollapsingHeader::new(t("obs-stations"))
+                            egui::CollapsingHeader::new(t("obs-details"))
                                 .default_open(false)
-                                .show(ui, |ui| stations_ui(ui, lang, rows));
+                                .show(ui, |ui| {
+                                    details_ui(ui, lang, s);
+                                    ui.add_space(4.0);
+                                    egui::CollapsingHeader::new(t("obs-stations"))
+                                        .default_open(false)
+                                        .show(ui, |ui| stations_ui(ui, lang, rows));
+                                    ui.label(RichText::new(t("obs-method")).small().weak());
+                                });
                         }
                     },
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new(t("obs-method")).small().weak());
                 ui.label(RichText::new(t("real-credit-usgs")).small().weak());
             });
+        if start {
+            self.start_sim(ctx);
+        }
         self.observed.show = open;
         self.observed.on_map = on_map;
     }
@@ -291,7 +310,28 @@ fn signed(lang: crate::i18n::Lang, v: f64) -> String {
     }
 }
 
-fn summary_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
+/// Sonuç: tek cümlelik yargı ve "farkı 1 birimden küçük" oranı.
+fn verdict_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
+    let key = if s.mean_delta > 0.3 {
+        "obs-verdict-under"
+    } else if s.mean_delta < -0.3 {
+        "obs-verdict-over"
+    } else {
+        "obs-verdict-ok"
+    };
+    ui.label(RichText::new(lang.t(key)).strong());
+    ui.label(lang.t_args(
+        "obs-headline",
+        &[
+            ("d", signed(lang, s.mean_delta)),
+            ("n", lang.num(s.n as f64, 0)),
+            ("p", lang.num(s.within_one * 100.0, 0)),
+        ],
+    ));
+}
+
+/// Ayrıntı: özet sayılar ve faya uzaklığa göre ortalama fark.
+fn details_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
     let t = |k: &str| lang.t(k);
     egui::Grid::new("obs-summary")
         .num_columns(2)
@@ -301,7 +341,7 @@ fn summary_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
             ui.label(lang.num(s.n as f64, 0));
             ui.end_row();
             ui.label(t("obs-mean"));
-            ui.label(RichText::new(signed(lang, s.mean_delta)).strong());
+            ui.label(signed(lang, s.mean_delta));
             ui.end_row();
             ui.label(t("obs-within"));
             ui.label(lang.t_args("obs-pct", &[("p", lang.num(s.within_one * 100.0, 0))]));
@@ -310,16 +350,7 @@ fn summary_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
             ui.label(lang.num(s.std_ln, 2));
             ui.end_row();
         });
-    ui.label(
-        RichText::new(t(if s.mean_delta > 0.3 {
-            "obs-verdict-under"
-        } else if s.mean_delta < -0.3 {
-            "obs-verdict-over"
-        } else {
-            "obs-verdict-ok"
-        }))
-        .small(),
-    );
+    ui.label(RichText::new(t("obs-verdict-note")).small().weak());
     ui.add_space(4.0);
     egui::Grid::new("obs-bins")
         .num_columns(3)

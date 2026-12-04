@@ -31,6 +31,9 @@ pub(super) struct RealState {
     error: Option<String>,
     selected: Option<usize>,
     applying: Option<Receiver<Apply>>,
+    /// Aktarınca simülasyonu başlat ve gözlem karşılaştırmasını aç
+    /// ("Yükle ve karşılaştır", tek düğme).
+    compare_after: bool,
     msg: Option<String>,
 }
 
@@ -48,6 +51,7 @@ impl Default for RealState {
             error: None,
             selected: None,
             applying: None,
+            compare_after: false,
             msg: None,
         }
     }
@@ -87,6 +91,11 @@ impl SeismiraApp {
                 Ok((q, np)) => {
                     self.real.applying = None;
                     self.real_apply(&q, np);
+                    if std::mem::take(&mut self.real.compare_after) {
+                        self.start_sim(ctx);
+                        // İstasyon kaydı yoksa pencere açılmaz; iletide yazar.
+                        self.observed.show |= self.observed.has_data();
+                    }
                 }
                 Err(TryRecvError::Empty) => {
                     ctx.request_repaint_after(std::time::Duration::from_millis(150));
@@ -262,6 +271,18 @@ impl SeismiraApp {
                             .clicked()
                         {
                             apply = st.selected.map(|i| st.list[i].clone());
+                            st.compare_after = false;
+                        }
+                        // Gözlem (ShakeMap istasyonları) yalnız USGS'de.
+                        let sel = st.selected.map(|i| &st.list[i]);
+                        if sel.is_some_and(|q| q.detail.is_some())
+                            && ui
+                                .add_enabled(!busy, egui::Button::new(t("real-compare")))
+                                .on_hover_text(t("real-compare-tip"))
+                                .clicked()
+                        {
+                            apply = sel.cloned();
+                            st.compare_after = true;
                         }
                         if busy {
                             ui.spinner();
@@ -454,6 +475,9 @@ impl SeismiraApp {
         if n_stations > 0 {
             msg.push(' ');
             msg.push_str(&lang.t_args("real-stations", &[("n", lang.num(n_stations as f64, 0))]));
+        } else if self.real.compare_after {
+            msg.push(' ');
+            msg.push_str(&lang.t("real-no-stations"));
         }
         self.real.msg = Some(msg);
     }

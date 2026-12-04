@@ -679,6 +679,15 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 - Pencere: istasyon sayısı (model sınırı içinde), ortalama ΔI (gözlem −
   tahmin, JMA birimi), |ΔI| < 1 oranı, ln PGV saçılımı, kısa yorum
   (|ΔI| ≤ 0,3 doğrulama ölçütü), mesafe dilimleri, istasyon listesi.
+- Sadeleştirme (2026-12-04; kullanıcı ilk sürümü "fazla karmaşık" buldu,
+  2026-11-27): Gerçek depremler penceresinde USGS depremi seçilince
+  "Yükle ve karşılaştır" tek düğmesi: aktarır, simülasyonu başlatır,
+  istasyon kaydı varsa bu pencereyi açar (yoksa iletide "kayıt yok").
+  Pencerede önce tek cümlelik yargı (gerçek sarsıntı tahminden güçlü /
+  zayıf / ortalamada uyumlu; eşik ±0,3) + bir satır (ortalama fark, |ΔI|
+  < 1 oranı), harita işaretleri ve açıklaması; sayılar, ölçüt notu,
+  mesafe dilimleri, istasyon listesi ve yöntem "Ayrıntılar" altında
+  (kapalı). Simülasyon başlamamışsa pencerede "Simülasyonu başlat".
 - Harita (varsayılan açık, pencereden kapatılır): |ΔI| < 0,5 içi boş beyaz
   daire; ΔI ≥ 0,5 turuncu-kırmızı yukarı üçgen (gözlem daha güçlü);
   ΔI ≤ −0,5 mavi aşağı üçgen (gözlem daha zayıf). Biçim + renk (renk tek
