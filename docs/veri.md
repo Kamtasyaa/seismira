@@ -109,8 +109,9 @@ Lisans kuralları:
   dağıtılabilir; 第5条2項: verinin olduğu gibi (biçim dönüştürülmüş dahil)
   kopyasının dağıtımı yasak; ürün SATILACAKSA j-shis@bosai.go.jp'ye
   başvurulur. 第4条: atıf (表層地盤データ記述ファイル規約'ndaki kaynaklar).
-  Bizim vs30.sras'ımız mozaikten yeniden örneklenmiş, kuantalanmış bir
-  üründür (işlenmiş); atıf data/SOURCES.toml'a eklendi.
+  Bizim vs30.sras'ımız mozaiğin 30″ ızgarasından (yeniden örnekleme
+  yapılmadan) kuantalanıp döşemelenmiş bir üründür (işlenmiş); atıf
+  data/SOURCES.toml'a eklendi.
 - Teyit (2026-12-04, J-SHIS 公開担当者, j-shis_a@bosai.go.jp): 2026-11-23
   tarihli e-postamızda anlatılan kullanım (mozaikten 30″ yeniden örnekleme +
   kuantalama, ham dosya yok, Wakamatsu & Matsuoka 2013 ve Matsuoka &
@@ -118,6 +119,10 @@ Lisans kuralları:
   (özel bir sorun yok). İstek: veriyi nasıl kullandığımızı gösteren bir
   belge (資料) daha sonra kendilerine gönderilecek. Atıf biçimi için ayrı
   bir istek belirtmediler; mevcut atıf kalır.
+- Kullanım belgesi GÖNDERİLDİ (2026-12-07, aynı yazışmaya yanıt): veri,
+  işleme (yeniden örnekleme YOK; 11-23 e-postasındaki "30″ yeniden
+  örnekleme" ifadesi bu yanıtta düzeltildi), kullanım, atıf, kaynak kod
+  bağlantısı + 2016 Kumamoto ekran görüntüsü.
 - Kumamoto şiddet doğrulaması (docs/dogrulama.md Faz 9) Vs30 kaynaklı
   sistematik sapma göstermedi (C − B = −0,02 ΔI).
 
