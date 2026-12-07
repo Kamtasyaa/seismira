@@ -3,6 +3,47 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.10
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.9'dan bu yana)**
+
+İyileştirmeler
+- Gözlemlerle karşılaştırma tek adımda: Veri → Gerçek depremler'de bir USGS
+  depremi seçip "Yükle ve karşılaştır"a basınca deprem senaryoya aktarılır,
+  simülasyon başlar ve karşılaştırma penceresi açılır. Pencere önce kısa bir
+  sonuç cümlesi gösterir; istasyon ayrıntıları katlıdır.
+- Ölçülmüş istasyon kaydı olmayan depremlerde (çoğunlukla açık deniz)
+  "Yükle ve karşılaştır" kapalıdır ve yanında nedeni yazar.
+- Kandilli kataloğu: sonuçlar bilgisayarda saklanır; aynı ya da daha dar
+  bir arama (ör. aynı yıllar, daha büyük büyüklük) anında gelir. Beklerken
+  geçen süre görünür, arama İptal edilebilir, "Yeniden getir" ile tazelenir.
+
+Belgeler
+- KURULUM.txt: Windows'ta çift tıklayarak açma ve açılış bekçisi anlatıldı.
+- Japonya zemin verisi (J-SHIS, NIED): kullanım izni teyit edildi.
+
+**Changes since v0.1.9**
+
+Improvements
+- Comparison with observations in one step: in Data → Real earthquakes,
+  pick a USGS earthquake and press "Load and compare"; the earthquake is
+  loaded as the scenario, the simulation starts and the comparison window
+  opens. The window leads with a one-sentence verdict; station details are
+  collapsed.
+- For earthquakes without recorded station data (mostly offshore), "Load
+  and compare" is disabled and the reason is shown next to it.
+- Kandilli catalogue: results are stored on your computer; the same or a
+  narrower search (e.g. same years, higher magnitude) returns instantly.
+  While waiting, the elapsed time is shown, the search can be cancelled,
+  and "Fetch again" refreshes it.
+
+Documentation
+- KURULUM.txt: opening by double-click on Windows and the start-up guard.
+- Japan site data (J-SHIS, NIED): permission for use confirmed.
+
 ## v0.1.9
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
