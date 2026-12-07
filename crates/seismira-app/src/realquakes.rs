@@ -504,12 +504,7 @@ pub fn fetch_detail(detail_url: &str) -> Result<Detail, String> {
         planes: nodal_planes(&v),
         ..Detail::default()
     };
-    let shakemap = v["properties"]["products"]["shakemap"]
-        .as_array()
-        .and_then(|a| {
-            a.iter()
-                .max_by_key(|m| m["preferredWeight"].as_i64().unwrap_or(0))
-        });
+    let shakemap = preferred_shakemap(&v);
     let url = |name: &str| {
         shakemap
             .and_then(|m| m["contents"][name]["url"].as_str())
@@ -528,6 +523,42 @@ pub fn fetch_detail(detail_url: &str) -> Result<Detail, String> {
         }
     }
     Ok(d)
+}
+
+/// Ayrıntı GeoJSON'unda tercih edilen ShakeMap ürünü (en yüksek
+/// `preferredWeight`).
+fn preferred_shakemap(v: &serde_json::Value) -> Option<&serde_json::Value> {
+    v["properties"]["products"]["shakemap"]
+        .as_array()
+        .and_then(|a| {
+            a.iter()
+                .max_by_key(|m| m["preferredWeight"].as_i64().unwrap_or(0))
+        })
+}
+
+/// ShakeMap'te ölçülmüş (aletsel) istasyon kaydı var mı? ShakeMap ürün
+/// özelliği `maxpgv` istasyonlardan gelir, `maxpgv-grid` ise kestirilen
+/// ızgaradan: istasyon yoksa `maxpgv` "nan" yazılır (ör. us6000ufvn, açık
+/// deniz; us6000uei4 Meksika'da 7.504, 2026-12-07 USGS ayrıntı akışında
+/// görüldü). ShakeMap hiç yoksa `Some(false)`; alan yoksa bilinmez (`None`).
+pub fn shakemap_has_stations(v: &serde_json::Value) -> Option<bool> {
+    let Some(m) = preferred_shakemap(v) else {
+        return Some(false);
+    };
+    let s = m["properties"]["maxpgv"].as_str()?;
+    Some(
+        s.trim()
+            .parse::<f64>()
+            .is_ok_and(|x| x.is_finite() && x > 0.0),
+    )
+}
+
+/// Seçilen USGS depremi için yalnız ayrıntı GeoJSON'unu alıp istasyon
+/// kaydı olup olmadığına bakar ("Yükle ve karşılaştır" düğmesi için).
+pub fn check_stations(detail_url: &str) -> Result<Option<bool>, String> {
+    let text = get(detail_url)?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    Ok(shakemap_has_stations(&v))
 }
 
 /// ShakeMap `stationlist.json` (GeoJSON): aletsel ("seismic") istasyonların
@@ -1018,6 +1049,42 @@ pub fn format_utc(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// USGS ayrıntı akışındaki ShakeMap `maxpgv` alanı (2026-12-07):
+    /// açık denizde "nan", istasyonlu depremde sayı.
+    #[test]
+    fn shakemap_station_flag() {
+        let j = |maxpgv: &str| -> serde_json::Value {
+            serde_json::from_str(&format!(
+                r#"{{"properties":{{"products":{{"shakemap":[
+                    {{"preferredWeight":1,"properties":{{"maxpgv":"nan"}}}},
+                    {{"preferredWeight":5,"properties":{{"maxpgv":"{maxpgv}","maxpgv-grid":"23.8"}}}}
+                ]}}}}}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(shakemap_has_stations(&j("nan")), Some(false));
+        assert_eq!(shakemap_has_stations(&j("7.504")), Some(true));
+        let none: serde_json::Value =
+            serde_json::from_str(r#"{"properties":{"products":{}}}"#).unwrap();
+        assert_eq!(shakemap_has_stations(&none), Some(false));
+        let unknown: serde_json::Value =
+            serde_json::from_str(r#"{"properties":{"products":{"shakemap":[{"properties":{}}]}}}"#)
+                .unwrap();
+        assert_eq!(shakemap_has_stations(&unknown), None);
+    }
+
+    /// Canlı: açık deniz (istasyonsuz) ve Meksika (istasyonlu) depremleri.
+    /// `cargo test -p seismira-app -- --ignored canli_istasyon`
+    #[test]
+    #[ignore = "internet gerekir"]
+    fn canli_istasyon_denetimi() {
+        let u = |id: &str| {
+            format!("https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/{id}.geojson")
+        };
+        assert_eq!(check_stations(&u("us6000ufvn")).unwrap(), Some(false));
+        assert_eq!(check_stations(&u("us6000uei4")).unwrap(), Some(true));
+    }
 
     /// Önbellek dosya adı gidip gelir; geniş sorgu darını karşılar.
     #[test]

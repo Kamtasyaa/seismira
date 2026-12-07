@@ -11,6 +11,7 @@ use super::SeismiraApp;
 use crate::realquakes::{self, Geometry, RealQuake, Source};
 use eframe::egui::{self, RichText};
 use seismira_core::quake::{FaultType, Quake, Setting, limits};
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 type Fetch = Result<realquakes::Fetched, String>;
@@ -35,6 +36,11 @@ pub(super) struct RealState {
     /// ("Yükle ve karşılaştır", tek düğme).
     compare_after: bool,
     msg: Option<String>,
+    /// USGS olay kimliği → ShakeMap istasyon kaydı var mı (`None`:
+    /// bilinmiyor, düğme açık kalır).
+    stations: HashMap<String, Option<bool>>,
+    /// Süren istasyon denetimi: (olay kimliği, kanal).
+    checking: Option<(String, Receiver<Option<bool>>)>,
 }
 
 impl Default for RealState {
@@ -53,6 +59,8 @@ impl Default for RealState {
             applying: None,
             compare_after: false,
             msg: None,
+            stations: HashMap::new(),
+            checking: None,
         }
     }
 }
@@ -101,6 +109,18 @@ impl SeismiraApp {
                     ctx.request_repaint_after(std::time::Duration::from_millis(150));
                 }
                 Err(_) => self.real.applying = None,
+            }
+        }
+        if let Some((id, rx)) = &self.real.checking {
+            match rx.try_recv() {
+                Ok(has) => {
+                    self.real.stations.insert(id.clone(), has);
+                    self.real.checking = None;
+                }
+                Err(TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(150));
+                }
+                Err(_) => self.real.checking = None,
             }
         }
         let mut open = self.real.show;
@@ -273,16 +293,32 @@ impl SeismiraApp {
                             apply = st.selected.map(|i| st.list[i].clone());
                             st.compare_after = false;
                         }
-                        // Gözlem (ShakeMap istasyonları) yalnız USGS'de.
+                        // Gözlem (ShakeMap istasyonları) yalnız USGS'de; seçilince
+                        // istasyon kaydı olup olmadığı arka planda denetlenir.
                         let sel = st.selected.map(|i| &st.list[i]);
-                        if sel.is_some_and(|q| q.detail.is_some())
-                            && ui
-                                .add_enabled(!busy, egui::Button::new(t("real-compare")))
-                                .on_hover_text(t("real-compare-tip"))
-                                .clicked()
-                        {
-                            apply = sel.cloned();
-                            st.compare_after = true;
+                        if let Some(q) = sel.filter(|q| q.detail.is_some()) {
+                            let checking = st.checking.as_ref().is_some_and(|(id, _)| *id == q.id);
+                            let none = st.stations.get(&q.id) == Some(&Some(false));
+                            let b = ui.add_enabled(
+                                !busy && !checking && !none,
+                                egui::Button::new(t("real-compare")),
+                            );
+                            let b = if none {
+                                b.on_disabled_hover_text(t("real-no-stations-tip"))
+                            } else {
+                                b.on_hover_text(t("real-compare-tip"))
+                            };
+                            if b.clicked() {
+                                apply = Some(q.clone());
+                                st.compare_after = true;
+                            }
+                            if checking {
+                                ui.spinner();
+                                ui.label(RichText::new(t("real-checking-stations")).small().weak());
+                            } else if none {
+                                ui.label(RichText::new(t("real-stations-none")).small().weak())
+                                    .on_hover_text(t("real-no-stations-tip"));
+                            }
                         }
                         if busy {
                             ui.spinner();
@@ -313,6 +349,36 @@ impl SeismiraApp {
             self.real.loading = Some(rx);
             self.real.loading_since = Some(std::time::Instant::now());
             self.real.msg = None;
+        }
+        // Seçilen USGS depremi: istasyon kaydı denetimi (bir kez, arka planda).
+        let check = self
+            .real
+            .selected
+            .and_then(|i| self.real.list.get(i))
+            .and_then(|q| {
+                let url = q.detail.clone()?;
+                let known = self.real.stations.contains_key(&q.id);
+                let running = self
+                    .real
+                    .checking
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == q.id);
+                (!known && !running).then(|| (q.id.clone(), url))
+            });
+        if let Some((id, url)) = check {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let c = ctx.clone();
+            let _ = std::thread::Builder::new()
+                .name("istasyon-denetimi".into())
+                .spawn(move || {
+                    let has = realquakes::check_stations(&url).unwrap_or_else(|e| {
+                        log::warn!("ShakeMap istasyon denetimi yapılamadı: {e}");
+                        None
+                    });
+                    let _ = tx.send(has);
+                    c.request_repaint();
+                });
+            self.real.checking = Some((id, rx));
         }
         if let Some(q) = apply {
             // USGS: moment tensörü ayrıntıdan (arka planda); EMSC: yok.
