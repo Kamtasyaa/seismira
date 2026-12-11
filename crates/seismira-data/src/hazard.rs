@@ -114,3 +114,88 @@ pub fn run(csv_path: &Path, out: &Path) -> Result<()> {
     );
     Ok(())
 }
+
+/// `hazard-gem` komutu: GEM Küresel Sismik Tehlike Haritası 2023.1
+/// (PGA, 50 yılda %10, referans kaya Vs30 760–800 m/s; Zenodo
+/// doi:10.5281/zenodo.8409647, CC BY-NC-SA 4.0) GeoTIFF'inden tek katmanlı
+/// `.shaz`. Kaynak 3′ (0,05°) ızgara; 2×2 blokların ortalamasıyla 0,1°'ye
+/// indirilir (ESHM20 ile aynı adım; GEM README'sine göre raster zaten ~6 km
+/// aralıklı noktalardan ters uzaklık ağırlıklı ara değerle üretilmiş).
+/// Düğüm = blok merkezi. Kaynağın dikey adımı 0,0499967° (89,99°K…60°G,
+/// 3000 satır): düğüm enlemleri tekdüze 0,1° varsayıldığında kayma en çok
+/// 0,01° (~1 km; docs/veri.md "GEM küresel tehlike"). Kaynakta nodata =
+/// deniz ya da model dışı (ör. Grönland); 0 = karada çok düşük tehlike
+/// (Berlin, Moskova, Sahra; poster rengi "0,00–0,01"). Nodata hücreler
+/// ortalamaya girmez; dördü de nodata ise düğüm boş. Ortalaması 0 olan dolu
+/// düğüm en küçük koda (0,0001 g) yazılır: "kapsamda, çok düşük" ile
+/// "veri yok" ayrı kalır.
+pub fn run_gem(tif: &Path, out: &Path) -> Result<()> {
+    use crate::geotiff::GeoTiff;
+    let mut src = GeoTiff::open(tif)?;
+    let (w, h) = src.size();
+    anyhow::ensure!(
+        w % 2 == 0 && h % 2 == 0,
+        "ızgara 2×2 bloklara bölünmüyor: {w} × {h}"
+    );
+    let step = src.cell * 2.0;
+    let (nx, ny) = (w / 2, h / 2);
+    let grid = Grid {
+        west: src.west + step / 2.0,
+        south: src.north - f64::from(h) * src.cell_y + step / 2.0,
+        step,
+        nx,
+        ny,
+    };
+    let mut vals = vec![f32::NAN; nx as usize * ny as usize];
+    let mut rows = vec![f32::NAN; w as usize * 2];
+    let (mut filled, mut max, mut zero) = (0usize, 0f32, 0usize);
+    for by in 0..ny {
+        src.rows(by * 2, 2, &mut rows)?;
+        // Kaynak satır 0 kuzey; ızgara satırı 0 güney.
+        let gy = (ny - 1 - by) as usize;
+        for bx in 0..nx as usize {
+            let (mut s, mut n) = (0f32, 0u32);
+            for v in [
+                rows[bx * 2],
+                rows[bx * 2 + 1],
+                rows[w as usize + bx * 2],
+                rows[w as usize + bx * 2 + 1],
+            ] {
+                if v.is_finite() && v >= 0.0 {
+                    s += v;
+                    n += 1;
+                    if v == 0.0 {
+                        zero += 1;
+                    }
+                }
+            }
+            if n > 0 {
+                let m = s / n as f32;
+                vals[gy * nx as usize + bx] = m.max(f32::MIN_POSITIVE);
+                filled += 1;
+                max = max.max(m);
+            }
+        }
+    }
+    let info = LayerInfo {
+        period: 0.0,
+        annual_poe: 0.002103,
+    };
+    let mut f = std::io::BufWriter::new(std::fs::File::create(out)?);
+    hazard::write(
+        grid,
+        &[(info, vals)],
+        |raw| zstd::bulk::compress(raw, 19),
+        &mut f,
+    )?;
+    drop(f);
+    println!(
+        "ızgara {nx}×{ny} (adım {step}°, batı {:.3}, güney {:.3}); dolu düğüm {filled}, \
+         en büyük {max:.3} g, sıfır kaynak hücre {zero}; {} ({} bayt)",
+        grid.west,
+        grid.south,
+        out.display(),
+        std::fs::metadata(out)?.len()
+    );
+    Ok(())
+}

@@ -1280,3 +1280,18 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
 - Olasılık: 50 yılda p ↔ yıllık λ, Poisson: p = 1 − exp(−λ·50); yıllık
   0,002103 → %10 (475 yıl), 0,000399999 → %1,98 (2 500 yıl); test
   `olasilik_donusumu`.
+
+### GEM küresel tehlike haritası (2026-12-11)
+
+- ESHM20 kapsamı dışı (ve içi) için GEM Global Seismic Hazard Map 2023.1:
+  ulusal / bölgesel PSHA modellerinin OpenQuake ile yeniden hesaplanıp
+  sınırlarda düzleştirilerek birleştirilmesi (Pagani vd. 2018 yöntemi;
+  Zenodo doi:10.5281/zenodo.8409647). Tek katman: PGA, 50 yılda %10
+  (yıllık 0,002103), referans kaya Vs30 760–800 m/s. Uygulama yine PSHA
+  HESAPLAMAZ; aynı `.shaz` biçimi ve aynı ara değer kuralları (veri ve
+  dönüşüm: docs/veri.md "GEM küresel tehlike").
+- Avrupa ve Türkiye'de iki harita yan yana seçilebilir; farklar iki ayrı
+  modelin farkıdır (karşılaştırma: docs/dogrulama.md "GEM küresel tehlike
+  haritası"). Varsayılan seçim yok (katman kapalı başlar).
+- Test: `gem_kuresel_harita` (depodaki dosya; kaynak rasterdan okunan
+  değerler, kapsam dışı / deniz boş, 180° çevresi).

@@ -57,7 +57,8 @@ data/exposure/esrm20.sexp`.
 
 9. (`--gem`) GEM paketi (Faz 9; CC BY-NC-SA 4.0, ticari kullanım yok, AYRI
    paket): scripts/fetch_gem.py (~96 MB) + `seismira-data gem` →
-   data/gem/gem.svul (2,6 MB, ~10 s). Avrupa dışı bölgelerde ortalama
+   data/gem/gem.svul (2,6 MB, ~10 s); silinmişse küresel tehlike haritası
+   scripts/fetch_gem_hazard.py (34,6 MB) → data/gem/gshm2023.shaz (depoda). Avrupa dışı bölgelerde ortalama
    yapısal hasar oranı için.
 
 10. Tehlike haritaları (ESHM20, CC BY 4.0): scripts/fetch_eshm20.py (EFEHR
@@ -230,6 +231,10 @@ def main() -> int:
                 "gem", "data/raw/gem", "data/regions/admin1.sras",
                 str(gem.relative_to(ROOT)),
             )
+        # GEM küresel tehlike haritası depoda durur; yalnız silinmişse.
+        if not (ROOT / "data" / "gem" / "gshm2023.shaz").exists():
+            run("cargo", "build", "--release", "-q", "-p", "seismira-data")
+            run(py, "scripts/fetch_gem_hazard.py")
     hazard = ROOT / "data" / "hazard" / "eshm20.shaz"
     if not hazard.exists():
         run(py, "scripts/fetch_eshm20.py")

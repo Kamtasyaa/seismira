@@ -272,6 +272,41 @@ mod tests {
         assert!((l2.poe_in(50.0) - 0.0198).abs() < 0.001);
     }
 
+    /// Depodaki GEM GSHM 2023.1 dosyası (`seismira-data hazard-gem`):
+    /// kaynak rasterdan (v2023_1_pga_475_rock_3min.tif) okunan değerlerle
+    /// tutarlı ve bilinen tehlike düzeyleriyle uyumlu (2026-12-11; ESHM20
+    /// karşılaştırması docs/dogrulama.md "GEM küresel tehlike").
+    #[test]
+    fn gem_kuresel_harita() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/gem/gshm2023.shaz");
+        let m = HazardMap::open(std::fs::read(path).expect("data/gem/gshm2023.shaz")).unwrap();
+        assert_eq!(
+            m.layers(),
+            vec![LayerInfo {
+                period: 0.0,
+                annual_poe: 0.002103
+            }]
+        );
+        assert_eq!((m.grid.nx, m.grid.ny), (3600, 1500));
+        let v = |lon, lat| m.value(0, lon, lat);
+        // Yüksek tehlike: Tokyo, Lima, İzmir; düşük: Paris; çok düşük ama
+        // kapsamda: Berlin; kapsam dışı: Grönland; deniz: Atlantik.
+        let near = |x: Option<f64>, want: f64| {
+            let x = x.expect("değer yok");
+            assert!((x - want).abs() < want * 0.1 + 0.005, "{x} ≠ {want}");
+        };
+        near(v(139.69, 35.69), 0.61);
+        near(v(-77.04, -12.05), 0.58);
+        near(v(27.14, 38.42), 0.63);
+        near(v(28.98, 41.01), 0.38);
+        assert!(v(2.35, 48.85).unwrap() < 0.02);
+        assert!(v(13.4, 52.52).unwrap() < 0.002);
+        assert!(v(-42.0, 72.0).is_none());
+        assert!(v(-30.0, 30.0).is_none());
+        // 180° meridyeninin iki yanı (Fiji, ~178° D / −178°).
+        assert!(v(179.9, -17.0).is_some() || v(-179.9, -17.0).is_some());
+    }
+
     #[test]
     fn yaz_oku_ara_deger() {
         let grid = Grid {

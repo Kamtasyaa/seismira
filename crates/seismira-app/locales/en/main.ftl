@@ -634,7 +634,7 @@ batch-col-max = Highest Shindo
 batch-whole-note = * Rupture is the whole fault: the fault is short for this magnitude (a longer rupture would be needed).
 batch-cities = Most affected cities (by mean)
 batch-col-city = City
-batch-method = Scenarios are equally weighted; this is NOT a probability (exceedance) calculation. How often earthquakes occur is not taken into account; probabilistic hazard maps (ESHM20) are the next step. Places outside the model limit of a scenario count as unshaken in that scenario.
+batch-method = Scenarios are equally weighted; this is NOT a probability (exceedance) calculation. How often earthquakes occur is not taken into account; for probabilistic hazard see View → Hazard map (ESHM20, GEM). Places outside the model limit of a scenario count as unshaken in that scenario.
 
 # Metin kutusu sağ tık menüsü
 edit-cut = Cut
@@ -642,12 +642,16 @@ edit-copy = Copy
 edit-paste = Paste
 edit-select-all = Select all
 
-# Tehlike haritası (ESHM20)
-menu-hazard = Hazard map (ESHM20)
+# Tehlike haritası (ESHM20, GEM)
+menu-hazard = Hazard map
 hazard-off = Off
 hazard-layer = { $imt }, { $p }% in 50 years ({ $rp } years)
 hazard-legend-title = Hazard (rock, Vs30 800 m/s): { $layer }, g
 hazard-credit = ESHM20, Danciu et al. (2021), EFEHR, doi:10.12686/a15, CC BY 4.0
+hazard-src-eshm20 = ESHM20 · Europe and Türkiye
+hazard-src-gem = GEM 2023.1 · whole world
+hazard-legend-title-gem = Hazard (rock, Vs30 760–800 m/s): { $layer }, g
+hazard-credit-gem = GEM Global Seismic Hazard Map 2023.1, Johnson et al. (2023), GEM Foundation, doi:10.5281/zenodo.8409647, CC BY-NC-SA 4.0
 spectrum-legend-uhs = ESHM20 rock, { $p }% in 50 years
 spectrum-uhs-note = ESHM20 curves are the probabilistic hazard at this point (from all possible earthquakes in the region, reference rock Vs30 800 m/s; Danciu et al. 2021, CC BY 4.0). The scenario curve is one earthquake on this site's soil.
 spectrum-hover-uhs =  · ESHM20 { $p }%: { $v } g

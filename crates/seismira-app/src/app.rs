@@ -506,6 +506,8 @@ pub struct SeismiraApp {
     batch: batch_ui::BatchState,
     /// ESHM20 tehlike haritaları (CC BY 4.0); yoksa `None`.
     hazard_data: Option<Arc<hazard_ui::Hazard>>,
+    /// GEM küresel tehlike haritası (`data/gem/gshm2023.shaz`).
+    hazard_gem: Option<Arc<hazard_ui::Hazard>>,
     /// Tehlike haritası katmanı ([`hazard_ui`]).
     hazard: hazard_ui::HazardState,
     /// Koyu / açık tema (Görünüm → Tema; oturumluk, her açılışta koyu).
@@ -661,10 +663,9 @@ impl SeismiraApp {
                 .inspect_err(|e| log::info!("yol ağı verisi yok: {e}"))
                 .ok()
         });
-        // ESHM20 tehlike haritaları (~1,5 MB, belleğe eşlenir; katmanlar
-        // ilk kullanımda açılır).
-        let hazard_data = {
-            let path = paths::data_dir().join("hazard").join("eshm20.shaz");
+        // Tehlike haritaları: ESHM20 (~1,8 MB) ve GEM küresel (~1,4 MB);
+        // belleğe eşlenir, katmanlar ilk kullanımda açılır.
+        let open_hazard = |path: std::path::PathBuf| {
             std::fs::File::open(&path)
                 .and_then(|f| {
                     // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
@@ -676,6 +677,8 @@ impl SeismiraApp {
                 .inspect_err(|e| log::info!("{}: {e} (tehlike haritası yok)", path.display()))
                 .ok()
         };
+        let hazard_data = open_hazard(paths::data_dir().join("hazard").join("eshm20.shaz"));
+        let hazard_gem = open_hazard(paths::data_dir().join("gem").join("gshm2023.shaz"));
         let stable_path = paths::data_dir().join("regions").join("stable.sout");
         let stable = std::fs::File::open(&stable_path)
             .and_then(|f| {
@@ -767,13 +770,14 @@ impl SeismiraApp {
             roads: Default::default(),
             batch: Default::default(),
             hazard_data,
+            hazard_gem,
             theme_mode,
             // `SEISMIRA_HAZARD=<katman>`: tehlike katmanını açık başlatır
             // (ekran görüntüsü / deneme).
             hazard: hazard_ui::HazardState {
                 layer: std::env::var("SEISMIRA_HAZARD")
                     .ok()
-                    .and_then(|v| v.parse().ok()),
+                    .and_then(|v| hazard_ui::parse_selection(&v)),
                 ..Default::default()
             },
             damage: None,

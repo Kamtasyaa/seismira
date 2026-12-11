@@ -1292,3 +1292,32 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
   Ligurya, Alboran, Levant içeride; Biskay, Cádiz, Portekiz, Kızıldeniz,
   Hazar dışarıda).
 
+
+## GEM küresel tehlike haritası: ESHM20 ile karşılaştırma (2026-12-11)
+
+PGA, 50 yılda %10, kaya; aynı 0,1° düğümde (en yakın düğüm, g). GEM
+2023.1'in Avrupa / Türkiye bölümü ESHM20'den farklı model sürümlerine
+dayanabilir; bu bir "doğru / yanlış" testi değil, dönüşümün (ızgara,
+kuantalama, yön) tutarlılık denetimi.
+
+| Yer | GEM 2023.1 | ESHM20 | Oran |
+|---|---|---|---|
+| İstanbul | 0,378 | 0,408 | 0,93 |
+| İzmit | 0,496 | 0,416 | 1,19 |
+| İzmir | 0,632 | 0,660 | 0,96 |
+| Erzincan | 0,622 | 0,537 | 1,16 |
+| Kahramanmaraş | 0,378 | 0,327 | 1,15 |
+| Ankara | 0,163 | 0,148 | 1,10 |
+| Konya | 0,128 | 0,107 | 1,20 |
+| Atina | 0,250 | 0,248 | 1,01 |
+| Roma | 0,110 | 0,090 | 1,23 |
+| Paris | 0,0075 | 0,0039 | — (çok düşük) |
+| Berlin | ≤ 0,0001 (kaynakta 0) | 0,0011 | — |
+
+- Sonuç: Türkiye ve Yunanistan'da fark %±25 içinde, yön tutarlı (yüksek
+  tehlikeli yerler iki haritada da yüksek); dönüşümde kayma ya da ters
+  çevirme yok. Kapsam dışında (ESHM20 yok) makul değerler: Tokyo 0,61,
+  Lima 0,58, Katmandu 0,44, San Francisco 0,45, Tahran 0,40, Wellington
+  0,43, Santiago 0,42, Mexico City 0,22 g; Grönland ve okyanus boş.
+- Birim testi `gem_kuresel_harita` bu değerlerin bir kısmını (±%10)
+  sabitler.

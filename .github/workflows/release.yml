@@ -96,12 +96,18 @@ jobs:
           for f in data/SOURCES.toml data/regions/stable.sout data/scenarios/scenarios.json \
               data/districts/districts_tr.sras data/districts/districts_tr.sreg \
               data/districts/districts_tr.sout data/districts/LISANS.txt \
-              data/lines/tr.slin data/lines/LISANS.txt; do
+              data/lines/tr.slin data/lines/LISANS.txt data/gem/gshm2023.shaz; do
             mkdir -p "dist/common/$(dirname "$f")"
             cp "$f" "dist/common/$f"
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
               && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           done
+          # GEM klasörünün lisans notu (küresel tehlike haritası eklendi,
+          # v0.1.11): depodaki güncel metin paketteki eskisinin yerine geçer.
+          f=data/gem/LISANS.txt
+          cp packaging/data-notices/gem-LISANS.txt "dist/common/$f"
+          (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
+            && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           (cd dist/common && sha256sum --check --quiet data/MANIFEST.sha256)
           cp -r assets dist/common/
           cp LICENSE packaging/KURULUM.txt dist/common/

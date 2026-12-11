@@ -556,6 +556,39 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
 - Biçim `.shaz` (seismira_core::hazard): katman başına zstd u16 (1·10⁻⁴ g),
   ~90 KB / katman.
 
+## GEM küresel tehlike haritası (2026-12-11)
+
+- Amaç: Avrupa ve Türkiye dışında olasılıksal tehlike (README "Yüksek
+  öncelik"). ESHM20 kararıyla aynı: yeniden hesaplama yok, resmi hazır harita.
+- Kaynak: GEM Global Seismic Hazard Map v2023.1.0, Zenodo kaydı 8409647
+  (doi:10.5281/zenodo.8409647, 2023-10-13), dosya
+  GEM-GSHM_PGA-475y-rock_v2023.zip (34,6 MB, SHA256 b06fbc4d…b41f).
+  Yalnız tek katman: PGA, 50 yılda %10 (475 yıl), referans kaya Vs30
+  760–800 m/s. Raster, ~6 km aralıklı hesap noktalarından ters uzaklık
+  ağırlıklı ara değerle üretilmiş (arşivdeki README.txt).
+- Lisans: CC BY-NC-SA 4.0 (Zenodo kaydının lisans alanı + arşivdeki
+  LICENSE.txt ve README.txt, 2026-12-11 okundu). GEM ürün sayfasında
+  poster/PNG için CC BY-SA 4.0 da geçiyor; raster için esas alınan
+  NC-SA. → Ticari kullanım YOK: `data/gem/` klasöründe (gem.svul ile aynı
+  ayrım, CLAUDE.md Bölüm 12–13), lisans notu packaging/data-notices/
+  gem-LISANS.txt. Ticari kullanım için GEM'le ayrı sözleşme gerekir.
+- Kaynak ızgarası: 7200 × 3000, f64, batı −180°, kuzey 89,99°, yatay adım
+  0,05°, dikey adım 0,0499967° (yani 89,99°K…60,00°G; tam kare değil).
+  Nodata (1,8·10³⁰⁸) = deniz ya da kapsam dışı (Grönland); 0 = karada çok
+  düşük tehlike (Berlin, Moskova, Sahra; posterde "0,00–0,01" sınıfı).
+- Dönüşüm (`seismira-data hazard-gem`, scripts/fetch_gem_hazard.py): 2×2
+  blok ortalamasıyla 0,1° (3600 × 1500, düğüm = blok merkezi, batı
+  −179,95°, güney −59,95°). Dikey adım tekdüze 0,1° sayıldığından düğüm
+  enlemindeki kayma en çok 0,01° (~1 km). Kaynaktaki 0 en küçük koda
+  (1·10⁻⁴ g) yazıldı: "kapsamda, çok düşük" ile "veri yok" ayrı kalır.
+  Çıktı data/gem/gshm2023.shaz, 1,4 MB; veri paketi data-v0.3.0'dan sonra
+  geldiği için DEPODA durur, sürüm iş akışı pakete ekler (.github/
+  workflows/release.yml).
+- Uygulamada: Görünüm → Tehlike haritası → "GEM 2023.1 · tüm dünya". Renk
+  sınıfları ESHM20 ile aynı (karşılaştırılabilsin diye; GEM'in poster
+  paleti önerilir ama zorunlu değil). Spektrum penceresindeki eş tehlike
+  spektrumu yalnız ESHM20'den (GEM'de tek periyot var).
+
 ## Kandilli Rasathanesi (KOERI, Boğaziçi Üniversitesi) yanıtı (2026-11-30)
 
 Kullanıcının veri isteğine e-posta yanıtı (özet; e-postadaki FTP kullanıcı

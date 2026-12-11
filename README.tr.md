@@ -45,8 +45,9 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
   kapanmaları ve hastaneye erişim, zemin yenilmesi ve tsunami tek
   senaryoda.
 - **Mühendis ve öğrenciler için araçlar.** TBDY-2018 tasarım spektrumuyla
-  tepki spektrumu, spektruma uyumlu yapay kayıt, ESHM20 tehlike haritası,
-  GeoTIFF / CSV / GeoJSON dışa aktarma ve yazdırılabilir rapor.
+  tepki spektrumu, spektruma uyumlu yapay kayıt, ESHM20 ve GEM küresel
+  tehlike haritaları, GeoTIFF / CSV / GeoJSON dışa aktarma ve
+  yazdırılabilir rapor.
 
 ## Özellikler
 
@@ -99,9 +100,11 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
   rastgele fazlı kayıt (ETABS / SAP2000 için zaman–ivme .txt). Eğitim ve
   ön inceleme içindir; TBDY-2018 2.5.1 gereği tasarımda gerçek kayıtlar
   önceliklidir.
-- **Tehlike haritası (ESHM20):** Avrupa ve Türkiye için 50 yılda %10 ve
-  %2 aşılma olasılıklı PGA ve spektral ivme; tepki spektrumunda eş
-  tehlike spektrumu.
+- **Tehlike haritası (ESHM20, GEM):** Avrupa ve Türkiye için 50 yılda %10
+  ve %2 aşılma olasılıklı PGA ve spektral ivme (ESHM20); tepki
+  spektrumunda eş tehlike spektrumu. Tüm dünya için GEM Küresel Sismik
+  Tehlike Haritası 2023.1'den 50 yılda %10 PGA (ticari olmayan lisans,
+  ayrı klasörde).
 - **Toplu senaryo:** bir fay üzerinde büyüklük aralığında çok sayıda
   deprem, ortalama ve en kötü şiddet haritası.
 - **Kendi verin:** fay izi (GeoJSON), Vs30 zemin haritası (GeoTIFF) ve
@@ -184,8 +187,6 @@ Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
   spektrumu.
 - Gerçek depremler penceresine AFAD deprem listesi (kullanım izni
   istendi).
-- Avrupa ve Türkiye dışı için küresel olasılıksal tehlike (GEM küresel
-  tehlike haritası, ticari olmayan lisans).
 
 **Normal öncelik**
 

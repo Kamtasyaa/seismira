@@ -634,7 +634,7 @@ batch-col-max = En yüksek Shindo
 batch-whole-note = * Kırılma fayın tamamı: bu büyüklük için fay kısa (gerçekte daha uzun bir kırılma gerekir).
 batch-cities = En çok etkilenen şehirler (ortalamaya göre)
 batch-col-city = Şehir
-batch-method = Senaryolar eşit ağırlıklıdır; bu bir olasılık (aşılma) hesabı DEĞİLDİR. Depremlerin ne sıklıkla olduğu hesaba katılmaz; olasılıksal tehlike haritaları (ESHM20) sonraki adımda. Bir senaryonun model sınırı dışında kalan yerler o senaryoda sarsıntısız sayılır.
+batch-method = Senaryolar eşit ağırlıklıdır; bu bir olasılık (aşılma) hesabı DEĞİLDİR. Depremlerin ne sıklıkla olduğu hesaba katılmaz; olasılıksal tehlike için Görünüm → Tehlike haritası (ESHM20, GEM). Bir senaryonun model sınırı dışında kalan yerler o senaryoda sarsıntısız sayılır.
 
 # Metin kutusu sağ tık menüsü
 edit-cut = Kes
@@ -642,12 +642,16 @@ edit-copy = Kopyala
 edit-paste = Yapıştır
 edit-select-all = Tümünü seç
 
-# Tehlike haritası (ESHM20)
-menu-hazard = Tehlike haritası (ESHM20)
+# Tehlike haritası (ESHM20, GEM)
+menu-hazard = Tehlike haritası
 hazard-off = Kapalı
 hazard-layer = { $imt }, 50 yılda %{ $p } ({ $rp } yıl)
 hazard-legend-title = Tehlike (kaya zemin, Vs30 800 m/s): { $layer }, g
 hazard-credit = ESHM20, Danciu vd. (2021), EFEHR, doi:10.12686/a15, CC BY 4.0
+hazard-src-eshm20 = ESHM20 · Avrupa ve Türkiye
+hazard-src-gem = GEM 2023.1 · tüm dünya
+hazard-legend-title-gem = Tehlike (kaya zemin, Vs30 760–800 m/s): { $layer }, g
+hazard-credit-gem = GEM Küresel Sismik Tehlike Haritası 2023.1, Johnson vd. (2023), GEM Vakfı, doi:10.5281/zenodo.8409647, CC BY-NC-SA 4.0
 spectrum-legend-uhs = ESHM20 kaya, 50 yılda %{ $p }
 spectrum-uhs-note = ESHM20 eğrileri bu noktanın olasılıksal tehlikesidir (bölgedeki tüm olası depremlerden, referans kaya Vs30 800 m/s; Danciu vd. 2021, CC BY 4.0). Senaryo eğrisi ise bu noktanın zemininde tek bir depremin tahminidir.
 spectrum-hover-uhs =  · ESHM20 %{ $p }: { $v } g

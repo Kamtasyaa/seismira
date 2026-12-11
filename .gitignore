@@ -23,7 +23,10 @@
 /data/tsunami/
 
 # GEM paketi (CC BY-NC-SA 4.0; ayrı paket, ticari kullanım yok): scripts/prepare_data.py --gem.
-/data/gem/
+# İstisna: küresel tehlike haritası (1,4 MB) depoda durur, sürüm iş akışı
+# pakete ekler (veri paketi data-v0.3.0'dan sonra geldi).
+/data/gem/*
+!/data/gem/gshm2023.shaz
 
 __pycache__/
 

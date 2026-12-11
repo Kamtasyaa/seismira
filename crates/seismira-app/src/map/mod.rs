@@ -872,6 +872,19 @@ impl MapWidget {
         self.view.world_to_screen(rect, [x, p[1]])
     }
 
+    /// Görünür dünya kopyaları: (ilk kopya, kopya sayısı); bkz.
+    /// [`Self::to_screen_in_copy`].
+    pub fn world_copies(&self, rect: Rect) -> (i32, u32) {
+        self.view.copies(rect)
+    }
+
+    /// (boylam, enlem) → ekran, `k`. dünya kopyasında (boylam −180°'den
+    /// başlayarak sürekli; −180…180 dışı boylam da geçerli).
+    pub fn to_screen_in_copy(&self, rect: Rect, lonlat: (f64, f64), k: i32) -> Pos2 {
+        let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
+        self.view.world_to_screen(rect, [x + f64::from(k), y])
+    }
+
     /// (boylam, enlem) → ekran; görünüm merkezine en yakın dünya kopyasında.
     pub fn to_screen(&self, rect: Rect, lonlat: (f64, f64)) -> Pos2 {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);

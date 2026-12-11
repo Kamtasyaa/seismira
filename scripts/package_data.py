@@ -65,6 +65,7 @@ FILES = [
     # CC BY-NC-SA: ayrı klasör, kendi lisans notu; paket satılamaz (kullanıcı
     # kararı 2026-11-28, CLAUDE.md Bölüm 12–13).
     ("gem/gem.svul", "gem-exposure + gem-vulnerability"),
+    ("gem/gshm2023.shaz", "gem-hazard-gshm2023"),
     ("hazard/eshm20.shaz", "eshm20-hazard"),
 ]
 

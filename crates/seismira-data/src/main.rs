@@ -98,6 +98,9 @@ fn main() -> Result<()> {
             roads::run(&inputs, Path::new(out))
         }
         [cmd, csv, output] if cmd == "hazard" => hazard::run(Path::new(csv), Path::new(output)),
+        [cmd, tif, output] if cmd == "hazard-gem" => {
+            hazard::run_gem(Path::new(tif), Path::new(output))
+        }
         [cmd, gem, regions, output] if cmd == "gem" => {
             gem::run(Path::new(gem), Path::new(regions), Path::new(output))
         }

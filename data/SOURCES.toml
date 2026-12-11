@@ -234,6 +234,17 @@ snapshot = "gem/global_vulnerability_model commit 5974372ac3f4a99f25d0649eb030fb
 files = "data/gem/gem.svul (seismira-data gem; veri paketinde AYRI klasör)"
 
 [[dataset]]
+id = "gem-hazard-gshm2023"
+name = "GEM Küresel Sismik Tehlike Haritası 2023.1: PGA, 50 yılda %10 aşılma (475 yıl), referans kaya (Vs30 760–800 m/s)"
+url = "https://doi.org/10.5281/zenodo.8409647"
+license = "CC-BY-NC-SA-4.0"
+attribution = "Johnson, K., Villani, M., Bayliss, K., Brooks, C., Chandrasekhar, S., Chartier, T., Chen, Y.-S., Garcia-Pelaez, J., Gee, R., Styron, R., Rood, A., Simionato, M., Pagani, M. (2023). Global Seismic Hazard Map (v2023.1.0). GEM Foundation, Zenodo, doi:10.5281/zenodo.8409647."
+modified = true            # 3′ ızgara 2×2 blok ortalamasıyla 0,1°'ye indirildi (dikey adım 0,0499967° tekdüze 0,1° sayıldı, kayma ≤ 0,01°), 1·10⁻⁴ g'ye kuantalandı; kaynaktaki 0 (karada çok düşük) en küçük koda yazıldı
+license_checked = "2026-12-11"
+snapshot = "Zenodo kaydı 8409647 (v2023.1.0, 2023-10-13), GEM-GSHM_PGA-475y-rock_v2023.zip SHA256 b06fbc4d303ac735d9fcf464cff3b26c0ad16cec485ee0c465127278afd8b41f (scripts/fetch_gem_hazard.py)"
+files = "data/gem/gshm2023.shaz (seismira-data hazard-gem; veri paketinde GEM klasöründe + LISANS.txt, ticari kullanım yok; 1,4 MB, depoda)"
+
+[[dataset]]
 id = "usgs-slab2"
 name = "USGS Slab2: dalma-batma levha geometrisi (27 zon, levha yüzeyi derinliği)"
 url = "https://doi.org/10.5066/F7PV6JNV"

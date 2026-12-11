@@ -32,6 +32,8 @@ pub struct GeoTiff {
     pub west: f64,
     pub north: f64,
     pub cell: f64,
+    /// Dikey hücre boyu (derece); kare hücrede `cell` ile aynı.
+    pub cell_y: f64,
     pub lenient_chunks: u32,
 }
 
@@ -48,12 +50,22 @@ impl GeoTiff {
             scale.len() >= 2 && tie.len() >= 6,
             "GeoTIFF konum etiketleri eksik"
         );
+        // Hücreler kare olmalı. İstisna: GEM GSHM 2023.1 (0,05 × 0,0499967°,
+        // 89,99°K…60°G): ‰1'den küçük farkta kabul edilir, uyarı yazılır;
+        // dikey adım `cell_y`'de (çağıran kayma payını belgeler).
+        let rel = (scale[0] - scale[1]).abs() / scale[0];
         ensure!(
-            (scale[0] - scale[1]).abs() < 1e-12,
+            rel < 1e-3,
             "hücreler kare değil: {} × {}",
             scale[0],
             scale[1]
         );
+        if rel > 1e-12 {
+            println!(
+                "UYARI: hücreler tam kare değil: {} × {} (göreli fark {rel:.1e})",
+                scale[0], scale[1]
+            );
+        }
         ensure!(
             tie[0] == 0.0 && tie[1] == 0.0,
             "bağlama noktası (0,0) pikselinde değil"
@@ -106,6 +118,7 @@ impl GeoTiff {
             west,
             north,
             cell,
+            cell_y: scale[1],
             raw,
             offsets,
             counts,

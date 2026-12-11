@@ -46,7 +46,7 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
   scenario.
 - **Useful for engineers and students.** Response spectra with the
   TBDY-2018 design spectrum, spectrum-compatible synthetic records,
-  ESHM20 hazard, GeoTIFF / CSV / GeoJSON export and printable reports.
+  ESHM20 and GEM global hazard maps, GeoTIFF / CSV / GeoJSON export and printable reports.
 
 ## Features
 
@@ -101,9 +101,11 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
   spectrum or the TBDY spectrum, saved as time–acceleration .txt for
   ETABS / SAP2000. For education and preliminary studies only; TBDY-2018
   §2.5.1 gives priority to recorded ground motions in design.
-- **Hazard maps (ESHM20):** PGA and spectral acceleration with 10% and 2%
-  probability of exceedance in 50 years for Europe and Türkiye; uniform
-  hazard spectrum in the response-spectrum window.
+- **Hazard maps (ESHM20, GEM):** PGA and spectral acceleration with 10% and 2%
+  probability of exceedance in 50 years for Europe and Türkiye (ESHM20);
+  uniform hazard spectrum in the response-spectrum window. Worldwide PGA
+  with 10% in 50 years from the GEM Global Seismic Hazard Map 2023.1
+  (non-commercial licence, kept in a separate folder).
 - **Batch scenarios:** many earthquakes over a magnitude range on one
   fault, with mean and worst-case intensity maps.
 - **Your own data:** load a fault trace (GeoJSON), a Vs30 map (GeoTIFF) or
@@ -185,8 +187,6 @@ Planned features by priority; order and timing are not fixed.
   window.
 - AFAD earthquake list in the real-earthquakes window (permission
   requested).
-- Global probabilistic hazard outside Europe and Türkiye (GEM global
-  hazard map, non-commercial licence).
 
 **Normal priority**
 
