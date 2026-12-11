@@ -3,6 +3,34 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.1.11
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.10'dan bu yana)**
+
+Yeni özellikler
+- Tüm dünya için olasılıksal tehlike haritası: Görünüm → Tehlike haritası →
+  "GEM 2023.1 · tüm dünya". GEM Küresel Sismik Tehlike Haritası 2023.1'den
+  kaya zeminde 50 yılda %10 aşılma olasılıklı en büyük yer ivmesi (PGA,
+  475 yıl). Avrupa ve Türkiye için ESHM20 katmanları (8 şiddet ölçüsü,
+  %10 ve %2) aynen duruyor; iki harita aynı menüde, aynı renk ölçeğinde.
+  İmleç konumundaki değer sol altta yazar. Veri ticari olmayan lisanslıdır
+  (CC BY-NC-SA 4.0) ve diğer GEM verisiyle birlikte ayrı klasörde durur.
+
+**Changes since v0.1.10**
+
+New features
+- Probabilistic hazard map for the whole world: View → Hazard map →
+  "GEM 2023.1 · whole world". Peak ground acceleration on rock with a 10%
+  probability of exceedance in 50 years (475 years) from the GEM Global
+  Seismic Hazard Map 2023.1. The ESHM20 layers for Europe and Türkiye
+  (8 intensity measures, 10% and 2%) are unchanged; both maps share one
+  menu and one colour scale. The value under the cursor is shown at the
+  bottom left. The data has a non-commercial licence (CC BY-NC-SA 4.0) and
+  sits in a separate folder with the other GEM data.
+
 ## v0.1.10
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
