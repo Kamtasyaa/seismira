@@ -26,6 +26,10 @@ env:
   DATA_TAG: data-v0.3.0
   DATA_FILE: seismira-data-v0.3.0.tar.zst
   DATA_SHA256: 9413f2e3c9636ecc53e5c6533516258011a65a6c2b0b041d1cb8f416fc40ac5f
+  # Yüksek çözünürlüklü kıyı (OSM, ODbL; veri paketinden sonra geldi,
+  # 2026-12-13): aynı sürümde ayrı ek, platform paketine girer.
+  COAST_FILE: seismira-coast-20261213.scoast
+  COAST_SHA256: a61bfb45c51a860f108ddb3e86bbcdd270493c19773194feba2ea3e96a45d918
 
 permissions:
   contents: write
@@ -99,6 +103,17 @@ jobs:
               data/lines/tr.slin data/lines/LISANS.txt data/gem/gshm2023.shaz; do
             mkdir -p "dist/common/$(dirname "$f")"
             cp "$f" "dist/common/$f"
+            (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
+              && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
+          done
+          # Yüksek çözünürlüklü kıyı: ayrı ek (130 MB, depoya sığmaz) +
+          # lisans notu (packaging/data-notices).
+          gh release download "$DATA_TAG" --pattern "$COAST_FILE" --dir dist
+          echo "$COAST_SHA256  dist/$COAST_FILE" | sha256sum --check
+          mkdir -p dist/common/data/coast
+          mv "dist/$COAST_FILE" dist/common/data/coast/osm_land.scoast
+          cp packaging/data-notices/coast-LISANS.txt dist/common/data/coast/LISANS.txt
+          for f in data/coast/osm_land.scoast data/coast/LISANS.txt; do
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
               && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           done

@@ -41,3 +41,6 @@ __pycache__/
 
 # Yol ağı (OSM, ODbL): scripts/fetch_roads.py + gen_roads.py + seismira-data roads ile üretilir.
 /data/roads/
+
+# Yüksek çözünürlüklü kıyı (OSM, ODbL): scripts/fetch_osm_land.py + seismira-data coast.
+/data/coast/

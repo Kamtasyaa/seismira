@@ -1,5 +1,6 @@
 //! Harita bileşeni: kaydırma, yakınlaştırma, yatay tekrar, merkez üssü seçimi.
 
+mod coast;
 mod gpu;
 mod grid_gpu;
 mod region_lines;
@@ -113,6 +114,8 @@ pub struct MapWidget {
     fill_ranges: std::collections::HashMap<seismira_core::region::RegionId, std::ops::Range<u32>>,
     /// Bu karede vurgulanacak bölgeler (çizim sırasıyla).
     region_styles: Vec<RegionStyle>,
+    /// Yüksek çözünürlüklü kara karoları (dosya yoksa `None`).
+    coast: Option<coast::CoastTiles>,
 }
 
 /// Bir bölgenin bu karedeki görünümü: sınır (koyu konturla, yüksek
@@ -140,6 +143,7 @@ const GRID_OPACITY: f32 = 0.7;
 
 impl MapWidget {
     pub fn new(data_dir: PathBuf, view: MapView) -> Self {
+        let coast = coast::CoastTiles::open(&data_dir);
         let (tx, rx) = channel();
         std::thread::Builder::new()
             .name("harita-yükle".into())
@@ -175,6 +179,7 @@ impl MapWidget {
             line_ranges: Default::default(),
             fill_ranges: Default::default(),
             region_styles: Vec::new(),
+            coast,
         }
     }
 
@@ -275,6 +280,15 @@ impl MapWidget {
                 None => g.loaded = None,
             }
             self.grid_spec = g.loaded.as_ref().map(|(_, s)| *s);
+        }
+        if let Some(c) = &mut self.coast {
+            if resources.get::<coast::CoastGpu>().is_none() {
+                resources.insert(coast::CoastGpu::default());
+            }
+            let g = resources
+                .get_mut::<coast::CoastGpu>()
+                .expect("az önce eklendi");
+            c.upload(&rs.device, g);
         }
         if let Some(lines) = self.lines_pending.take() {
             if resources.get::<region_lines::RegionLinesGpu>().is_none() {
@@ -448,7 +462,11 @@ impl MapWidget {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, colors::OCEAN());
         if let Some(lod) = self.pick_lod() {
-            painter.add(gpu::paint_callback(rect, self.paint(rect, lod)));
+            let coast = self
+                .coast
+                .as_mut()
+                .and_then(|c| c.plan(ui.ctx(), self.view.center, self.view.scale, rect.size()));
+            painter.add(gpu::paint_callback(rect, self.paint(rect, lod, coast)));
         }
 
         let to_lonlat = |p: Pos2| {
@@ -471,7 +489,7 @@ impl MapWidget {
         }
     }
 
-    fn paint(&self, rect: Rect, lod: usize) -> MapPaint {
+    fn paint(&self, rect: Rect, lod: usize, coast: Option<Vec<coast::Key>>) -> MapPaint {
         let v = &self.view;
         let (first_copy, n_copies) = v.copies(rect);
         let uniforms = |color: Color32| Uniforms {
@@ -500,6 +518,7 @@ impl MapWidget {
         let (regions, fills) = self.region_draws(rect);
         MapPaint {
             lod,
+            coast,
             regions,
             fills,
             // Dolgu, ızgaradan sonra (kara, göller, ızgara, dolgu, sınırlar).

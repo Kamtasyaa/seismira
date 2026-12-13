@@ -26,6 +26,7 @@ use std::path::Path;
 mod aig;
 mod bathy;
 mod city_sites;
+mod coast;
 mod coast_points;
 mod districts;
 mod exposure;
@@ -150,6 +151,7 @@ fn main() -> Result<()> {
         [cmd, usgs, ground] if cmd == "validate-landslide-scenario" => {
             validate_landslide::run_scenario(Path::new(usgs), Path::new(ground))
         }
+        [cmd, shp, output] if cmd == "coast" => coast::run(Path::new(shp), Path::new(output)),
         [cmd, bathy, cities, output] if cmd == "coast-points" => {
             coast_points::run(Path::new(bathy), Path::new(cities), Path::new(output))
         }
@@ -260,6 +262,7 @@ fn main() -> Result<()> {
              seismira-data validate-landslide <grid.xml> <jessee_2018_model.tif> <data/ground> <vs30.sras>\n  \
              seismira-data validate-landslide-scenario <jessee_2018_model.tif> <data/ground>\n  \
              seismira-data bathy <bathy_1m.i16> <çıktı.sras>\n  \
+             seismira-data coast <land_polygons.shp> <çıktı.scoast>\n  \
              seismira-data coast-points <bathy.sras> <cities15000.scty> <çıktı.bin>\n  \
              seismira-data tsunami-eta <bathy.sras> <boylam,enlem> <k> <boylam,enlem>...\n  \
              seismira-data tsunami-scenario <boylam,enlem> <Mw> <derinlik> <doğrultu> <eğim> <kayma açısı> <crust|interface|intraslab> <yarıçap°> <k>\n  \

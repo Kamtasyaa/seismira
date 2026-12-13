@@ -31,7 +31,8 @@
 | ABD bina envanteri | FEMA Hazus / USACE NSI | Ücretsiz; lisans metnini kontrol et |
 | Meksika konut verisi | INEGI | Kaynak göstererek serbest |
 | Yazı tipleri | Noto | SIL OFL |
-| Yüksek çözünürlüklü kıyı ve detay | OpenStreetMap | ODbL |
+| Yüksek çözünürlüklü kıyı | OpenStreetMap kara çokgenleri (osmdata.openstreetmap.de land-polygons-split-4326, 2026-12-13 anlık görüntüsü; scripts/fetch_osm_land.py) | ODbL 1.0 (osmdata lisans sayfası, DOĞRULANDI 2026-12-13); ayrı dosya data/coast/osm_land.scoast (130 MB) + LISANS.txt, temel pakette (sürüm iş akışı data-v0.3.0'daki ayrı ekten alır) |
+| Diğer ayrıntı (göller, nehirler vb. yüksek çözünürlük) | OpenStreetMap | ODbL; henüz yok |
 
 Paketler:
 - Temel paket (uygulamayla gelir; hedef ~500 MB altı, ölçerek

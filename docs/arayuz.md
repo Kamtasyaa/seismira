@@ -184,8 +184,18 @@ ekstrapolasyon yapılmaz.
   itibaren 10m verisinden çizilir (50m Admin-1 yalnızca birkaç ülkeyi
   kapsar).
 - Ayrıntı düzeyi: Natural Earth 1:110m, 1:50m, 1:10m yakınlaştırmaya
-  göre. Şehir ölçeğinde kıyı kaba kalır; yüksek çözünürlüklü kıyı
-  bölge paketlerinde (OSM kara çokgenleri, ODbL).
+  göre. Yüksek çözünürlüklü kıyı (2026-12-13): OSM kara çokgenleri
+  (osmdata.openstreetmap.de, ODbL), `data/coast/osm_land.scoast`. Üç
+  düzey, Web Mercator karoları: z6 (~400 m sadeleştirme), z8 (~60 m),
+  z10 (~8 m); dünya genişliği 25 000 / 70 000 / 470 000 point'ten
+  itibaren kara dolgusu Natural Earth yerine bunlardan çizilir
+  (map/coast.rs). Yalnızca görünen karolar (+ pay) arka planda 3 iş
+  parçacığıyla çözülüp üçgenlenir; GPU bütçesi 256 MB, en eski
+  kullanılan karo atılır. Düzeyin görünen karoları tamamlanmadan bir
+  kaba düzey, o da yoksa Natural Earth çizilir (yarım kıyı görünmez).
+  Göller ve sınır çizgileri Natural Earth'te kalır: yakın ölçekte kıyıda
+  birkaç yüz metrelik uyumsuzluk olabilir. Tsunami kıyı noktaları
+  (data/tsunami/coast.bin) bundan bağımsızdır.
 - Izgara katmanları enlem/boylam ızgarasında hesaplanır, Mercator'a
   göre yeniden örneklenerek tek doku olarak çizilir.
 - Sınırlar Natural Earth'ün varsayılan gösterimidir, siyasi görüş

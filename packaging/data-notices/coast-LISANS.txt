@@ -1,0 +1,33 @@
+Seismira — data/coast/osm_land.scoast (yüksek çözünürlüklü kara çokgenleri / high-resolution land polygons)
+
+TÜRKÇE
+Bu dosya OpenStreetMap verisinden türetilmiştir ve Open Database License
+(ODbL) 1.0 ile dağıtılır: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap katkıcıları — https://www.openstreetmap.org/copyright
+
+Kaynak: osmdata.openstreetmap.de "land-polygons-split-4326" (OSM
+natural=coastline yollarından FOSSGIS tarafından üretilen kara
+çokgenleri), 13 Aralık 2026 anlık görüntüsü.
+Değişiklikler: çokgenler Web Mercator'a izdüşürüldü, üç ayrıntı düzeyi için
+Douglas–Peucker ile sadeleştirildi (~400 m, ~60 m, ~8 m; ekvatorda),
+karolara kırpıldı ve Seismira'nın ikili biçimine (.scoast) çevrildi. Bu
+türetilmiş veri tabanı yine ODbL 1.0 ile sunulur; üretim yöntemi açık
+kaynaktır:
+  scripts/fetch_osm_land.py, crates/seismira-data/src/coast.rs,
+  crates/seismira-core/src/coast.rs
+  https://github.com/Kamtasyaa/seismira
+Arşivin SHA256 değeri: data/SOURCES.toml ("openstreetmap-land").
+
+ENGLISH
+This file is derived from OpenStreetMap data and is distributed under the
+Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/
+© OpenStreetMap contributors — https://www.openstreetmap.org/copyright
+
+Source: osmdata.openstreetmap.de "land-polygons-split-4326" (land polygons
+built by FOSSGIS from OSM natural=coastline ways), snapshot of
+13 December 2026.
+Changes: polygons were projected to Web Mercator, simplified with
+Douglas–Peucker for three levels of detail (~400 m, ~60 m, ~8 m at the
+equator), clipped to tiles and converted to Seismira's binary format
+(.scoast). This derived database is offered under ODbL 1.0; the production
+method is open source (see above).

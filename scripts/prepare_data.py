@@ -75,6 +75,11 @@ data/exposure/esrm20.sexp`.
     data/raw/osm/roads-*.osm.pbf olarak saklanır, tam özüt silinir) →
     scripts/gen_roads.py → `seismira-data roads` → data/roads/roads.sroad.
 
+13. Yüksek çözünürlüklü kıyı (OSM kara çokgenleri, ODbL, ayrı dosya ama
+    temel pakette): scripts/fetch_osm_land.py (~930 MB arşiv, sabitlenmiş
+    anlık görüntü) + `seismira-data coast` → data/coast/osm_land.scoast
+    (~10 dk). Yakın ölçekte Natural Earth karasının yerine çizilir.
+
 Her adım tekrar çalıştırılabilir; var olan doğru dosyalar yeniden indirilmez.
 """
 
@@ -242,6 +247,14 @@ def main() -> int:
         run(
             "cargo", "run", "--release", "-q", "-p", "seismira-data", "--",
             "hazard", "data/raw/eshm20/eshm20.csv", str(hazard.relative_to(ROOT)),
+        )
+    land = ROOT / "data" / "coast" / "osm_land.scoast"
+    if not land.exists():
+        run(py, "scripts/fetch_osm_land.py")
+        run(
+            "cargo", "run", "--release", "-q", "-p", "seismira-data", "--",
+            "coast", "data/raw/osm_land/2026-12-13/land-polygons-split-4326/land_polygons.shp",
+            str(land.relative_to(ROOT)),
         )
     if "--infra" in sys.argv[1:]:
         infra = ROOT / "data" / "infra" / "infra.sinf"

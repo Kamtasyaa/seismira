@@ -466,6 +466,17 @@ snapshot = "Geofabrik europe/turkey-latest.osm.pbf, indirme 2026-11-29 (MD5 aeee
 files = "data/lines/tr.slin"
 
 [[dataset]]
+id = "openstreetmap-land"
+name = "OpenStreetMap kara çokgenleri (yüksek çözünürlüklü kıyı; osmdata.openstreetmap.de land-polygons-split-4326)"
+url = "https://osmdata.openstreetmap.de/data/land-polygons.html"
+license = "ODbL-1.0"
+attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kara çokgenleri FOSSGIS / osmdata.openstreetmap.de tarafından natural=coastline yollarından üretilmiştir."
+modified = true            # Web Mercator izdüşümü, Douglas–Peucker (~400 / 60 / 8 m), z6 / z8 / z10 karolarına kırpma, u16 kuantalama; AYRI dosya (data/coast/, LISANS.txt)
+license_checked = "2026-12-13"
+snapshot = "land-polygons-split-4326.zip, Last-Modified 2026-12-13 01:49:15 GMT (veri tarihi 2026-12-12T21:00Z), 933 092 495 bayt, SHA256 64c867aac8999eac317bac087ab2f1cfc2d1cc683165975a0bbbe59771aa1519 (scripts/fetch_osm_land.py); 878 663 çokgen, 79,9 milyon köşe → 42,3 milyon köşe, 130 155 189 bayt"
+files = "data/coast/osm_land.scoast"
+
+[[dataset]]
 id = "geoboundaries-tur-adm2"
 name = "Türkiye ilçe sınırları (geoBoundaries gbOpen TUR ADM2, kaynağı OpenStreetMap)"
 url = "https://www.geoboundaries.org/"

@@ -273,6 +273,8 @@ pub struct MapPaint {
     /// Dolgu kaçıncı harita katmanından önce çizilir.
     pub fills_before: usize,
     pub region_copies: Range<u32>,
+    /// Kara, Natural Earth yerine bu yüksek çözünürlüklü karolardan çizilir.
+    pub coast: Option<Vec<super::coast::Key>>,
 }
 
 impl CallbackTrait for MapPaint {
@@ -327,6 +329,15 @@ impl CallbackTrait for MapPaint {
                 && let Some(lines) = resources.get::<super::region_lines::RegionLinesGpu>()
             {
                 lines.draw_fills(pass, &self.fills, self.region_copies.clone());
+            }
+            if draw.layer == LayerId::Land
+                && let Some(keys) = &self.coast
+                && let Some(coast) = resources.get::<super::coast::CoastGpu>()
+            {
+                pass.set_pipeline(&gpu.fill);
+                pass.set_bind_group(0, &gpu.bind_group, &[(i as u64 * SLOT) as u32]);
+                coast.draw(pass, keys, draw.copies.clone());
+                continue;
             }
             let Some((_, layer)) = layers.iter().find(|(id, _)| *id == draw.layer) else {
                 continue;

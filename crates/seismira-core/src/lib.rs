@@ -5,6 +5,7 @@
 
 pub mod batch;
 pub mod cities;
+pub mod coast;
 pub mod component;
 pub mod damage;
 pub mod directivity;
