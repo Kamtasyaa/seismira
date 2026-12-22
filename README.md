@@ -10,7 +10,7 @@ for education and public awareness.**
 
 [Türkçe README](README.tr.md)
 
-![2023 Kahramanmaraş Mw 7.8 simulation: P and S waves, early warning, Shindo boxes appearing city by city](docs/images/demo.gif)
+![2023 Kahramanmaraş Mw 7.8 (P and S waves, early warning, Shindo boxes appearing city by city), then the 2024 Noto tsunami coastline](docs/images/demo.gif)
 
 Click anywhere on the map (or pick one of 12 real earthquakes), press
 **Start** and watch the earthquake unfold:
@@ -130,7 +130,8 @@ only when you ask it to.
 
 ### Interface
 
-- Turkish and English UI, dark and light themes, text in many writing
+- Turkish, English, German, Spanish and Japanese UI (the last three not yet
+  checked by native speakers); dark and light themes or follow the system; text in many writing
   systems (embedded Noto fonts), WCAG AA contrast, a "reduce motion"
   setting and quality presets.
 - Türkiye base map: railways when zoomed in (OpenStreetMap); the region
@@ -191,9 +192,8 @@ Planned features by priority; order and timing are not fixed.
 **Normal priority**
 
 - Visual polish: map style, panel layout, smooth transitions.
-- More UI languages (Japanese, Spanish, …).
 - Video / GIF capture of a simulation.
-- High-resolution coastline and detail packs, GPU tsunami simulation.
+- Detail packs, GPU tsunami simulation.
 
 ## Data and licences
 

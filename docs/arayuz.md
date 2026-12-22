@@ -915,3 +915,7 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   menü çubuğunun altında kalır, uzun listeler alçak pencerede kısalır;
   Wayland'da kesirli ölçekte ilk pencere 1280 × 800 açılır (960 × 540'a
   küçülüyordu).
+- README animasyonu: `--features screenshot` derlemesinde
+  `SEISMIRA_RECORD=<klasör>,<başlangıç s>,<bitiş s>,<adım s>` kareleri
+  kaydeder; ffmpeg ile birleştirilir (palet 256 renk, tsunami moru ve
+  Shindo 7 rengi palete elle eklenir, yoksa maviye / kırmızıya kayar).

@@ -3,6 +3,59 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.2.0
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.1.11'den bu yana)**
+
+Yeni özellikler
+- Üç yeni arayüz dili: Almanca, İspanyolca, Japonca (Dil menüsü). Bu
+  çeviriler anadili olan biri tarafından KONTROL EDİLMEDİ; hata görürseniz
+  GitHub'da bildirin. Şehir ve il adları bu dillerde İngilizce kaynaktaki
+  biçimiyle görünür.
+- Yüksek çözünürlüklü kıyı: harita yakınlaştırıldığında kıyı çizgisi
+  OpenStreetMap verisinden, üç ayrıntı düzeyinde çizilir.
+- Görünüm → Tema → "Sistemi takip et": uygulama işletim sisteminin açık /
+  koyu ayarını izler ve bu seçimi hatırlar. Koyu / Açık seçimi eskisi gibi
+  yalnızca o oturum için geçerlidir.
+
+İyileştirmeler
+- Şehir adları açık renkli harita katmanlarının üstünde de okunur.
+- Açıklama kutuları uzun metinlerde ve dar pencerede kesilmez.
+- Pencereler menü çubuğunu örtmez; alçak ekranda listeler kısalır.
+- Büyük sayılarda binlik ayırıcı.
+- Linux (Wayland), kesirli ekran ölçeği: ilk açılışta pencere gereğinden
+  küçük açılmaz.
+
+Bilinen durum
+- Windows dokunmatik ekran düzeltmesi (v0.1.9) henüz denenmedi.
+
+**Changes since v0.1.11**
+
+New features
+- Three new interface languages: German, Spanish and Japanese (Language
+  menu). These translations have NOT been checked by native speakers;
+  please report mistakes on GitHub. City and province names appear as in
+  the English source data.
+- High-resolution coastline: when zoomed in, the coast is drawn from
+  OpenStreetMap data in three levels of detail.
+- View → Theme → "Follow system": the application follows the light / dark
+  setting of the operating system and remembers this choice. Dark / Light
+  still applies to the current session only.
+
+Improvements
+- City names stay readable on top of light map layers.
+- Legends are no longer cut off with long texts or in a narrow window.
+- Windows no longer cover the menu bar; lists get shorter on low screens.
+- Thousands separators in large numbers.
+- Linux (Wayland) with fractional scaling: the first window no longer opens
+  too small.
+
+Known state
+- The Windows touch-screen fix (v0.1.9) has not been tested yet.
+
 ## v0.1.11
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

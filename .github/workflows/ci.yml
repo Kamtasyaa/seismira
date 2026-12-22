@@ -33,6 +33,21 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+      # The CJK fonts (~23 MB) are not in the repository; the panel test draws
+      # the Japanese interface and needs them. The script checks SHA256, so a
+      # cached copy is verified too.
+      - uses: actions/cache@v6
+        with:
+          path: assets/fonts/cjk
+          key: cjk-fonts-${{ hashFiles('scripts/fetch_fonts.py') }}
+          enableCrossOsArchive: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: CJK fonts
+        run: python scripts/fetch_fonts.py
+        env:
+          PYTHONUTF8: "1"
       # Tests first: the user only has Linux, so Windows and macOS are only
       # tried by this step. CI uses the newest stable Rust; clippy runs
       # afterwards, and even if the tests fail, so that a warning from a new

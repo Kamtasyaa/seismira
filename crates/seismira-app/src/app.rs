@@ -2651,6 +2651,15 @@ impl SeismiraApp {
 }
 
 impl eframe::App for SeismiraApp {
+    #[cfg(feature = "screenshot")]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if crate::devshot::active() {
+            raw.events.retain(|e| {
+                !matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_))
+            });
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let lang = self.lang;
         let t = |k| lang.t(k);
@@ -2920,10 +2929,20 @@ impl eframe::App for SeismiraApp {
         #[cfg(feature = "screenshot")]
         // Do not take the picture before the background computation (grid,
         // regions) ends.
-        crate::devshot::tick(
-            ui.ctx(),
-            self.map.is_ready() && self.job.is_none() && !self.batch_busy(),
-        );
+        {
+            let ready = self.map.is_ready() && self.job.is_none() && !self.batch_busy();
+            crate::devshot::tick(ui.ctx(), ready);
+            if let Some(t) = crate::devshot::record(ui.ctx(), ready) {
+                self.clock.t = t;
+                self.clock.playing = false;
+                // Without blinking: it would run faster in the animation than
+                // the ≤ 1 Hz of the application.
+                self.reduce_motion = true;
+                // Fewer symbols: the small animation stays readable.
+                self.infra.on_map = false;
+                self.roads.on_map = false;
+            }
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

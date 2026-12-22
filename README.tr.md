@@ -10,7 +10,7 @@ temelli ve internetsiz bir deprem simülatörü.**
 
 [English README](README.md)
 
-![2023 Kahramanmaraş Mw 7,8 simülasyonu: P ve S dalgaları, erken uyarı, şehir şehir beliren Shindo kutuları](docs/images/demo.gif)
+![2023 Kahramanmaraş Mw 7,8 (P ve S dalgaları, erken uyarı, şehir şehir beliren Shindo kutuları), ardından 2024 Noto tsunami kıyıları](docs/images/demo.gif)
 
 Haritada istediğiniz yere tıklayın (ya da 12 gerçek depremden birini
 seçin), **Başlat**'a basın ve depremi canlı izleyin:
@@ -129,7 +129,9 @@ internete bağlanır.
 
 ### Arayüz
 
-- Türkçe ve İngilizce arayüz, koyu ve açık tema, çok yazı sistemli metin
+- Türkçe, İngilizce, Almanca, İspanyolca ve Japonca arayüz (son üçü anadili
+  olan biri tarafından henüz kontrol edilmedi); koyu, açık ya da sistemi
+  izleyen tema; çok yazı sistemli metin
   (gömülü Noto yazı tipleri), WCAG AA kontrastı, "hareketi azalt" ayarı,
   kalite ayarı.
 - Türkiye harita altlığı: yakınlaşınca demiryolları (OpenStreetMap);
@@ -191,9 +193,8 @@ Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
 **Normal öncelik**
 
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler.
-- Yeni arayüz dilleri (Japonca, İspanyolca…).
 - Simülasyonu video / GIF olarak kaydetme.
-- Yüksek çözünürlüklü kıyı ve ayrıntı paketleri, GPU tsunami
+- Ayrıntı paketleri, GPU tsunami
   simülasyonu.
 
 ## Veriler ve lisanslar
