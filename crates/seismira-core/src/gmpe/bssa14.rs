@@ -295,7 +295,7 @@ mod tests {
     /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py): mean and standard
     /// deviation within 0.01 in ln units (≈ 1%, CLAUDE.md Section 14).
     #[test]
-    fn pygmm_ile_ayni() {
+    fn matches_pygmm() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/test/bssa14_ref.csv"
@@ -337,7 +337,7 @@ mod tests {
     /// attenuation) is stronger, Japan (fast attenuation) weaker; no difference
     /// at R = Rref.
     #[test]
-    fn bolgesel_sonum() {
+    fn regional_attenuation() {
         let base = Input {
             mw: 7.0,
             rjb: 200.0,
@@ -356,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik_disi() {
+    fn out_of_range_value() {
         let i = Input {
             mw: 7.5,
             rjb: 10.0,

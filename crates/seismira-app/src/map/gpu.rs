@@ -240,7 +240,7 @@ mod tests {
     use seismira_core::mapfile::RESTART;
 
     #[test]
-    fn dizi_listeye() {
+    fn strip_to_list() {
         assert_eq!(
             strips_to_list(&[0, 1, 2, RESTART, 3, 4, RESTART, 5, RESTART]),
             vec![0, 1, 1, 2, 3, 4]

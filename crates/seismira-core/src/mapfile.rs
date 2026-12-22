@@ -137,7 +137,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn yaz_oku_ayni() {
+    fn write_read_identical() {
         let map = MapFile {
             layers: vec![
                 Layer {
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn bozuk_dosya_reddedilir() {
+    fn corrupt_file_is_rejected() {
         assert!(MapFile::read(&mut &b"XXXX"[..]).is_err());
         let mut buf = Vec::new();
         MapFile {

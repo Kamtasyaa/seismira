@@ -97,7 +97,7 @@ mod tests {
 
     /// The text in all Shindo and MMI boxes is at least 4.5:1 (WCAG AA).
     #[test]
-    fn kutu_yazilari_okunur() {
+    fn box_text_is_readable() {
         let mut fills: Vec<Color32> = Shindo::ALL[1..].iter().map(|s| color(*s)).collect();
         fills.extend((2..=10).filter_map(crate::mmi_style::color));
         for f in fills {

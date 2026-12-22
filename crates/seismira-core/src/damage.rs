@@ -385,7 +385,7 @@ mod tests {
     /// is large near the fault; less in a smaller earthquake; the range
     /// brackets the median.
     #[test]
-    fn bolge_hasari() {
+    fn region_damage_check() {
         let t = tt();
         let mut q = Quake::new((30.0, 40.0));
         q.mw = 7.0;
@@ -442,7 +442,7 @@ mod tests {
     /// class curve itself; the range brackets the median; a skipped region is
     /// not in the output.
     #[test]
-    fn bolge_kayip_orani() {
+    fn region_loss_ratio() {
         let t = tt();
         let mut q = Quake::new((30.0, 40.0));
         q.mw = 7.0;

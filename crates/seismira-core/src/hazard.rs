@@ -259,7 +259,7 @@ mod tests {
     /// 10% in 50 years ↔ 0.002103 per year ↔ 475 years (ESHM20 / EC8
     /// convention).
     #[test]
-    fn olasilik_donusumu() {
+    fn probability_conversion() {
         let l = LayerInfo {
             period: 0.0,
             annual_poe: 0.002103,
@@ -279,7 +279,7 @@ mod tests {
     /// (2026-12-11; ESHM20 comparison in docs/dogrulama.md on GEM global
     /// hazard).
     #[test]
-    fn gem_kuresel_harita() {
+    fn gem_global_map() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/gem/gshm2023.shaz");
         let m = HazardMap::open(std::fs::read(path).expect("data/gem/gshm2023.shaz")).unwrap();
         assert_eq!(
@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn yaz_oku_ara_deger() {
+    fn write_read_interpolate() {
         let grid = Grid {
             west: 29.0,
             south: 40.0,

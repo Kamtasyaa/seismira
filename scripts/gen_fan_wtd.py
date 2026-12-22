@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Fan vd. (2017) yıllık ortalama yeraltı su seviyesi (WTD) → Vs30 ızgarası.
+"""Annual mean water table depth (WTD) of Fan et al. (2017) → Vs30 grid.
 
-Kullanım (depo kökünden, h5py + numpy gerekir; .venv'de var):
+Usage (from the repository root, needs h5py + numpy; present in .venv):
     .venv/bin/python -I scripts/gen_fan_wtd.py
     cargo run --release -p seismira-data -- wtd \\
         data/raw/fan_wtd/wtd_vs30grid.i16 data/vs30/vs30.sras data/ground/wtd.sras
 
-LİSANS: dosyalarda "can be used freely for research purposes" yazıyor;
-yeniden dağıtım izni YOK (veri sorumlusundan izin istendi, docs/veri.md).
-İzin gelene kadar çıktı yalnızca yerelde geliştirme/doğrulama içindir,
-pakete ve depoya girmez.
+LICENCE: the files say "can be used freely for research purposes"; there is NO
+permission to redistribute (requested from the person responsible for the data,
+docs/veri.md). Until the permission arrives the output is only for local
+development/validation and does not go into the package or the repository.
 
-Kaynak: http://thredds-gfnl.usc.es/thredds/fileServer/GLOBALWTDFTP/annualmeans/
-<KITA>_WTD_annualmean.nc (https çalışmıyor). Izgara 30″, hücre merkezleri
-Vs30 ızgarasının (180°B, 84°K köşeli, 43200 × 16800) merkezleriyle aynı.
-Dosyada derinlik negatif saklı (−1000…0 m); burada pozitife çevrilir.
-Çıktı: ham int16 (küçük-endian), satırlar kuzeyden güneye, değer = WTD
-santimetre (0–32767, yani en çok 327,67 m'ye kırpılır), veri yok = -32768.
+Source: http://thredds-gfnl.usc.es/thredds/fileServer/GLOBALWTDFTP/annualmeans/
+<CONTINENT>_WTD_annualmean.nc (https does not work). Grid 30″, the cell centres are
+the same as those of the Vs30 grid (corner at 180°W, 84°N, 43200 × 16800).
+The depth is stored as negative in the file (−1000…0 m); it is made positive here.
+Output: raw int16 (little endian), rows from north to south, value = WTD in
+centimetres (0–32767, i.e. clipped to at most 327.67 m), no data = -32768.
 """
 
 import hashlib
@@ -65,8 +65,8 @@ def main() -> int:
             offset = float(v.attrs["add_offset"][0])
             raw = v[0, :, :]
             mask = f["mask"][:, :] == 1
-        # Koordinatlar float32'de birikimli hesaplanmış (son değerlerde 0,09
-        # hücreye varan kayma); ızgara düzenli: ilk değer + sabit adım.
+        # The coordinates were accumulated in float32 (a shift of up to 0.09 cells in
+        # the last values); the grid is regular: first value + constant step.
         r0 = (NORTH - lat[0]) / CELL - 0.5
         c0 = (lon[0] - WEST) / CELL - 0.5
         assert abs(r0 - round(r0)) < 0.01 and abs(c0 - round(c0)) < 0.01, "ızgara hizasız"
@@ -76,13 +76,13 @@ def main() -> int:
         assert abs((NORTH - lat[-1]) / CELL - 0.5 - rows[-1]) < 0.1, "enlem adımı"
         assert abs((lon[-1] - WEST) / CELL - 0.5 - (round(c0) + lon.size - 1)) < 0.1, "boylam adımı"
         ok_r = (rows >= 0) & (rows < H)
-        # Dosyada derinlik negatif saklı (yüzey 0, aşağısı eksi; −1000…0 m).
+        # The depth is stored as negative in the file (surface 0, below it minus; −1000…0 m).
         wtd_m = -(raw.astype(np.float64) * scale + offset)
         cm = np.clip(np.rint(wtd_m * 100.0), 0, 32767).astype(np.int16)
         cm[~mask] = NODATA
         sub = cm[ok_r, :]
         r = rows[ok_r]
-        # Kıtalar çakışırsa yalnızca geçerli değer yazılır.
+        # If continents overlap only a valid value is written.
         for i, rr in enumerate(r):
             line = sub[i]
             good = line != NODATA

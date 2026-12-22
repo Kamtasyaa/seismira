@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
-"""Faz 7 (sıvılaşma / heyelan) girdi verilerini indirir ve SHA256 ile doğrular.
+"""Downloads the input data of Phase 7 (liquefaction / landslide) and verifies it with SHA256.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_ground.py
 
-- GMTED2010 md30 (30″ medyan yükseklik) ve md75 (7,5″), ESRI grid zip:
-  USGS EROS, kamu malı (Danielson & Gesch 2011, USGS OFR 2011-1073).
-- CHELSA V2.1 bio12 (yıllık yağış 1981–2010, 30″ GeoTIFF): CC0 1.0
-  (EnviDat "chelsa-climatologies", 2026-11-22 kontrol edildi).
-- ESA CCI Land Cover 2009 v2.0.7 (300 m GeoTIFF, 312 MB; heyelan arazi
-  örtüsü): CEDA arşivi, koşullar arşivdeki terms_and_conditions.txt
-  (her amaçla kullanım, atıf şartı; docs/veri.md, 2026-11-22 okundu).
+- GMTED2010 md30 (30″ median elevation) and md75 (7.5″), ESRI grid zip:
+  USGS EROS, public domain (Danielson & Gesch 2011, USGS OFR 2011-1073).
+- CHELSA V2.1 bio12 (annual precipitation 1981–2010, 30″ GeoTIFF): CC0 1.0
+  (EnviDat "chelsa-climatologies", checked 2026-11-22).
+- ESA CCI Land Cover 2009 v2.0.7 (300 m GeoTIFF, 312 MB; land cover for
+  landslides): CEDA archive, terms in terms_and_conditions.txt in the archive
+  (use for any purpose, attribution required; docs/veri.md, read 2026-11-22).
 
-Ardından:
+Then:
     cargo run --release -p seismira-data -- ground-inputs \\
         data/raw/gmted/md30/md30_grd data/vs30/vs30.sras \\
         data/raw/chelsa/CHELSA_bio12_1981-2010_V.2.1.tif \\
         data/raw/natural-earth/v5.1.2/ne_10m_rivers_lake_centerlines.shp \\
         data/ground/inputs30.sras
-(~7 GB bellek; çıktı depoya girmez.)
+(~7 GB of memory; the output does not go into the repository.)
 """
 
 import hashlib
@@ -32,7 +32,7 @@ GMTED = "https://edcintl.cr.usgs.gov/downloads/sciweb1/shared/topo/downloads/GMT
 CHELSA = "https://os.zhdk.cloud.switch.ch/chelsav2/GLOBAL/climatologies/1981-2010/bio"
 ESACCI = "https://dap.ceda.ac.uk/neodc/esacci/land_cover/data/land_cover_maps/v2.0.7"
 
-# (klasör, dosya, adres, sha256, açılacak klasör)
+# (folder, file, address, sha256, folder to extract)
 FILES = [
     ("gmted", "md30_grd.zip", f"{GMTED}/md30_grd.zip",
      "146529b3542e420ba5c87db096c089f98bb713bf6d1dc0b4051671fa18634cdb", "md30"),

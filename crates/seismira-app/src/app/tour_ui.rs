@@ -178,7 +178,7 @@ mod tests {
     /// The title and the text of each step are in the translation file in both
     /// languages.
     #[test]
-    fn tur_metinleri_var() {
+    fn tour_texts_exist() {
         for lang in Lang::ALL {
             for (key, _) in STEPS {
                 for part in ["head", "body"] {

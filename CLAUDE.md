@@ -242,5 +242,7 @@ gerektiğini söyle, onay al, commit at.
 - Büyük karar (kütüphane, mimari, kapsam) öncesi kullanıcıya sor.
 - Hata çıkarsa önce kendin derleyip çalıştırarak bul.
 - Çekirdek crate'e asla arayüz kodu girmez.
+- Kod yorumları ve tanımlayıcılar (değişken, işlev, test adları) İngilizce;
+  docs/, bu dosya ve commit mesajları Türkçe (2026-12-22 kullanıcı kararı).
 - Her bilimsel formül için kaynak + birim testi zorunlu.
 - Her faz sonunda kısa bir "ne yaptık, sırada ne var" özeti ver.

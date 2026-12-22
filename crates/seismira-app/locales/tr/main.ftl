@@ -92,14 +92,14 @@ text-test-note = Sağdan sola yazılarda (Arapça, İbranice) çok kelimeli meti
 map-loading = Harita yükleniyor…
 map-missing = Harita verisi bulunamadı. Depo kökünde şu komutu çalıştırın:
 
-# Sayı ve koordinat biçimi
+# Number and coordinate format
 decimal-separator = ,
 hemi-n = K
 hemi-s = G
 hemi-e = D
 hemi-w = B
 
-# Deprem ayarları
+# Earthquake settings
 setting = Tektonik ortam
 setting-crust = Sığ kabuk
 setting-interface = Dalma-batma arayüzü
@@ -132,7 +132,7 @@ issue-rupture-area = Kırılma alanı bu büyüklük için olağan değerin { $r
 issue-stable = Merkez üssü kararlı kıta içinde (USGS STREC). Yer hareketi modelleri aktif kabuk için kuruldu; burada sarsıntı daha uzağa taşınabilir, sonuçlar temsil edici değil.
 issue-trace = Fay izi geçersiz: her parça en az 1 km, toplam en çok { $l } km olmalı; parça eğimi 1–90°.
 
-# Zaman çizgisi
+# Timeline
 play = Oynat (Boşluk)
 pause = Duraklat (Boşluk)
 restart = Başa sar
@@ -142,7 +142,7 @@ step-forward = 10 saniye ileri (→; Shift+→ 1 dakika)
 speed = Hız
 time-elapsed = T+{ $t }
 
-# Dalgalar ve olaylar
+# Waves and events
 wave-p = P dalgası
 wave-s = S dalgası
 event-origin = Deprem: M{ $mw }, { $depth } km derinlikte
@@ -152,7 +152,7 @@ event-limit-p = P dalgası { $deg }°'ye ulaştı; ötesi P gölge bölgesi
 event-limit-s = S dalgası { $deg }°'ye ulaştı; simülasyon sonu
 traveltime-missing = Seyahat süresi tablosu bulunamadı (data/traveltime/ak135.ttt).
 
-# Şiddet ve şehirler (Faz 3)
+# Intensity and cities (Phase 3)
 shindo-legend = Shindo (JMA)
 percent = %{ $v }
 city-p-arrived = P dalgası ulaştı: { $city }
@@ -195,13 +195,13 @@ trace-seg-own-dip = Bu parçaya ortak eğimden farklı bir eğim ver
 issue-epicenter-off-trace = Merkez üssü fay izine { $km } km uzakta; kırılmanın izin en yakın noktasından başladığı kabul edilir.
 model-limit = Tahmin sınırı: faya { $km } km
 
-# Erken uyarı (Faz 4)
+# Early warning (Phase 4)
 early-warning = Erken uyarı (varsayımsal sistem): { $regions }
 early-warning-more = { $regions } ve { $n } bölge daha
 tip-lead-time = Erken uyarı süresi: { $s } s
 tip-blind-zone = Kör bölge: uyarı sarsıntıdan sonra geliyor
 
-# Bölge kartı ve simülasyonu kapatma (Faz 4)
+# Region card and closing the simulation (Phase 4)
 button-stop = Simülasyonu kapat
 running-hint = Simülasyon açıkken haritada bir ile tıklayınca bölge kartı açılır. Yeni merkez üssü seçmek için önce simülasyonu kapatın.
 region-max = En yüksek: { $s }
@@ -223,7 +223,7 @@ ground-notice-unnamed = [{ $letter }] { $name }
 region-blind = Erken uyarı: kör bölge (uyarı ilk S'ten sonra geliyor)
 region-not-covered = Erken uyarı kapsamı dışında (Shindo 4'ün altı)
 
-## Slab2 levha geometrisi ve Parker vd. (2020) bölgesi (Faz 5)
+## Slab2 slab geometry and Parker et al. (2020) region (Phase 5)
 slab-none = Slab2'ye göre bu noktanın altında dalma-batma levhası yok; burada dalma-batma depremi beklenmeyebilir (Slab2 her zonu kapsamaz, ör. Kıbrıs yayı). Hesap küresel katsayılarla, yay önü / yay ardı ayrımı yapılmadan yapılır.
 slab-missing = Slab2 verisi bulunamadı; dalma-batma modeli küresel katsayılarla hesaplanır.
 slab-info = Levha ({ $zone }, Slab2): yüzey { $d } km, doğrultu { $strike }°, eğim { $dip }°
@@ -272,7 +272,7 @@ slab-zone-sul = Sulawesi
 slab-zone-sum = Sumatra-Cava
 slab-zone-van = Vanuatu
 
-## Tahmini bina hasarı (Faz 6, ESRM20)
+## Estimated building damage (Phase 6, ESRM20)
 region-damage-head = Tahmini bina hasarı (ESRM20, ilde { $n } bina):
 region-damage-heavy = Ağır hasar veya göçme: ~{ $n } bina (%{ $p }; olası %{ $lo }–{ $hi })
 region-damage-heavy-none = Ağır hasar veya göçme: beklenmiyor (1 binadan az)
@@ -285,7 +285,7 @@ region-loss-none = Ortalama hasar oranı: ihmal edilebilir
 tip-damage = Tahmini ağır hasar veya göçme: %{ $p } (olası %{ $lo }–{ $hi })
 tip-damage-note = (ilin bina dağılımıyla; şehrin kendi bina verisi değil)
 
-# Tsunami (Faz 8)
+# Tsunami (Phase 8)
 tsunami-cat-major = Büyük tsunami uyarısı
 tsunami-cat-warning = Tsunami uyarısı
 tsunami-cat-advisory = Tsunami dikkat bildirimi
@@ -306,7 +306,7 @@ tsunami-no-height = yükseklik tahmin edilmedi
 tsunami-height = tahmini ~{ $m } m
 tsunami-unnamed = Kıyı
 
-# Hazır senaryolar (Faz 10)
+# Built-in scenarios (Phase 10)
 scenario = Hazır senaryo
 scenario-custom = Özel (elle)
 scenario-note = USGS olay kaydı ve ShakeMap kırılma modelinden. Kırılması parça parça çizilmiş depremler çok parçalı fay izi olarak (kollar ve dallanmalar hariç), diğerleri tek düzlemli eşdeğer olarak. Değerleri değiştirirsen senaryo "Özel" olur.
@@ -323,7 +323,7 @@ scenario-samos2020 = 2020 Sisam (Ege Denizi, İzmir), Mw 7,0
 scenario-duzce1999 = 1999 Düzce, Mw 7,2
 scenario-kobe1995 = 1995 Kobe (Hyōgo-ken Nanbu, Japonya), Mw 6,9
 
-## Kendi verin / dışa aktarma
+## Your own data / export
 menu-data = Veri
 menu-user-load = Kendi verini yükle…
 menu-export = Sonuçları dışa aktar…
@@ -372,7 +372,7 @@ export-button = Dışa aktar
 export-done = Yazıldı: { $dir }
 export-open = Klasörü aç
 
-## Tepki spektrumu
+## Response spectrum
 menu-spectrum = Tepki spektrumu…
 spectrum-title = Tepki spektrumu
 spectrum-need-sim = Önce bir deprem başlat; sonra haritada bir noktaya sağ tıkla.
@@ -409,7 +409,7 @@ synth-stats = Spektrum uyumu: en büyük hata %{ $max }, ortalama %{ $mean }; D5
 synth-save = Kaydı kaydet (.txt)
 synth-axis = ivme (g) – zaman (s)
 
-## Gerçek depremler
+## Real earthquakes
 menu-real = Gerçek depremler…
 real-title = Gerçek depremler
 real-intro = İnternetten depremleri getirir (USGS ve EMSC son 30 gün, Kandilli son 500 deprem, "Kandilli 1900–" tarihsel katalog); seçtiğini senaryo olarak yükleyebilirsin. Yalnızca "Listeyi getir"e basınca ve listeden bir USGS depremi seçince (istasyon kaydı denetimi) bağlanır; uygulamanın geri kalanı internetsiz çalışır.
@@ -442,7 +442,7 @@ real-refresh = Yeniden getir
 real-catalog-note = Türkiye ve yakın çevresi (25–46° D, 34–43° K). Katalog 2–3 ay gecikmeli güncellenir; son depremler için "Kandilli" kaynağını seç. Uzun aralıklar yarım dakika kadar sürebilir; sonuç bu bilgisayarda saklanır, aynı ya da daha dar arama sonra anında gelir. En çok { $n } deprem listelenir (en yeniler).
 real-disclaimer = Bu liste bilgi ve eğitim içindir. Gerçek deprem bilgisi için AFAD, Kandilli, JMA ya da USGS gibi resmi kurumları takip et. (AFAD listesi eklenmedi: kullanım koşulları bulunamadı.)
 
-## Otomatik rapor
+## Automatic report
 export-open-report = Raporu aç (tarayıcı; PDF için Yazdır)
 report-title = Seismira deprem senaryosu raporu
 report-generated = Oluşturulma (UTC):
@@ -489,7 +489,7 @@ report-sources = Veri kaynakları ve atıflar
 map-zoom-in = Yakınlaştır (+)
 map-zoom-out = Uzaklaştır (−)
 
-# Yer hareketi modeli ağırlıkları (sağ panel)
+# Ground motion model weights (right panel)
 gmm-models = Yer hareketi modelleri
 gmm-help = Sığ kabuk depremlerinde modellerin ağırlıklı ortalaması alınır (mantık ağacı). Varsayılan: dört NGA-West2 modeli eşit ağırlıkta.
 gmm-ask14 = ASK14 (Abrahamson, Silva ve Kamai 2014)
@@ -502,7 +502,7 @@ gmm-share = { $model } %{ $p }
 gmm-asb14-note = ASB14 Avrupa ve Orta Doğu kayıtlarıyla kuruldu; Mw 4–8, faya 200 km, odak 30 km ve 4 s periyoda kadar geçerli. Bu sınırların dışında ortalamaya katılmaz, kalan modellerle hesaplanır.
 gmm-reset = Varsayılana dön
 
-# Gözlemlerle karşılaştırma (Veri menüsü)
+# Comparison with observations (Data menu)
 menu-observed = Gözlemlerle karşılaştır…
 real-stations = ShakeMap'ten { $n } istasyon kaydı alındı: simülasyonu başlatınca Veri → Gözlemlerle karşılaştır (ya da listede "Yükle ve karşılaştır").
 obs-title = Gözlemlerle karşılaştırma
@@ -540,7 +540,7 @@ obs-col-d = ΔI
 obs-tip = { $code }: ΔI { $d } · gözlenen { $obs } / tahmin { $pred } cm/s · { $r } km
 obs-method = Gözlem: istasyonun en büyük yer hızı (PGV), iki yatay bileşenin geometrik ortalaması. Tahmin: bu simülasyonun ayarlarıyla (fay, zemin, model). İkisi de aynı dönüşümle JMA şiddetine çevrilir; ΔI = 1,82 · log10(gözlenen / tahmin). Gerçek depremin kendi olaylar arası sapması (ör. gerilme düşümü) bu farkın önemli bir kısmıdır.
 
-# Kritik tesisler (OSM)
+# Critical facilities (OSM)
 menu-infra = Kritik tesisler…
 menu-infra-map = Kritik tesisler
 infra-title = Kritik tesisler
@@ -608,7 +608,7 @@ roads-tip = Kapanma olasılığı %{ $p } · { $cause } · { $km } km
 roads-method = Yöntem: köprü Hazus HWB28 eğrisi, SA(1,0 s); tünel Hazus HTU1, PGA; fay izini kesen yol, ortalama atımdan (Wells & Coppersmith 1994) Hazus kalıcı yer değiştirme eğrisiyle; yol, sıvılaşma ve heyelan kaplamasından (göçen zeminin üstündeki yol kapalı sayılır; bu kısım üst tahmindir). "Kapalı" = orta ve üstü hasar (Hazus: ilk gün yalnızca %25–30'u kullanılabilir), olasılık %50 ve üstü. Süre: OSRM araç hızları, tek yön ve trafik yok sayılır; hastane binalarının hasarı hesaba girmez. Sonuçlar kaba eğitim tahminidir.
 roads-credit = Veri: © OpenStreetMap katkıcıları (ODbL 1.0). Kapsam OSM'deki işaretlemeye bağlıdır; konut sokakları dahil değildir.
 
-# Toplu senaryo (Veri menüsü)
+# Batch scenarios (Data menu)
 menu-batch = Toplu senaryo…
 batch-title = Toplu senaryo
 batch-intro = Sağ paneldeki depremin fayı üzerinde bir büyüklük aralığında çok sayıda deprem: her büyüklükte kırılma uzunluğu otomatik bulunur ve fay boyunca kaydırılır. Sonuç: her noktada ortalama ve en kötü şiddet.
@@ -636,13 +636,13 @@ batch-cities = En çok etkilenen şehirler (ortalamaya göre)
 batch-col-city = Şehir
 batch-method = Senaryolar eşit ağırlıklıdır; bu bir olasılık (aşılma) hesabı DEĞİLDİR. Depremlerin ne sıklıkla olduğu hesaba katılmaz; olasılıksal tehlike için Görünüm → Tehlike haritası (ESHM20, GEM). Bir senaryonun model sınırı dışında kalan yerler o senaryoda sarsıntısız sayılır.
 
-# Metin kutusu sağ tık menüsü
+# Right-click menu of text boxes
 edit-cut = Kes
 edit-copy = Kopyala
 edit-paste = Yapıştır
 edit-select-all = Tümünü seç
 
-# Tehlike haritası (ESHM20, GEM)
+# Hazard map (ESHM20, GEM)
 menu-hazard = Tehlike haritası
 hazard-off = Kapalı
 hazard-layer = { $imt }, 50 yılda %{ $p } ({ $rp } yıl)
@@ -656,7 +656,7 @@ spectrum-legend-uhs = ESHM20 kaya, 50 yılda %{ $p }
 spectrum-uhs-note = ESHM20 eğrileri bu noktanın olasılıksal tehlikesidir (bölgedeki tüm olası depremlerden, referans kaya Vs30 800 m/s; Danciu vd. 2021, CC BY 4.0). Senaryo eğrisi ise bu noktanın zemininde tek bir depremin tahminidir.
 spectrum-hover-uhs =  · ESHM20 %{ $p }: { $v } g
 
-# Tema (Görünüm menüsü)
+# Theme (View menu)
 menu-theme = Tema
 theme-dark = Koyu
 theme-light = Açık

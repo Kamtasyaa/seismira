@@ -1,7 +1,7 @@
-# Parker vd. (2020) bölgesel katsayıları (c0, a0, s1, s2). Kaynak: PEER Report
-# 2020/03 elektronik eki, Tablo E1 (arayüz) ve E2 (levha içi),
+# Parker et al. (2020) regional coefficients (c0, a0, s1, s2). Source: PEER Report
+# 2020/03 electronic supplement, Tables E1 (interface) and E2 (intraslab),
 # PSHAB_Electronic_Supplement.zip sha256 c83bcfae6eff…
-# Değiştirilmedi; sütun seçimi ve eşleme scripts/gen_psbah20_regional.py.
+# Not modified; column selection and mapping in scripts/gen_psbah20_regional.py.
 event,region,T,c0,a0,s1,s2
 interface,global,PGV,8.097,-3.95E-03,-0.601,-0.601
 interface,alaska,PGV,9.283796298,-4.04E-03,-1.031,-1.031

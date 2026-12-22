@@ -296,7 +296,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn secim_ayristirma() {
+    fn selection_parsing() {
         assert_eq!(parse_selection("3"), Some((Source::Eshm20, 3)));
         assert_eq!(parse_selection("gem"), Some((Source::Gem, 0)));
         assert_eq!(parse_selection("gem:0"), Some((Source::Gem, 0)));

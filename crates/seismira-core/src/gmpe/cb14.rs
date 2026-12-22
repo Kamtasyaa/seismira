@@ -366,7 +366,7 @@ mod tests {
     /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py): mean and standard
     /// deviation within 0.01 in ln units (≈ 1%, CLAUDE.md Section 14).
     #[test]
-    fn pygmm_ile_ayni() {
+    fn matches_pygmm() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/cb14_ref.csv");
         let csv = std::fs::read_to_string(path).expect("referans dosyası");
         let mut lines = csv.lines();
@@ -410,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik_disi() {
+    fn out_of_range_value() {
         let i = Input {
             mw: 7.0,
             rrup: 10.0,

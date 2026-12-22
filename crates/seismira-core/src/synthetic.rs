@@ -192,7 +192,7 @@ mod tests {
 
     /// TBDY-like target (S_DS 1.0, S_D1 0.4, ZC): spectrum match and duration.
     #[test]
-    fn hedefe_uyar() {
+    fn fits_target() {
         let ds = crate::tbdy::DesignSpectrum::new(0.83, 0.27, crate::tbdy::SiteClass::ZC).unwrap();
         let periods: Vec<f64> = crate::shaking::SPECTRUM_PERIODS
             .iter()
@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn arias_suresi() {
+    fn arias_duration() {
         // Constant amplitude 10 s, dt 0.01: D5-95 = 9 s.
         let acc = vec![1.0; 1000];
         assert!((d595(&acc, 0.01) - 9.0).abs() < 0.02);

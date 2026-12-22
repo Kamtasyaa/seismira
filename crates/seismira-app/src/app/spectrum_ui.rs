@@ -806,7 +806,7 @@ mod tests {
     /// The chart is drawn without opening a window (actual scenario spectrum +
     /// TBDY), also with the cursor over the chart.
     #[test]
-    fn grafik_cizilir() {
+    fn chart_is_drawn() {
         let t = seismira_core::traveltime::TravelTimes::load(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/traveltime/ak135.ttt"
@@ -839,7 +839,7 @@ mod tests {
     /// The acceleration chart is drawn without opening a window (small
     /// artificial record).
     #[test]
-    fn ivme_grafigi() {
+    fn acceleration_chart() {
         let periods = [0.1, 0.3, 1.0, 3.0];
         let target = [0.5, 0.8, 0.3, 0.08];
         let g = seismira_core::synthetic::generate(&periods, &target, 5.0, 3);
@@ -853,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn guzel_yuvarlama() {
+    fn nice_rounding() {
         assert_eq!(super::nice_ceil(0.83), 1.0);
         assert_eq!(super::nice_ceil(1.3), 2.0);
         assert_eq!(super::nice_ceil(2.2), 2.5);

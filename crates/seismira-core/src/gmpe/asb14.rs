@@ -308,7 +308,7 @@ mod tests {
     /// Table 3 and Table 4.a values of the paper (accepted manuscript, p. 22)
     /// are the same as the embedded table.
     #[test]
-    fn makale_tablolari() {
+    fn paper_tables() {
         let t = &*TABLE;
         assert_eq!(t.sa.len(), 62);
         let p = &t.pga;
@@ -360,7 +360,7 @@ mod tests {
     /// ln PGA = 1.85329 + 0.0029·(−0.25) − 0.02807·4 + (−1.23452 +
     /// 0.2529·(−0.25))·ln 12.5
     #[test]
-    fn elle_hesap_pga() {
+    fn hand_computed_pga() {
         let ln12_5 = 12.5f64.ln();
         let expect =
             1.85329 + 0.0029 * -0.25 - 0.02807 * 4.0 + (-1.23452 + 0.2529 * -0.25) * ln12_5;
@@ -383,7 +383,7 @@ mod tests {
 
     /// a7 branch for Mw > c1; the two branches are continuous at c1.
     #[test]
-    fn mentese_buyuklugu_surekli() {
+    fn hinge_magnitude_continuous() {
         let at = |mw: f64| {
             dispatch(Imt::Pga, &Input { mw, ..input() }, compute_gmar)
                 .unwrap()
@@ -398,7 +398,7 @@ mod tests {
     /// Site term: zero at Vs30 = Vref, constant above Vcon; amplification on
     /// soft soil that decreases in strong shaking (nonlinearity).
     #[test]
-    fn zemin_terimi() {
+    fn site_term() {
         let c = &TABLE.pga;
         assert!(ln_site(c, 750.0, 0.3).abs() < 1e-12);
         assert_eq!(ln_site(c, 1000.0, 0.3), ln_site(c, 1200.0, 0.3));
@@ -409,7 +409,7 @@ mod tests {
 
     /// The RotD50 conversion is small and positive; σ grows slightly.
     #[test]
-    fn bilesen_donusumu() {
+    fn component_conversion() {
         for imt in [Imt::Pga, Imt::Pgv, Imt::Sa(1.0)] {
             let g = dispatch(imt, &input(), compute_gmar).unwrap();
             let d = predict(imt, &input()).unwrap();
@@ -420,7 +420,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik() {
+    fn interval_check() {
         let ok = |i: Input| predict(Imt::Pga, &i).is_some();
         assert!(ok(input()));
         assert!(!ok(Input { mw: 3.9, ..input() }));
@@ -444,7 +444,7 @@ mod tests {
     /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py asb14): in the
     /// GM_AR definition, within 0.01 in ln units.
     #[test]
-    fn pygmm_ile_ayni() {
+    fn matches_pygmm() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/asb14_ref.csv");
         let csv = std::fs::read_to_string(path).expect("referans dosyası");
         let mut lines = csv.lines();

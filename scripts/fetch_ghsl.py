@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""GHSL GHS-BUILT-S R2023A (2020, EPSG:4326, 30″) yapılaşma alanını indirir,
-SHA256 ile doğrular ve GeoTIFF'i çıkarır.
+"""Downloads the built-up area GHSL GHS-BUILT-S R2023A (2020, EPSG:4326, 30″),
+verifies it with SHA256 and extracts the GeoTIFF.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_ghsl.py
 
-Yalnızca veri hazırlamada kullanılır (şehir zemini, data/cities/*.ssit);
-uygulamayla dağıtılmaz. Lisans: CC BY 4.0, (c) European Union 1995-2026
-(copyright.txt, 2026-11-14 okundu).
+Used only in data preparation (ground at cities, data/cities/*.ssit); not
+distributed with the application. Licence: CC BY 4.0, (c) European Union 1995-2026
+(copyright.txt, read 2026-11-14).
 """
 
 import hashlib

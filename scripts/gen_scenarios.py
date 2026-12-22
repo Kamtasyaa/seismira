@@ -1,43 +1,45 @@
 #!/usr/bin/env python3
-"""Hazır senaryolar (Faz 10; CLAUDE.md Bölüm 14) → data/scenarios/scenarios.json.
+"""Built-in scenarios (Phase 10; CLAUDE.md Section 14) → data/scenarios/scenarios.json.
 
-Her senaryo bir doğrulama depremidir. Kaynaklar (2026-11-23 sorgulandı):
-- USGS ComCat olay sayfası (fdsnws/event/1/query?eventid=...): merkez üssü,
-  odak derinliği, büyüklük, Mww moment tensörü düğüm düzlemi (kayma açısı,
-  kuad eğimi çıkarılamazsa eğim).
-- USGS ShakeMap kırılma modeli (`download/rupture.json`, tercih edilen
-  ShakeMap ürünü; her dosyanın `metadata.reference` alanındaki yayımlanmış
-  modele dayanır, çıktıya yazılır).
+Each scenario is a validation earthquake. Sources (queried 2026-11-23):
+- USGS ComCat event page (fdsnws/event/1/query?eventid=...): epicentre,
+  hypocentre depth, magnitude, nodal plane of the Mww moment tensor (rake, and
+  the dip if the quad dip cannot be derived).
+- USGS ShakeMap rupture model (`download/rupture.json`, preferred ShakeMap
+  product; each file is based on the published model in its `metadata.reference`
+  field, which is written to the output).
 
-Tek dikdörtgen düzleme indirgeme (uygulamanın kaynak modeli tek düzlem):
-- Parçalar: ShakeMap kuadları. Her kuadın üst kenarı (en sığ köşeler).
-  Doğrultusu (üst kenarın uçlarından) ana şokun Mww düzleminin doğrultusuna
-  (mod 180) 45°'ten uzak kuadlar atlanır (Ridgecrest: Mw 6,4 öncü
-  şokun dik fayı).
-- Ana eksen: kalan üst kenar noktalarının yerel düzlemde (azimutal eşit
-  uzaklık, merkez üssü çevresinde) ana bileşeni. Doğrultu, eksen yönlerinden
-  Mww doğrultusuna yakın olanı.
-- Uzunluk L: noktaların eksen üzerindeki uzanımı. Odak doğrultu konumu:
-  merkez üssünün izdüşümü (0 = doğrultunun başlangıç ucu).
-- Eğim: eğimli tek kuadlı modellerde kuadın kendi eğimi (üst ve alt kenar
-  arasındaki yatay kayma ve derinlik farkından); düşey ya da çok parçalı
-  modellerde Mww eğimi. Genişlik W = (z_alt − z_üst) / sin(eğim). Odak eğim
-  konumu = (derinlik − z_üst) / (z_alt − z_üst), [0, 1]'e kırpılır.
+Reduction to a single rectangular plane (the source model of the application is a single plane):
+- Pieces: the ShakeMap quads. Top edge of each quad (the shallowest vertices).
+  Quads whose strike (from the ends of the top edge) is more than 45° from the
+  strike of the Mww plane of the mainshock (mod 180) are skipped (Ridgecrest: the
+  perpendicular fault of the Mw 6.4 foreshock).
+- Main axis: principal component of the remaining top edge points in the local
+  plane (azimuthal equidistant, around the epicentre). Strike: the axis direction
+  closer to the Mww strike.
+- Length L: extent of the points along the axis. Hypocentre position along strike:
+  projection of the epicentre (0 = the starting end of the strike).
+- Dip: for models with a single dipping quad, the quad's own dip (from the
+  horizontal offset and the depth difference between the top and bottom edges);
+  for vertical or multi-segment models, the Mww dip. Width W = (z_bottom − z_top)
+  / sin(dip). Hypocentre position down dip = (depth − z_top) / (z_bottom − z_top),
+  clipped to [0, 1].
 
-Bu, gerçek çok parçalı kırılmanın KABA eşdeğeridir: düzlem merkez üssünden
-geçer (gerçek iz merkez üssünden km'lerce uzakta olabilir, ör.
-Kahramanmaraş'ta merkez üssü Narlı fayında), eğrilik ve parça atlamaları
-yoktur.
+This is a ROUGH equivalent of the actual multi-segment rupture: the plane passes
+through the epicentre (the actual trace may be kilometres away from it, e.g. in
+Kahramanmaraş the epicentre is on the Narlı fault), and there is no curvature and
+there are no steps between segments.
 
-Çok parçalı iz (2026-11-25, uygulamada `Quake::trace`, crates/seismira-core/
-src/rupture.rs): kuadların üst kenarları doğrultu ekseni boyunca uç uca
-bağlanır (`chain_trace`): başka bir kuadın eksen aralığıyla örtüşen kısa
-kuadlar kol/dallanma sayılıp atlanır (ör. Kahramanmaraş Narlı kolu; çok izli
-GC2 uygulanmadı), ≤ 10 km basamaklar köprülenir, iz kırılma uzunluğunun
-≥ %90'ını kapsamalı ve en az 2 parça olmalı. Uygulama iz varsa onu kullanır
-(tek düzlem alanları yedek kalır). Sonuç notu `source.trace`.
+Multi-segment trace (2026-11-25, `Quake::trace` in the application, crates/seismira-core/
+src/rupture.rs): the top edges of the quads are joined end to end along the strike
+axis (`chain_trace`): short quads overlapping the axis interval of another quad
+count as a branch and are skipped (e.g. the Narlı branch in Kahramanmaraş; GC2
+with multiple traces was not implemented), steps ≤ 10 km are bridged, and the
+trace must cover ≥ 90% of the rupture length and have at least 2 segments. The
+application uses the trace if there is one (the single-plane fields remain as a
+fallback). The result is noted in `source.trace`.
 
-Çalıştırma (depo kökünden): python3 scripts/gen_scenarios.py [--only id1,id2]
+Run (from the repository root): python3 scripts/gen_scenarios.py [--only id1,id2]
 """
 
 import json
@@ -50,7 +52,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "scenarios" / "scenarios.json"
 R_KM = 6371.0088
 
-# (kimlik, USGS olay kimliği, ortam)
+# (id, USGS event id, setting)
 EVENTS = [
     ("kahramanmaras2023", "us6000jllz", "crust"),
     ("izmit1999", "usp0009d4z", "crust"),
@@ -60,7 +62,7 @@ EVENTS = [
     ("noto2024", "us6000m0xl", "crust"),
     ("maule2010", "official20100227063411530_30", "interface"),
     ("puebla2017", "us2000ar20", "intraslab"),
-    # 2026-11-30 eklendi (yol haritası "daha fazla hazır senaryo").
+    # Added 2026-11-30 (roadmap item "more built-in scenarios").
     ("elazig2020", "us60007ewc", "crust"),
     ("samos2020", "us7000c7y0", "crust"),
     ("duzce1999", "usp0009hev", "crust"),
@@ -75,7 +77,7 @@ def get_json(url: str):
 
 
 def local_xy(origin, p):
-    """Azimutal eşit uzaklık: (boylam, enlem) → (x doğu, y kuzey) km."""
+    """Azimuthal equidistant: (longitude, latitude) → (x east, y north) km."""
     lo0, la0 = map(math.radians, origin)
     lo, la = map(math.radians, p)
     dl = lo - lo0
@@ -93,19 +95,19 @@ def azimuth(a, b):
 
 
 def ang_diff_axial(a, b):
-    """İki doğrultu arasındaki açı, yönsüz (mod 180), 0–90."""
+    """Angle between two strikes, undirected (mod 180), 0–90."""
     d = abs((a - b) % 180.0)
     return min(d, 180.0 - d)
 
 
 def quads(rupture):
-    """Her kuad için (üst kenar [(lon, lat)], z_üst, z_alt, alt kenar)."""
+    """For each quad (top edge [(lon, lat)], z_top, z_bottom, bottom edge)."""
     out = []
     for f in rupture["features"]:
         g = f["geometry"]
         if g["type"] != "MultiPolygon":
             continue
-        # Parçalar ayrı çokgen ya da aynı çokgenin ayrı halkaları olabilir.
+        # The pieces may be separate polygons or separate rings of the same polygon.
         for ring in (r[:-1] for poly in g["coordinates"] for r in poly):
             ztop = min(p[2] for p in ring)
             zbot = max(p[2] for p in ring)
@@ -129,8 +131,8 @@ def build(sid, eid, setting):
         if m["properties"].get("derived-magnitude-type", "").lower() == "mww"
     ]
     mtp = preferred(mt)["properties"]
-    # Eski (atlas) ürünlerde kayma açısı 0–360° (ör. Düzce 1999: 204°);
-    # uygulamanın aralığı −180–180°.
+    # In old (atlas) products the rake is 0–360° (e.g. Düzce 1999: 204°); the range
+    # of the application is −180–180°.
     planes = [
         (
             float(mtp[f"nodal-plane-{i}-strike"]),
@@ -144,7 +146,7 @@ def build(sid, eid, setting):
     ref = rup.get("metadata", {}).get("reference", "")
     qs = quads(rup)
 
-    # Mww düğüm düzlemi: kuadların genel doğrultusuna yakın olan.
+    # Mww nodal plane: the one close to the overall strike of the quads.
     pts_all = [pt for q in qs for pt in q[0]]
     xy_all = [local_xy((lon, lat), pt) for pt in pts_all]
     ax_all = principal_axis(xy_all)
@@ -159,14 +161,14 @@ def build(sid, eid, setting):
     xy = [local_xy((lon, lat), pt) for q in keep for pt in q[0]]
     axis = principal_axis(xy)
     strike = axis
-    # Eksen yönünü Mww doğrultusuna yakın seç (yönlü).
+    # Choose the axis direction close to the Mww strike (directed).
     if abs((strike - mt_strike + 180) % 360 - 180) > 90:
         strike = (strike + 180) % 360
     s = (math.sin(math.radians(strike)), math.cos(math.radians(strike)))
     proj = [x * s[0] + y * s[1] for x, y in xy]
     lo, hi = min(proj), max(proj)
     length = hi - lo
-    along = (0.0 - lo) / length  # merkez üssü yerel orijinde
+    along = (0.0 - lo) / length  # the epicentre is at the local origin
 
     ztop = min(q[1] for q in keep)
     zbot = max(q[2] for q in keep)
@@ -174,14 +176,14 @@ def build(sid, eid, setting):
     dip_from = "Mww"
     if len(keep) == 1 and keep[0][3]:
         top, _, _, bot = keep[0]
-        # Üst kenar ortası → alt kenar ortası yatay uzaklık.
+        # Horizontal distance from the middle of the top edge to that of the bottom edge.
         tm = [sum(c) / len(top) for c in zip(*[local_xy((lon, lat), pt) for pt in top])]
         bm = [sum(c) / len(bot) for c in zip(*[local_xy((lon, lat), pt) for pt in bot])]
         horiz = math.hypot(bm[0] - tm[0], bm[1] - tm[1])
         if horiz > 0.5:
             dip = math.degrees(math.atan2(zbot - ztop, horiz))
             dip_from = "ShakeMap kuadı"
-            # Doğrultu: eğim yönü doğrultunun sağında (Aki & Richards).
+            # Strike: the dip direction is to the right of strike (Aki & Richards).
             dip_az = azimuth(tm, bm)
             cand = (dip_az - 90.0) % 360
             if abs((cand - strike + 180) % 360 - 180) > 90:
@@ -218,12 +220,13 @@ def build(sid, eid, setting):
 
 
 def chain_trace(keep, origin, strike, length):
-    """Kuadların üst kenarlarını doğrultu ekseni boyunca uç uca bağlayıp tek
-    iz yapar. Koşullar: kuadlar eksen boyunca örtüşmez (≤ 1 km pay), ardışık
-    kuadlar arası boşluk ≤ GAP_KM (basamaklar düz bir parçayla köprülenir),
-    iz kırılma uzunluğunun ≥ %90'ını kapsar. Değilse (ör. paralel kollar,
-    dallanma) None: uygulama tek düzlemi kullanır. 1 km'den yakın ardışık
-    noktalar birleştirilir (uygulamada parça ≥ 1 km)."""
+    """Joins the top edges of the quads end to end along the strike axis into a
+    single trace. Conditions: the quads do not overlap along the axis (≤ 1 km
+    tolerance), the gap between consecutive quads is ≤ GAP_KM (steps are bridged
+    with a straight segment), and the trace covers ≥ 90% of the rupture length.
+    Otherwise (e.g. parallel branches) None: the application uses the single
+    plane. Consecutive points closer than 1 km are merged (segments are ≥ 1 km
+    in the application)."""
     GAP_KM = 10.0
     s = (math.sin(math.radians(strike)), math.cos(math.radians(strike)))
     proj = lambda xy: xy[0] * s[0] + xy[1] * s[1]
@@ -239,9 +242,9 @@ def chain_trace(keep, origin, strike, length):
         items.append((proj(xy[0]), proj(xy[-1]), pts, xy))
     if not items:
         return None, "yok (kuad yok)"
-    # Kollar: uzundan kısaya; eksen aralığı kabul edilmiş bir kuadınkiyle
-    # min(1 km, kendi boyunun yarısı)'ndan fazla örtüşen kuad dallanma/paralel
-    # koldur, atlanır.
+    # Branches: from long to short; a quad whose axis interval overlaps that of an
+    # accepted quad by more than min(1 km, half its own length) is a parallel branch
+    # and is skipped.
     items.sort(key=lambda it: it[1] - it[0], reverse=True)
     accepted, branches = [], 0
     for it in items:
@@ -260,7 +263,7 @@ def chain_trace(keep, origin, strike, length):
             return None, f"tek düzlem (kuadlar arası boşluk {gap:.1f} km > {GAP_KM:.0f})"
         pts += b[2]
         xys += b[3]
-    # 1 km'den yakın ardışık noktaları birleştir.
+    # Merge consecutive points closer than 1 km.
     out, oxy = [pts[0]], [xys[0]]
     for p, xy in zip(pts[1:], xys[1:]):
         if math.dist(oxy[-1], xy) >= 1.0:
@@ -282,22 +285,22 @@ def chain_trace(keep, origin, strike, length):
 
 
 def principal_axis(xy):
-    """Noktaların ana ekseninin azimutu (0–180)."""
+    """Azimuth of the main axis of the points (0–180)."""
     n = len(xy)
     mx = sum(p[0] for p in xy) / n
     my = sum(p[1] for p in xy) / n
     sxx = sum((p[0] - mx) ** 2 for p in xy)
     syy = sum((p[1] - my) ** 2 for p in xy)
     sxy = sum((p[0] - mx) * (p[1] - my) for p in xy)
-    theta = 0.5 * math.atan2(2 * sxy, sxx - syy)  # x ekseninden
+    theta = 0.5 * math.atan2(2 * sxy, sxx - syy)  # from the x axis
     az = (90.0 - math.degrees(theta)) % 180.0
     return az
 
 
 def main() -> int:
-    # `--only id1,id2`: yalnızca bu senaryolar yeniden üretilir, diğerleri
-    # mevcut dosyadan aynen korunur (USGS ürünleri güncellenmiş olabilir;
-    # doğrulanmış senaryolar sessizce değişmesin).
+    # `--only id1,id2`: only these scenarios are regenerated, the others are kept
+    # exactly as in the existing file (the USGS products may have been updated;
+    # validated scenarios must not change silently).
     only = None
     if len(sys.argv) == 3 and sys.argv[1] == "--only":
         only = set(sys.argv[2].split(","))

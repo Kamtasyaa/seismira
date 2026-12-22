@@ -171,14 +171,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn saat_bicimi() {
+    fn clock_format() {
         assert_eq!(format_hms(0.0), "00:00");
         assert_eq!(format_hms(125.9), "02:05");
         assert_eq!(format_hms(3723.0), "1:02:03");
     }
 
     #[test]
-    fn sarma_sinirlarda_kalir() {
+    fn seeking_stays_within_bounds() {
         let mut c = Clock::default();
         c.seek_by(-10.0, 100.0);
         assert_eq!(c.t, 0.0);
@@ -191,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn saat_ilerler_ve_sonda_durur() {
+    fn clock_advances_and_stops_at_end() {
         let mut c = Clock {
             t: 0.0,
             playing: true,

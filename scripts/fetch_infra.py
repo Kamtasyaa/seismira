@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Kritik tesis verisini (OSM, ODbL) dünya için üretir: Geofabrik kıta
-özütleri sırayla indirilir, `scripts/gen_infra.py` ile süzülür ve (disk
-için) silinir; sonunda `seismira-data infra` ikili dosyayı yazar.
+"""Produces the critical facility data (OSM, ODbL) for the world: the Geofabrik
+continental extracts are downloaded one after another, filtered with
+`scripts/gen_infra.py` and deleted (for disk space); at the end
+`seismira-data infra` writes the binary file.
 
-Çıktı: data/infra/infra.sinf; ara: data/raw/osm/infra.tsv; her özütün
-adı, tarihi (HTTP Last-Modified) ve SHA256'sı data/raw/osm/manifest.txt'ye
-yazılır (Geofabrik "latest" günlük güncellenir; aynı dosyanın yeniden
-indirilebilmesi garanti değil, docs/veri.md).
+Output: data/infra/infra.sinf; intermediate: data/raw/osm/infra.tsv; the name,
+date (HTTP Last-Modified) and SHA256 of each extract are written to
+data/raw/osm/manifest.txt (Geofabrik "latest" is updated daily; it is not
+guaranteed that the same file can be downloaded again, docs/veri.md).
 
-Ağır: ~90 GB indirme, referans makinede birkaç saat. Kullanım:
+Heavy: ~90 GB of downloads, several hours on the reference machine. Usage:
     python3 scripts/fetch_infra.py
 """
 
@@ -20,7 +21,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "osm"
-# Geofabrik üst düzey bölgeleri (birbirini kapsamaz; Rusya ayrı).
+# Geofabrik top-level regions (they do not contain each other; Russia is separate).
 REGIONS = [
     "antarctica",
     "australia-oceania",
@@ -62,8 +63,8 @@ def main() -> int:
         with urllib.request.urlopen(req) as r:
             modified = r.headers.get("Last-Modified", "?").replace(" ", "_")
         print(f"{region}: indiriliyor ({modified})", flush=True)
-        # Kesilirse kaldığı yerden sürer (-C -), yeniden dener; sonra
-        # Geofabrik'in .md5 özetiyle doğrulanır (bozuksa silinip baştan).
+        # Resumes where it was interrupted (-C -) and retries; then verified with the
+        # .md5 digest of Geofabrik (if corrupt, deleted and started over).
         for attempt in range(3):
             subprocess.run(
                 ["curl", "-sSL", "-C", "-", "--retry", "20", "--retry-all-errors",

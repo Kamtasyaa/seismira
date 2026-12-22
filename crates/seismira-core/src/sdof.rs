@@ -62,7 +62,7 @@ mod tests {
     /// displacement amplitude A / (2βω²) → absolute acceleration amplitude ≈
     /// A·√(1 + 4β²) / (2β) (β = 0.05 → 10.05 A). Converges for a long record.
     #[test]
-    fn rezonans() {
+    fn resonance() {
         let (t, beta, dt) = (1.0, 0.05, 0.005);
         let w = 2.0 * std::f64::consts::PI / t;
         let acc: Vec<f64> = (0..(200.0 / dt) as usize)
@@ -76,7 +76,7 @@ mod tests {
     /// At a very short period (rigid oscillator) Sa ≈ peak base acceleration;
     /// at a very long period Sa → 0 (not static, just small).
     #[test]
-    fn uclar() {
+    fn endpoints() {
         let dt = 0.01;
         let acc: Vec<f64> = (0..2000)
             .map(|k| {

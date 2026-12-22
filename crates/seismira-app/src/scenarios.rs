@@ -74,7 +74,7 @@ mod tests {
     /// check without being blocked, and its translation exists in both
     /// languages.
     #[test]
-    fn depodaki_senaryolar_gecerli() {
+    fn repository_scenarios_are_valid() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/scenarios/scenarios.json"

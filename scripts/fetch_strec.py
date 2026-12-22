@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""USGS STREC kararlı kıta içi bölge çokgenlerini indirir ve SHA256 ile doğrular.
+"""Downloads the USGS STREC stable continental region polygons and verifies them with SHA256.
 
-Kaynak: github.com/usgs/strec (arşivlenmiş depo), commit 6e13af7f,
-strec/data/stable.geojson; lisans: kamu malı (depodaki license.txt,
-2026-11-25 okundu). docs/bilim.md 7.4, data/SOURCES.toml "usgs-strec-stable".
+Source: github.com/usgs/strec (archived repository), commit 6e13af7f,
+strec/data/stable.geojson; licence: public domain (license.txt in the repository,
+read 2026-11-25). docs/bilim.md 7.4, data/SOURCES.toml "usgs-strec-stable".
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_strec.py
-Ardından:
+Then:
     cargo run --release -p seismira-data -- stable-regions \\
         data/raw/strec/6e13af7f76d52adfeefbd74dbe647705e92db7d0/stable.geojson \\
         data/regions/stable.sout

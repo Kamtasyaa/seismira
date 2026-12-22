@@ -294,7 +294,7 @@ mod tests {
     /// tangent of the dip (it grows where the slab is flat and in zones with a
     /// 0.02° step).
     #[test]
-    fn slab2_dugumleriyle_ayni() {
+    fn matches_slab2_nodes() {
         let m = test_model();
         let csv = include_str!("../../../data/test/slab2_ref.csv");
         let mut n = 0;
@@ -326,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn tohoku_merkez_ussu() {
+    fn tohoku_epicentre() {
         // USGS: 2011 Tōhoku, 38.297°N 142.373°E, 29 km; W-phase solution strike
         // 193°, dip 14° (USGS event page, for comparison only).
         let m = test_model();
@@ -343,7 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn yay_onu_ve_ardi() {
+    fn forearc_and_backarc() {
         let m = test_model();
         let kur = zone(&m, "kur");
         // Sendai (forearc, Pacific coast) / Akita (backarc, Sea of Japan
@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn ust_uste_binen_zonlar_ve_antimeridyen() {
+    fn overlapping_zones_and_antimeridian() {
         let m = test_model();
         // The Aleutian zone crosses 180° (161–226°E); Adak (176.6°W).
         let hit = m.locate(-176.6, 51.0, 30.0, Setting::Interface);

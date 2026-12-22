@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Faz 8 (tsunami) derinlik verisini indirir ve SHA256 ile doğrular.
+"""Downloads the depth data of Phase 8 (tsunami) and verifies it with SHA256.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_etopo.py
 
-NOAA NCEI ETOPO 2022, 60″ yüzey yüksekliği (GeoTIFF, 466 MB). Lisans:
-CC0-1.0 (NCEI ISO üst verisi, 2026-11-23 kontrol edildi). Atıf: NOAA
+NOAA NCEI ETOPO 2022, 60″ surface elevation (GeoTIFF, 466 MB). Licence:
+CC0-1.0 (NCEI ISO metadata, checked 2026-11-23). Attribution: NOAA
 National Centers for Environmental Information. 2022: ETOPO 2022 15
 Arc-Second Global Relief Model. doi:10.25921/fd45-gt74.
 
-GEBCO_2026 (kamu malı) asıl adaydı; dağıtım sunucusu (CEDA) 2026-11-23'te
-TLS bağlantısını reddetti. ETOPO 2022'nin okyanus derinliği GEBCO tabanlıdır.
+GEBCO_2026 (public domain) was the first candidate; its distribution server
+(CEDA) refused the TLS connection on 2026-11-23. The ocean depth of ETOPO 2022
+is based on GEBCO.
 """
 
 import hashlib

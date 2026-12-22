@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""ESRM20 (European Seismic Risk Model 2020) bina stoku ve kırılganlık
-dosyalarını indirir ve doğrular (Faz 6).
+"""Downloads and verifies the building stock and fragility files of ESRM20
+(European Seismic Risk Model 2020) (Phase 6).
 
-Kaynak: EFEHR GitLab, https://gitlab.seismo.ethz.ch/efehr/esrm20 (CC BY 4.0).
-Künye: Crowley, H., Dabbeek, J., Despotaki, V., Rodrigues, D., Martins, L.,
+Source: EFEHR GitLab, https://gitlab.seismo.ethz.ch/efehr/esrm20 (CC BY 4.0).
+Reference: Crowley, H., Dabbeek, J., Despotaki, V., Rodrigues, D., Martins, L.,
 Silva, V., Romão, X., Pereira, N., Weatherill, G., Danciu, L. (2021).
 European Seismic Risk Model (ESRM20). EFEHR Technical Report 002, V1.0.1,
 doi:10.7414/EUC-EFEHR-TR002-ESRM20.
 
-Sürüm SABİTLENMİŞTİR (commit aşağıda). İlk indirmede SHA256 özetleri
-data/raw/esrm20/<commit>/MANIFEST.sha256 dosyasına yazılır; sonraki
-çalıştırmalar dosyaları bu listeye göre doğrular.
+The version is PINNED (commit below). On the first download the SHA256 digests
+are written to data/raw/esrm20/<commit>/MANIFEST.sha256; later runs verify the
+files against this list.
 
-İndirilenler (data/raw/esrm20/<commit>/, depoya girmez):
-- Exposure/OQ_Exposure_Input_<ülke>.xml ve _Res/_Com/_Ind.csv (44 ülke,
-  idari birim düzeyi)
+Downloaded files (data/raw/esrm20/<commit>/, not in the repository):
+- Exposure/OQ_Exposure_Input_<country>.xml and _Res/_Com/_Ind.csv (44 countries,
+  administrative unit level)
 - Vulnerability/esrm20_exposure_vulnerability_mapping.csv
 - Vulnerability/fragility_ESRM20_Various_IM.xml
 - LICENSE, CREDITS, ESRM20_CITATION.cff
 
-Çalıştırma (depo kökünden): python3 scripts/fetch_esrm20.py
+Run (from the repository root): python3 scripts/fetch_esrm20.py
 """
 
 import hashlib
@@ -66,7 +66,7 @@ def tree() -> list[str]:
 
 def download(path: str) -> bytes:
     enc = urllib.parse.quote(path, safe="")
-    # lfs=true: Git LFS'teki dosyalarda işaretçi yerine içerik döner.
+    # lfs=true: for files in Git LFS the content is returned instead of the pointer.
     data = get(f"{API}/files/{enc}/raw?ref={COMMIT}&lfs=true")
     if data.startswith(b"version https://git-lfs"):
         raise RuntimeError(f"{path}: LFS işaretçisi indi, içerik değil")

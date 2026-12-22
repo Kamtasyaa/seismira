@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Parker vd. (2020) bölgesel katsayılarını PEER elektronik ekinden çıkarır.
+"""Extracts the regional coefficients of Parker et al. (2020) from the PEER electronic supplement.
 
-Kaynak: PEER Report 2020/03 elektronik eki (Tablo E1 arayüz, E2 levha içi),
+Source: electronic supplement of PEER Report 2020/03 (Tables E1 interface, E2 intraslab),
 https://apps.peer.berkeley.edu/publications/peer_reports/reports_2020/PSHAB_Electronic_Supplement.zip
-İndirilen arşiv data/raw/peer/ altında tutulur (depoya girmez) ve SHA256 ile
-doğrulanır.
+The downloaded archive is kept under data/raw/peer/ (not in the repository) and
+verified with SHA256.
 
-Çıktı: crates/seismira-core/src/gmpe/psbah20_regional.csv (depoda). Yalnızca
-bölgeye göre değişen katsayılar yazılır: c0, a0, s1, s2. Bölgeye göre
-değişmeyen katsayılar nshmp-lib dosyalarından gelir (psbah20_*.csv). Rapor
-önerileri (Bölüm 4.3, 5.2.2, 8.2.2):
-- a0: Alaska (Aleut Adaları dahil), Orta Amerika ve Meksika, Japonya,
-  Güney Amerika, Tayvan bölgesel; Cascadia arayüzünde küresel (ekte NA),
-  levha içinde Cascadia.
-- s2: Alaska (Aleut dahil), Cascadia, Japonya, Güney Amerika, Tayvan
-  bölgesel; Orta Amerika ve Meksika küresel. s1 yalnızca Japonya ve
-  Tayvan'da ayrı, diğerlerinde s1 = s2.
+Output: crates/seismira-core/src/gmpe/psbah20_regional.csv (in the repository).
+Only the coefficients that vary by region are written: c0, a0, s1, s2. The others
+come from the nshmp-lib files (psbah20_*.csv). Recommendations of the report
+(Sections 4.3, 5.2.2, 8.2.2):
+- a0: regional for Alaska (including the Aleutians), Central America and Mexico,
+  Japan, South America, Taiwan; global for the Cascadia interface (NA in the
+  supplement), Cascadia for intraslab.
+- s2: regional for Alaska (including the Aleutians), Cascadia, Japan, South
+  America, Taiwan; global for Central America and Mexico. s1 is separate only in
+  Japan and Taiwan, elsewhere s1 = s2.
 
-Ayrıca ekteki küresel, Alaska, Aleut ve Cascadia değerlerinin nshmp-lib
-dosyalarıyla aynı olduğu denetlenir (bilinen tek fark arayüz c6'sı, burada
-kullanılmaz).
+It also checks that the global, Alaska, Aleutian and Cascadia values in the
+supplement are the same as in the nshmp-lib files (the only known difference is
+the interface c6, which is not used here).
 
-Çalıştırma (depo kökünden): python3 scripts/gen_psbah20_regional.py
+Run (from the repository root): python3 scripts/gen_psbah20_regional.py
 """
 
 import csv
@@ -41,13 +41,13 @@ RAW = ROOT / "data" / "raw" / "peer" / "PSHAB_Electronic_Supplement.zip"
 GMPE = ROOT / "crates" / "seismira-core" / "src" / "gmpe"
 OUT = GMPE / "psbah20_regional.csv"
 
-# Bölge → (c0 sütunu, a0 sütunu, s1 sütunu, s2 sütunu), olay tipine göre.
-# Sütun yoksa küresel. Bölge adları Rust'taki `Region` ile aynı.
+# Region → (c0 column, a0 column, s1 column, s2 column), by event type. Global if
+# there is no column. The region names are the same as `Region` in Rust.
 INTERFACE = {
     "global": ("Global_c0", "Global_a0", "Global_s2", "Global_s2"),
     "alaska": ("Alaska_c0", "Alaska_a0", "Alaska_s2", "Alaska_s2"),
     "aleutian": ("Aleutian_c0", "Alaska_a0", "Alaska_s2", "Alaska_s2"),
-    # Arayüzde Cascadia a0 ekte NA; rapor 8.2.2 küresel a0'ı önerir.
+    # For the interface, Cascadia a0 is NA in the supplement; report 8.2.2 recommends the global a0.
     "cascadia": ("Cascadia_c0", "Global_a0", "Cascadia_s2", "Cascadia_s2"),
     "cam_n": ("CAM_N_c0", "CAM_a0", "Global_s2", "Global_s2"),
     "cam_s": ("CAM_S_c0", "CAM_a0", "Global_s2", "Global_s2"),
@@ -58,8 +58,9 @@ INTERFACE = {
     "taiwan_e": ("Taiwan_E_c0", "Taiwan_a0", "Taiwan_s1", "Taiwan_s2"),
     "taiwan_w": ("Taiwan_W_c0", "Taiwan_a0", "Taiwan_s1", "Taiwan_s2"),
 }
-# Levha içinde Orta Amerika, Japonya ve Tayvan alt bölgeleri ortak sabitli
-# (rapor 4.3.4); köşe büyüklükleri yine alt bölgeye göre (Tablo 4.1, Rust'ta).
+# For intraslab, the subregions of Central America, Japan and Taiwan share a
+# constant (report 4.3.4); the corner magnitudes still depend on the subregion
+# (Table 4.1, in Rust).
 SLAB = {
     "global": ("Global_c0", "Global_a0", "Global_s2", "Global_s2"),
     "alaska": ("Alaska_c0", "Alaska_a0", "Alaska_s2", "Alaska_s2"),
@@ -146,7 +147,7 @@ def main() -> int:
         ("interface", e1, n_int, INTERFACE),
         ("intraslab", e2, n_slab, SLAB),
     ]:
-        # Yalnızca nshmp-lib dosyasında olan periyotlar (ortak ızgara).
+        # Only the periods present in the nshmp-lib file (common grid).
         for t in ours:
             for region, cols in mapping.items():
                 vals = [supp[t][c] for c in cols]
@@ -156,10 +157,10 @@ def main() -> int:
 
     with open(OUT, "w", newline="") as f:
         f.write(
-            "# Parker vd. (2020) bölgesel katsayıları (c0, a0, s1, s2). Kaynak: PEER Report\n"
-            "# 2020/03 elektronik eki, Tablo E1 (arayüz) ve E2 (levha içi),\n"
+            "# Parker et al. (2020) regional coefficients (c0, a0, s1, s2). Source: PEER Report\n"
+            "# 2020/03 electronic supplement, Tables E1 (interface) and E2 (intraslab),\n"
             f"# PSHAB_Electronic_Supplement.zip sha256 {SHA256[:12]}…\n"
-            "# Değiştirilmedi; sütun seçimi ve eşleme scripts/gen_psbah20_regional.py.\n"
+            "# Not modified; column selection and mapping in scripts/gen_psbah20_regional.py.\n"
         )
         w = csv.writer(f, lineterminator="\n")
         w.writerow(["event", "region", "T", "c0", "a0", "s1", "s2"])

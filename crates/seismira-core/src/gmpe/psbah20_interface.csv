@@ -1,7 +1,7 @@
-# Parker vd. (2020) katsayıları (interface). Kaynak: USGS nshmp-lib (CC0 / ABD kamu malı),
-# src/main/resources/gmm/coeffs/PSBAH20_interface.csv, main dalı b808438b (2026-11-17), 2026-11-20'de alındı.
-# Değiştirilmedi ('#' ile başlayan satırlar nshmp-lib'de de yorum satırıdır).
-# pygmm 0.9.1 ile karşılaştırması: data/test/psbah20_ref.csv
+# Parker et al. (2020) coefficients (interface). Source: USGS nshmp-lib (CC0 / US public domain),
+# src/main/resources/gmm/coeffs/PSBAH20_interface.csv, main branch b808438b (2026-11-17), retrieved 2026-11-20.
+# Not modified (rows starting with '#' are comments in nshmp-lib too).
+# Comparison with pygmm 0.9.1: data/test/psbah20_ref.csv
 T,    Global_c0,   Alaska_c0,  Aleutian_c0, Cascadia_c0,     c1,  b4, Global_a0, Alaska_a0, Cascadia_a0,    c4,     c5,    c6,  V1,   V2, Vref, Global_s2, Alaska_s2, Cascadia_s2,       f4,       f5,  C_e1,  C_e2,    C_e3, del_None, del_Seattle,   Tau, phi21, phi22,  phi2V,  VM, phi2S2S0,     a1, phi2SS1, phi2SS2,    a2
 PGV,      8.097, 9.283796298,  8.374796298,       7.728, -1.661, 0.1, -3.95E-03, -4.04E-03,   -3.95E-03, 1.336, -0.039, 1.336, 270,  850,  760,    -0.601,    -1.031,      -0.671, -0.31763, -0.00520,     0,  0.115,  0.068,   -0.115,           0, 0.477, 0.348, 0.288, -0.179, 423,    0.142,  0.047,   0.153,   0.166, 0.011
 PGA,      4.082, 4.458796298,  3.652796298,       3.856, -1.662, 0.1, -6.57E-03, -5.41E-03,   -6.57E-03, 1.246, -0.021, 1.128, 270, 1350,  760,    -0.498,    -0.785,      -0.572, -0.44169, -0.00520,     0,      0,      1,        0,           0, 0.480, 0.396, 0.565, -0.180, 423,    0.221,  0.093,   0.149,   0.327, 0.068

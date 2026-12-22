@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""OSM kara çokgenlerini (osmdata.openstreetmap.de) indirir ve doğrular.
+"""Downloads and verifies the OSM land polygons (osmdata.openstreetmap.de).
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_osm_land.py
 
-Kaynak: https://osmdata.openstreetmap.de/data/land-polygons.html
-("land-polygons-split-4326": WGS84, büyük çokgenler bölünmüş; OSM
-natural=coastline yollarından FOSSGIS sunucusunda günlük üretilir).
-Lisans: ODbL 1.0, © OpenStreetMap katkıcıları
-(https://osmdata.openstreetmap.de/info/license.html, 2026-12-13 kontrol
-edildi). Uygulamadaki dosya (data/coast/osm_land.scoast) bundan
-`seismira-data coast` ile üretilir.
+Source: https://osmdata.openstreetmap.de/data/land-polygons.html
+("land-polygons-split-4326": WGS84, large polygons are split; produced daily
+from the OSM natural=coastline ways on the FOSSGIS server).
+Licence: ODbL 1.0, © OpenStreetMap contributors
+(https://osmdata.openstreetmap.de/info/license.html, checked 2026-12-13).
+The file in the application (data/coast/osm_land.scoast) is produced from it
+with `seismira-data coast`.
 
-Dosya HER GÜN yeniden üretilir; eski günün dosyası sunucudan alınamaz.
-data/coast/osm_land.scoast aşağıdaki SHA256 ile sabitlenmiş anlık
-görüntüden üretilmiştir (data/SOURCES.toml "openstreetmap-land"). Betik:
-- arşiv yerinde ve SHA256 tutuyorsa "tamam" der;
-- yoksa bugünkü dosyayı indirir (yarım kalan indirme sürer) ve SHA256
-  farklıysa bunu açıkça yazar (kıyı birkaç yerde farklı çıkar; bu durumda
-  SOURCES.toml'daki tarih ve SHA256 ile bu betikteki değerler güncellenir).
+The file is regenerated EVERY DAY; the file of an earlier day cannot be
+retrieved from the server. data/coast/osm_land.scoast was produced from the
+snapshot pinned with the SHA256 below (data/SOURCES.toml "openstreetmap-land").
+The script:
+- if the archive is in place and the SHA256 matches, says "tamam" (ok);
+- otherwise downloads today's file (an interrupted download resumes) and states
+  clearly if the SHA256 differs (the coast comes out different in a few places;
+  in that case the date and SHA256 in SOURCES.toml and the values in this script
+  are updated).
 """
 
 import hashlib
@@ -53,7 +55,7 @@ def download() -> None:
     req = urllib.request.Request(URL, headers=headers)
     with urllib.request.urlopen(req, timeout=300) as resp:
         if have and resp.status != 206:
-            have = 0  # sunucu sürdürmeyi desteklemedi: baştan
+            have = 0  # the server does not support resuming: from the start
         total = have + int(resp.headers.get("Content-Length", 0))
         with part.open("ab" if have else "wb") as f:
             done = have

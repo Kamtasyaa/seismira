@@ -1,8 +1,8 @@
-# Boore, Stewart, Seyhan & Atkinson (2014) katsayıları. Kaynak: USGS nshmp-lib (CC0 / ABD kamu malı),
-# src/main/resources/gmm/coeffs/BSSA14.csv, main dalı, 2026-11-24'te alındı (SHA256 710d717e…).
-# DEĞİŞTİRİLDİ: f4 yedi periyotta (0.05, 0.075, 0.5, 1.5, 3, 5, 7.5 s) yazarların 2014-07-15 düzeltmesiyle
-# (pygmm 0.9.1 tablosu "Revised 2014-07-15" ve OpenQuake boore_2014.py aynı değerleri kullanıyor; nshmp-lib eski değerde).
-# pygmm 0.9.1 (makale tablosu) ile karşılaştırması: data/test/bssa14_ref.csv
+# Boore, Stewart, Seyhan & Atkinson (2014) coefficients. Source: USGS nshmp-lib (CC0 / US public domain),
+# src/main/resources/gmm/coeffs/BSSA14.csv, main branch, retrieved 2026-11-24 (SHA256 710d717e…).
+# MODIFIED: f4 at seven periods (0.05, 0.075, 0.5, 1.5, 3, 5, 7.5 s) with the authors' correction of 2014-07-15
+# (the pygmm 0.9.1 table "Revised 2014-07-15" and OpenQuake boore_2014.py use the same values; nshmp-lib has the old value).
+# pygmm 0.9.1 (paper table) comparison: data/test/bssa14_ref.csv
 T,         e0,       e1,       e2,       e3,     e4,         e5,       e6,    Mh,      c1,      c2,         c3, Mref, Rref,   h, Dc3CaTw, Dc3CnTr,  Dc3ItJp,       c,     Vc, Vref,  f1,  f3,      f4,       f5,   f6,     f7,   f6cy,   f7cy,   dz1cy,          R1,   R2,    dPhiR, dPhiV,   v1,  v2,  phi1,  phi2,  tau1,  tau2
 0.01,  0.4534,   0.4916,   0.2519,   0.4599,  1.421,    0.04932,  -0.1659,   5.5,  -1.134,  0.1916,  -0.008088,  4.5,  1.0, 4.5,     0.0, 0.00282, -0.00244, -0.6037, 1500.2,  760, 0.0, 0.1, -0.1483, -0.00701, -9.9,   -9.9,   -9.9,   -9.9,    -9.9,      111.67,  270,    0.096,  0.07,  225, 300, 0.698, 0.499, 0.402, 0.345
 0.02,  0.48598,  0.52359,  0.29707,  0.48875, 1.4331,   0.053388, -0.16561,  5.5,  -1.1394, 0.18962, -0.008074,  4.5,  1.0, 4.5,     0.0, 0.00278, -0.00234, -0.5739, 1500.36, 760, 0.0, 0.1, -0.1471, -0.00728, -9.9,   -9.9,   -9.9,   -9.9,    -9.9,      113.1,   270,    0.092,  0.03,  225, 300, 0.702, 0.502, 0.409, 0.346

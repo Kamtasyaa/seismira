@@ -170,7 +170,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zemin_sinifi() {
+    fn site_class_check() {
         assert_eq!(SiteClass::from_vs30(1600.0), SiteClass::ZA);
         assert_eq!(SiteClass::from_vs30(1500.0), SiteClass::ZB);
         assert_eq!(SiteClass::from_vs30(760.0), SiteClass::ZB);
@@ -184,7 +184,7 @@ mod tests {
     /// 0.4·(1.2 − 1.4) = 1.32; S_1 = 0.15 → 2.4 + 0.5·(2.2 − 2.4) = 2.3. ZE
     /// ends: S_S 0.1 → 2.4; S_S 2.0 → 0.8.
     #[test]
-    fn zemin_katsayilari() {
+    fn site_coefficients() {
         let (fs, f1) = site_factors(SiteClass::ZD, 0.6, 0.15).unwrap();
         assert!((fs - 1.32).abs() < 1e-12, "{fs}");
         assert!((f1 - 2.3).abs() < 1e-12, "{f1}");
@@ -198,7 +198,7 @@ mod tests {
     /// 0.075, T_B 0.375; S_ae(0) 0.48; S_ae(0.2) 1.2; S_ae(1) 0.45; S_ae(8) =
     /// 0.45·6/64 = 0.0421875.
     #[test]
-    fn tasarim_spektrumu() {
+    fn design_spectrum_shape() {
         let d = DesignSpectrum::new(1.0, 0.3, SiteClass::ZC).unwrap();
         assert!((d.sds - 1.2).abs() < 1e-12 && (d.sd1 - 0.45).abs() < 1e-12);
         assert!((d.ta - 0.075).abs() < 1e-12 && (d.tb - 0.375).abs() < 1e-12);

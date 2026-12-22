@@ -92,7 +92,7 @@ mod tests {
     }
 
     #[test]
-    fn worden_pgv_degerleri() {
+    fn worden_pgv_values() {
         // By hand: log10(PGV) = 1 (upper line): 2.89 + 3.16 = 6.05.
         let m = mmi_from_pgv_larger(10.0, 6.0, 50.0);
         assert!((m - (6.05 + resid(6.0))).abs() < 1e-12, "{m}");
@@ -110,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn dogrular_kesisimde_surekli_ve_sinirlar() {
+    fn lines_continuous_at_intersection_and_limits() {
         // At t1 = 0.53 the two lines meet at ~4.56 (within coefficient
         // rounding).
         let (a, b) = (C1 + C2 * T1, C3 + C4 * T1);
@@ -130,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn bilesen_donusumu_ve_belirsizlik() {
+    fn component_conversion_and_uncertainty() {
         // RotD50 → larger component: ×1.1327 at M 5.5, 50 km.
         let direct = mmi_from_pgv_larger(10.0 * 1.1327, 5.5, 50.0);
         assert!((mmi_from_pgv_rotd50(10.0, 5.5, 50.0) - direct).abs() < 1e-3);
@@ -144,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    fn romen_rakami() {
+    fn roman_numeral() {
         assert_eq!(roman(1.0), "I");
         assert_eq!(roman(6.49), "VI");
         assert_eq!(roman(6.5), "VII");

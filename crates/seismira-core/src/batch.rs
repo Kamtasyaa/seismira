@@ -281,7 +281,7 @@ mod tests {
     }
 
     #[test]
-    fn buyuklukler() {
+    fn magnitudes_check() {
         let s = Spec {
             mw_min: 6.5,
             mw_max: 7.5,
@@ -295,7 +295,7 @@ mod tests {
     /// the length grows with magnitude; for a magnitude exceeding the fault, a
     /// single member and "whole fault".
     #[test]
-    fn yuzen_kirilmalar() {
+    fn floating_ruptures() {
         let b = base();
         let line = fault_line(&b);
         let total = polyline_km(&line);
@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn birlestirme() {
+    fn merging() {
         let spec = crate::grid::GridSpec {
             west: 0.0,
             north: 1.0,

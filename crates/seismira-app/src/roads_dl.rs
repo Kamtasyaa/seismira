@@ -240,7 +240,7 @@ mod tests {
 
     /// FIPS 180-2 example: SHA256("abc").
     #[test]
-    fn sha256_ozeti() {
+    fn sha256_digest() {
         let mut h = Sha256::new();
         h.update(b"abc");
         assert_eq!(
@@ -254,7 +254,7 @@ mod tests {
 /// resumed where it stopped, and the SHA256. By hand: `cargo test -p
 /// seismira-app --release roads_dl::live -- --ignored --nocapture`.
 #[cfg(test)]
-mod canli {
+mod live {
     use super::*;
 
     fn wait(d: &Download) -> Result<PathBuf, String> {
@@ -268,7 +268,7 @@ mod canli {
 
     #[test]
     #[ignore]
-    fn canli() {
+    fn live() {
         let path = download_path().unwrap();
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(path.with_extension("sroad.part"));

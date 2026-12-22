@@ -369,7 +369,7 @@ mod tests {
     /// 2.68)| = 50.07 → ĉ′ = 1/(1.25 − 1.0000) ≈ 4.0 (maximum value, forward
     /// directivity); F̄S = |cos φ| ≈ 0.9986.
     #[test]
-    fn ileri_yonelim_elle() {
+    fn forward_directivity_by_hand() {
         let (r, _) = ss_fault(0.1);
         let plane = Plane::new(&r.segments[0], 0.0);
         // Local coordinates: hypocentre at the epicentre; the start of the
@@ -394,7 +394,7 @@ mod tests {
     /// ~10 km), so the backward site need not be below the mean. The centred
     /// mean in a bin is ~0.
     #[test]
-    fn ileri_geri_ve_merkezleme() {
+    fn forward_backward_and_centring() {
         let (r, q) = ss_fault(0.1);
         let d = Directivity::new(&r, q.rake);
         let pl = &d.planes[0];
@@ -430,7 +430,7 @@ mod tests {
     /// Hypocentre in the middle: mirror sites on both sides of the fault and
     /// sites beyond both ends are equal.
     #[test]
-    fn simetri() {
+    fn symmetry() {
         let (r, q) = ss_fault(0.5);
         let d = Directivity::new(&r, q.rake);
         let pl = &d.planes[0];
@@ -451,7 +451,7 @@ mod tests {
     /// 0.22, ≤ ~20% at long periods; docs/bilim.md). Equal at a distant site on
     /// the extension of the fault axis.
     #[test]
-    fn cok_parcali_dogrusal() {
+    fn multi_segment_linear() {
         let (r1, q) = ss_fault(0.1);
         let [a, b] = r1.segments[0].top_edge_lonlat();
         let (km, az) = crate::geo::distance_azimuth(a, b);

@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
-"""Yol ağı (OSM, ODbL) → ara kenar dosyası (seismira-data roads ikiliye
-paketler). Girdi: scripts/fetch_roads.py'nin süzdüğü roads-<bölge>.osm.pbf.
+"""Road network (OSM, ODbL) → intermediate edge file (packed to binary by
+seismira-data roads). Input: roads-<region>.osm.pbf filtered by scripts/fetch_roads.py.
 
-Grafik: köşe = yolun uç düğümleri + en az iki yolun paylaştığı düğümler
-(kavşaklar); kenar = bir yolun ardışık iki köşe arasındaki parçası. Köprü,
-tünel ve sınıf yol başına olduğu için kenar başınadır (OSM'de yollar köprü
-başında bölünür).
+Graph: vertex = the end nodes of a way + the nodes shared by at least two ways
+(junctions); edge = the piece of a way between two consecutive vertices. Bridge,
+tunnel and class are per way and therefore per edge (in OSM ways are split at the
+start of a bridge).
 
-Hız (km/sa; OSRM araç profili, profiles/car.lua ve lib/way_handlers.lua,
-BSD-2, master 8a8f4d6dea 2026-11-27): sayısal maxspeed varsa
-maxspeed × 0,8 (speed_reduction), yoksa sınıf varsayılanı (motorway 90,
+Speed (km/h; OSRM car profile, profiles/car.lua and lib/way_handlers.lua,
+BSD-2, master 8a8f4d6dea 2026-11-27): with a numeric maxspeed,
+maxspeed × 0.8 (speed_reduction), otherwise the class default (motorway 90,
 trunk 85, primary 65, secondary 55, tertiary 40, unclassified 25; _link
-45 / 40 / 30 / 25 / 20). "mph" çevrilir; "TR:urban" gibi ülke kodları
-OSRM'de ayrı tabloyla çözülür, burada sınıf varsayılanı kullanılır
-(BASİTLEŞTİRME). Tek yön yok sayılır (acil durum aracı; docs/bilim.md).
+45 / 40 / 30 / 25 / 20). "mph" is converted; country codes such as "TR:urban" are
+resolved with a separate table in OSRM, here the class default is used
+(SIMPLIFICATION). One-way restrictions are ignored (emergency vehicles; docs/bilim.md).
 
-Geometri: Douglas–Peucker, ~30 m tolerans (çizim ve zemin hücresi
-örneklemesi için yeterli; 30″ hücre ~900 m). Uzunluk sadeleştirmeden ÖNCE
-ölçülür.
+Geometry: Douglas–Peucker, ~30 m tolerance (sufficient for drawing and for
+sampling the ground cell; a 30″ cell is ~900 m). The length is measured BEFORE
+the simplification.
 
-Çıktı (küçük sonlu, kayıt kayıt): yol kimliği i64, sınıf u8 (0 motorway,
-1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 unclassified), bayrak u8
-(1 _link, 2 köprü, 4 tünel), hız u8 (km/sa), uzunluk f32 (m), köşe sayısı
-u16, köşeler i32 çiftleri (boylam, enlem × 1e6).
+Output (little endian, record by record): way id i64, class u8 (0 motorway,
+1 trunk, 2 primary, 3 secondary, 4 tertiary, 5 unclassified), flags u8
+(1 _link, 2 bridge, 4 tunnel), speed u8 (km/h), length f32 (m), number of
+vertices u16, vertices as i32 pairs (longitude, latitude × 1e6).
 
-Çalıştırma (depo kökünden):
-    .venv/bin/python -I scripts/gen_roads.py <roads-bölge.osm.pbf> <çıktı.edges>
+Run (from the repository root):
+    .venv/bin/python -I scripts/gen_roads.py <roads-region.osm.pbf> <output.edges>
 """
 
 import math
@@ -37,7 +37,7 @@ import osmium
 
 CLASS = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4,
          "unclassified": 5}
-# OSRM car.lua highway hızları (km/sa).
+# OSRM car.lua highway speeds (km/h).
 SPEED = {"motorway": 90, "motorway_link": 45, "trunk": 85, "trunk_link": 40,
          "primary": 65, "primary_link": 30, "secondary": 55, "secondary_link": 25,
          "tertiary": 40, "tertiary_link": 20, "unclassified": 25}
@@ -69,7 +69,7 @@ def dist_m(a, b):
 
 
 def simplify(pts):
-    """Douglas–Peucker (yerel düzlem, metre)."""
+    """Douglas–Peucker (local plane, metres)."""
     if len(pts) <= 2:
         return pts
     lat0 = math.radians(pts[0][1])
@@ -103,7 +103,7 @@ def simplify(pts):
 
 def main() -> int:
     src, dst = sys.argv[1], sys.argv[2]
-    # 1) Kavşaklar: en az iki yolda (ya da bir yolda iki kez) geçen düğümler.
+    # 1) Junctions: nodes that occur in at least two ways (or twice in one way).
     refs = []
     for w in osmium.FileProcessor(src, osmium.osm.WAY):
         if w.tags.get("highway", "").removesuffix("_link") in CLASS:
@@ -117,7 +117,7 @@ def main() -> int:
     del junction
     print(f"  kavşak düğümü: {len(jset)}", flush=True)
 
-    # 2) Kenarlar.
+    # 2) Edges.
     n_edges = n_ways = 0
     total_km = 0.0
     with open(dst, "wb") as out:

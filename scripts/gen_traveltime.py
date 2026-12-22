@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""ak135 ilk P ve ilk S varış süresi tablosunu üretir (tek seferlik).
+"""Produces the ak135 first P and first S arrival time table (one-off).
 
 Model: ak135 (Kennett, Engdahl & Buland 1995, GJI 122, 108-124).
-Hesap: ObsPy TauP (TauPyModel("ak135")), faz listeleri "ttp" (P türü tüm
-fazlar) ve "tts" (S türü tüm fazlar); her noktada en erken varış alınır.
+Computation: ObsPy TauP (TauPyModel("ak135")), phase lists "ttp" (all P-type
+phases) and "tts" (all S-type phases); the earliest arrival is taken at each point.
 
-Kurulum ve çalıştırma (depo kökünden):
+Setup and run (from the repository root):
     python3 -m venv .venv
     .venv/bin/pip install obspy==1.5.1
     .venv/bin/python scripts/gen_traveltime.py
 
-Çıktılar (depoya girer, küçük):
-    data/traveltime/ak135.ttt        ikili tablo (biçim: seismira-core/src/traveltime.rs)
-    data/traveltime/ak135_check.csv  ızgara dışı rastgele noktalarda TauP
-                                     değerleri; Rust testleri ara değer
-                                     hatasını bununla ölçer (ölçüt < 1 s).
+Outputs (in the repository, small):
+    data/traveltime/ak135.ttt        binary table (format: seismira-core/src/traveltime.rs)
+    data/traveltime/ak135_check.csv  TauP values at random off-grid points; the
+                                     Rust tests measure the interpolation error
+                                     with it (criterion < 1 s).
 """
 
 import multiprocessing as mp
@@ -28,13 +28,13 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "traveltime"
 
-# Mesafe ekseni (derece): kaynağa yakın eğrilik büyük, ızgara sık.
+# Distance axis (degrees): large curvature near the source, dense grid.
 DIST = np.concatenate([
     np.arange(0.0, 2.0, 0.02),
     np.arange(2.0, 20.0, 0.1),
     np.arange(20.0, 100.0 + 1e-9, 0.25),
 ])
-# Derinlik ekseni (km).
+# Depth axis (km).
 DEPTH = np.concatenate([
     np.arange(0.0, 40.0, 1.0),
     np.arange(40.0, 100.0, 5.0),
@@ -51,7 +51,7 @@ def _init():
 
 
 def first_arrivals(depth_km: float, dist_deg: float) -> tuple[float, float]:
-    """(ilk P, ilk S) saniye. Kaynak noktasının kendisinde 0."""
+    """(first P, first S) seconds. 0 at the source point itself."""
     if dist_deg == 0.0 and depth_km == 0.0:
         return 0.0, 0.0
     out = []
@@ -92,7 +92,7 @@ def main() -> int:
 
         rng = random.Random(135)
         pts = [(rng.uniform(0, 700), rng.uniform(0, 100)) for _ in range(3000)]
-        # Kaynağa yakın bölgeyi ayrıca yokla (en zor bölge).
+        # Also probe the region near the source (the hardest one).
         pts += [(rng.uniform(0, 60), rng.uniform(0, 3)) for _ in range(1000)]
         checks = pool.map(check_point, pts)
 
@@ -101,7 +101,7 @@ def main() -> int:
         f.write(struct.pack("<III", 1, len(DIST), len(DEPTH)))
         f.write(DIST.astype("<f4").tobytes())
         f.write(DEPTH.astype("<f4").tobytes())
-        f.write(tp.astype("<f4").tobytes())  # [derinlik][mesafe]
+        f.write(tp.astype("<f4").tobytes())  # [depth][distance]
         f.write(ts.astype("<f4").tobytes())
     with open(OUT / "ak135_check.csv", "w") as f:
         f.write("depth_km,dist_deg,p_s,s_s\n")

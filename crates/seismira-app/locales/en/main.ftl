@@ -92,7 +92,7 @@ text-test-note = In right-to-left scripts (Arabic, Hebrew), the word order of mu
 map-loading = Loading map…
 map-missing = Map data not found. Run this command in the repository root:
 
-# Sayı ve koordinat biçimi
+# Number and coordinate format
 decimal-separator = .
 hemi-n = N
 hemi-s = S
@@ -195,13 +195,13 @@ trace-seg-own-dip = Give this segment a dip different from the common dip
 issue-epicenter-off-trace = The epicentre is { $km } km from the fault trace; the rupture is assumed to start at the nearest point of the trace.
 model-limit = Estimate limit: { $km } km from fault
 
-# Erken uyarı (Faz 4)
+# Early warning (Phase 4)
 early-warning = Early warning (hypothetical system): { $regions }
 early-warning-more = { $regions } and { $n } more regions
 tip-lead-time = Warning time: { $s } s
 tip-blind-zone = Blind zone: warning arrives after shaking
 
-# Region card and closing the simulation (phase 4)
+# Region card and closing the simulation (Phase 4)
 button-stop = Close simulation
 running-hint = While a simulation is open, clicking a region on the map opens its card. Close the simulation to pick a new epicenter.
 region-max = Highest: { $s }
@@ -285,7 +285,7 @@ region-loss-none = Mean damage ratio: negligible
 tip-damage = Estimated extensive damage or collapse: { $p }% (likely range { $lo }–{ $hi }%)
 tip-damage-note = (using the region's building mix, not the city's own data)
 
-# Tsunami (Faz 8)
+# Tsunami (Phase 8)
 tsunami-cat-major = Major tsunami warning
 tsunami-cat-warning = Tsunami warning
 tsunami-cat-advisory = Tsunami advisory
@@ -306,7 +306,7 @@ tsunami-no-height = height not estimated
 tsunami-height = estimated ~{ $m } m
 tsunami-unnamed = Coast
 
-# Hazır senaryolar (Faz 10)
+# Built-in scenarios (Phase 10)
 scenario = Preset scenario
 scenario-custom = Custom (manual)
 scenario-note = From the USGS event record and ShakeMap rupture model. Earthquakes whose rupture is mapped segment by segment use a multi-segment fault trace (branches excluded), the others a single-plane equivalent. Changing any value makes the scenario "Custom".
@@ -489,7 +489,7 @@ report-sources = Data sources and attributions
 map-zoom-in = Zoom in (+)
 map-zoom-out = Zoom out (−)
 
-# Yer hareketi modeli ağırlıkları (sağ panel)
+# Ground motion model weights (right panel)
 gmm-models = Ground-motion models
 gmm-help = For shallow crustal earthquakes a weighted average of the models is used (logic tree). Default: the four NGA-West2 models with equal weights.
 gmm-ask14 = ASK14 (Abrahamson, Silva & Kamai 2014)
@@ -502,7 +502,7 @@ gmm-share = { $model } { $p }%
 gmm-asb14-note = ASB14 was derived from European and Middle Eastern records; valid for Mw 4–8, up to 200 km from the fault, 30 km focal depth and 4 s period. Outside these limits it is left out and the remaining models are used.
 gmm-reset = Reset to default
 
-# Gözlemlerle karşılaştırma (Veri menüsü)
+# Comparison with observations (Data menu)
 menu-observed = Compare with observations…
 real-stations = { $n } station records received from ShakeMap: start the simulation, then Data → Compare with observations (or "Load and compare" in the list).
 obs-title = Comparison with observations
@@ -540,7 +540,7 @@ obs-col-d = ΔI
 obs-tip = { $code }: ΔI { $d } · observed { $obs } / predicted { $pred } cm/s · { $r } km
 obs-method = Observed: peak ground velocity (PGV) at the station, geometric mean of the two horizontal components. Predicted: with this simulation's settings (fault, site, model). Both are converted to JMA intensity the same way; ΔI = 1.82 · log10(observed / predicted). The real event's own between-event deviation (e.g. stress drop) is a large part of this difference.
 
-# Kritik tesisler (OSM)
+# Critical facilities (OSM)
 menu-infra = Critical facilities…
 menu-infra-map = Critical facilities
 infra-title = Critical facilities
@@ -608,7 +608,7 @@ roads-tip = Closure probability { $p }% · { $cause } · { $km } km
 roads-method = Method: bridges Hazus HWB28 curve, SA(1.0 s); tunnels Hazus HTU1, PGA; roads crossing the fault trace from the average slip (Wells & Coppersmith 1994) with the Hazus permanent displacement curve; roads from liquefaction and landslide coverage (a road on failed ground is assumed closed, so this part is an upper estimate). "Closed" = moderate or worse damage (Hazus: only 25–30% usable on day 1) with probability 50% or more. Time: OSRM car speeds, one-way rules and traffic ignored; damage to hospital buildings is not included. Results are rough educational estimates.
 roads-credit = Data: © OpenStreetMap contributors (ODbL 1.0). Coverage depends on OSM mapping; residential streets are not included.
 
-# Toplu senaryo (Veri menüsü)
+# Batch scenarios (Data menu)
 menu-batch = Batch scenarios…
 batch-title = Batch scenarios
 batch-intro = Many earthquakes over a magnitude range on the fault of the earthquake in the right panel: for each magnitude the rupture length is set automatically and the rupture is moved along the fault. Result: mean and worst-case intensity at every point.
@@ -636,13 +636,13 @@ batch-cities = Most affected cities (by mean)
 batch-col-city = City
 batch-method = Scenarios are equally weighted; this is NOT a probability (exceedance) calculation. How often earthquakes occur is not taken into account; for probabilistic hazard see View → Hazard map (ESHM20, GEM). Places outside the model limit of a scenario count as unshaken in that scenario.
 
-# Metin kutusu sağ tık menüsü
+# Right-click menu of text boxes
 edit-cut = Cut
 edit-copy = Copy
 edit-paste = Paste
 edit-select-all = Select all
 
-# Tehlike haritası (ESHM20, GEM)
+# Hazard map (ESHM20, GEM)
 menu-hazard = Hazard map
 hazard-off = Off
 hazard-layer = { $imt }, { $p }% in 50 years ({ $rp } years)
@@ -656,7 +656,7 @@ spectrum-legend-uhs = ESHM20 rock, { $p }% in 50 years
 spectrum-uhs-note = ESHM20 curves are the probabilistic hazard at this point (from all possible earthquakes in the region, reference rock Vs30 800 m/s; Danciu et al. 2021, CC BY 4.0). The scenario curve is one earthquake on this site's soil.
 spectrum-hover-uhs =  · ESHM20 { $p }%: { $v } g
 
-# Tema (Görünüm menüsü)
+# Theme (View menu)
 menu-theme = Theme
 theme-dark = Dark
 theme-light = Light

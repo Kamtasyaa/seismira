@@ -143,7 +143,7 @@ mod tests {
     use super::block_class;
 
     #[test]
-    fn cogunluk_ve_esitlik() {
+    fn majority_and_tie() {
         assert_eq!(
             block_class(&[10, 10, 10, 50, 50, 50, 50, 210, 210]),
             Some(50)

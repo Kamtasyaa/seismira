@@ -17,8 +17,8 @@ unsafe_code = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Geliştirme derlemesinde bağımlılıklar optimize edilir; sayısal kod ve
-# çizim debug modunda da akıcı kalır.
+# Dependencies are optimized in the development build; numerical code and
+# drawing stay smooth in debug mode too.
 [profile.dev.package."*"]
 opt-level = 3
 

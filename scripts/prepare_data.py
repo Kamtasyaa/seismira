@@ -1,86 +1,86 @@
 #!/usr/bin/env python3
-"""Uygulamanın çalışması için gereken tüm veriyi hazırlar.
+"""Prepares all the data needed to run the application.
 
-Kullanım (depo kökünden):
-    python3 scripts/prepare_data.py            # temel veri
-    python3 scripts/prepare_data.py --ground   # + sıvılaşma girdileri (ağır)
-    python3 scripts/prepare_data.py --gem      # + GEM paketi (CC BY-NC-SA)
-    python3 scripts/prepare_data.py --infra    # + kritik tesisler (OSM, ~90 GB indirme)
-    python3 scripts/prepare_data.py --roads    # + yol ağı (OSM, ~90 GB indirme)
+Usage (from the repository root):
+    python3 scripts/prepare_data.py            # basic data
+    python3 scripts/prepare_data.py --ground   # + liquefaction inputs (heavy)
+    python3 scripts/prepare_data.py --gem      # + GEM package (CC BY-NC-SA)
+    python3 scripts/prepare_data.py --infra    # + critical facilities (OSM, ~90 GB download)
+    python3 scripts/prepare_data.py --roads    # + road network (OSM, ~90 GB download)
 
-Adımlar:
-1. Yazı tipleri (CJK dahil) indirilir ve doğrulanır.
-2. Natural Earth ham verisi indirilir ve doğrulanır.
-3. seismira-data ile harita dosyaları (data/map/*.smap) üretilir.
-4. Vs30 ham dosyaları doğrulanır (elle indirilir, bkz. fetch_vs30.py) ve
-   data/vs30/vs30.sras üretilir (~1,5 dk, ~150 MB).
-5. Bölge kimliği rasterı (Natural Earth Admin-1, Vs30 ızgarasında) yoksa
-   üretilir: data/regions/admin1.sras + .sreg + .sout (~1 dk; depoda da var).
-   Kararlı kıta içi bölgeler (USGS STREC, kamu malı): yoksa
-   scripts/fetch_strec.py + `seismira-data stable-regions` →
-   data/regions/stable.sout (17 KB; depoda da var).
-6. Şehir listesi (GeoNames) ve şehir zemini yoksa üretilir:
-   data/cities/cities15000.scty + .ssit (depoda da var; GeoNames dökümü her
-   gün değiştiği için sabitlenmiş anlık görüntü, bkz. fetch_geonames.py).
+Steps:
+1. The fonts (including CJK) are downloaded and verified.
+2. The Natural Earth raw data is downloaded and verified.
+3. The map files (data/map/*.smap) are produced with seismira-data.
+4. The Vs30 raw files are verified (downloaded by hand, see fetch_vs30.py) and
+   data/vs30/vs30.sras is produced (~1.5 min, ~150 MB).
+5. The region identity raster (Natural Earth Admin-1, on the Vs30 grid) is
+   produced if absent: data/regions/admin1.sras + .sreg + .sout (~1 min; also in
+   the repository). Stable continental regions (USGS STREC, public domain): if
+   absent, scripts/fetch_strec.py + `seismira-data stable-regions` →
+   data/regions/stable.sout (17 KB; also in the repository).
+6. The city list (GeoNames) and the ground at cities are produced if absent:
+   data/cities/cities15000.scty + .ssit (also in the repository; the GeoNames dump
+   changes every day, so a pinned snapshot is used, see fetch_geonames.py).
 
-Depodaki küçük işlenmiş dosyalar (5 ve 6) silinirse bu betik aynılarını
-yeniden üretir; sıradan kullanımda dokunulmaz.
+If the small processed files in the repository (5 and 6) are deleted, this script
+regenerates the same ones; they are not touched in ordinary use.
 
-Depoda olup bu betiğin ÜRETMEDİĞİ dosyalar (ağır ya da elle indirilen
-kaynak ister): data/traveltime (scripts/gen_traveltime.py, ObsPy),
-data/slab2 (scripts/gen_slab2.py, elle indirilen Slab2 arşivi + h5py).
+Files in the repository that this script does NOT produce (they need a heavy or
+manually downloaded source): data/traveltime (scripts/gen_traveltime.py, ObsPy),
+data/slab2 (scripts/gen_slab2.py, manually downloaded Slab2 archive + h5py).
 data/exposure/esrm20.sexp: python3 scripts/fetch_esrm20.py (673 MB) +
 `seismira-data exposure data/raw/esrm20/<commit> data/regions/admin1.sras
 data/exposure/esrm20.sexp`.
 
-7. Tsunami (Faz 8): ETOPO 2022 1′ indirilir (466 MB, scripts/fetch_etopo.py),
-   .venv Python'u ile scripts/gen_bathy.py (rasterio, pyogrio, scipy; ~1 dk,
-   ~5 GB RAM) ve `seismira-data bathy` → data/tsunami/bathy.sras (25 MB),
+7. Tsunami (Phase 8): ETOPO 2022 1′ is downloaded (466 MB, scripts/fetch_etopo.py),
+   scripts/gen_bathy.py with the Python of .venv (rasterio, pyogrio, scipy; ~1 min,
+   ~5 GB RAM) and `seismira-data bathy` → data/tsunami/bathy.sras (25 MB),
    `seismira-data coast-points` → data/tsunami/coast.bin (2 MB).
 
-8. (`--ground`) Zemin yenilmesi girdileri (Faz 7): GMTED2010 + CHELSA
-   indirilir (~3,6 GB, scripts/fetch_ground.py), data/ground/inputs30.sras
-   (~4 dk, ~8,5 GB RAM) ve data/ground/slope75.sras (~5 dk) üretilir; bunlardan
-   uygulamanın okuduğu tek dosya data/ground/liq_static.sras (sıvılaşmanın
-   zemin kısmı, `seismira-data liq-static`). Yeraltı su seviyesi
-   (data/ground/wtd.sras) ayrı lisanslıdır ve burada ÜRETİLMEZ
-   (scripts/gen_fan_wtd.py; docs/veri.md). Varsa liq_static genel modelle
-   (yalnızca yerel kullanım), yoksa Zhu 2017 kıyı modeliyle (dağıtılabilir)
-   üretilir.
-   Heyelan: ESA CCI 2009 arazi örtüsü (aynı indirme) → data/ground/
-   landcover.sras (`seismira-data land-cover`); litoloji yoksa GLiM 0,5°
-   (CC BY 3.0, .venv Python'u ile scripts/gen_glim05.py; numpy + scipy) →
-   data/ground/lith.sras (`seismira-data lith`); sonra data/ground/
-   ls_static.sras (`seismira-data ls-static`, ~2 dk). Vektör GLiM'li
-   (daha ayrıntılı, yalnızca yerel) litoloji için önce scripts/gen_glim.py
-   (elle indirilen arşiv, docs/veri.md); lith.sras varsa dokunulmaz.
+8. (`--ground`) Ground failure inputs (Phase 7): GMTED2010 + CHELSA are
+   downloaded (~3.6 GB, scripts/fetch_ground.py), data/ground/inputs30.sras
+   (~4 min, ~8.5 GB RAM) and data/ground/slope75.sras (~5 min) are produced; from
+   these the single file read by the application, data/ground/liq_static.sras (the
+   ground part of liquefaction, `seismira-data liq-static`). The water table
+   (data/ground/wtd.sras) has a separate licence and is NOT PRODUCED here
+   (scripts/gen_fan_wtd.py; docs/veri.md). If it is present liq_static is produced
+   with the general model (local use only), otherwise with the coastal model of
+   Zhu 2017 (distributable).
+   Landslide: ESA CCI 2009 land cover (the same download) → data/ground/
+   landcover.sras (`seismira-data land-cover`); if there is no lithology, GLiM 0.5°
+   (CC BY 3.0, scripts/gen_glim05.py with the Python of .venv; numpy + scipy) →
+   data/ground/lith.sras (`seismira-data lith`); then data/ground/
+   ls_static.sras (`seismira-data ls-static`, ~2 min). For a lithology from the
+   vector GLiM (more detailed, local only) run scripts/gen_glim.py first (manually
+   downloaded archive, docs/veri.md); an existing lith.sras is not touched.
 
-9. (`--gem`) GEM paketi (Faz 9; CC BY-NC-SA 4.0, ticari kullanım yok, AYRI
-   paket): scripts/fetch_gem.py (~96 MB) + `seismira-data gem` →
-   data/gem/gem.svul (2,6 MB, ~10 s); silinmişse küresel tehlike haritası
-   scripts/fetch_gem_hazard.py (34,6 MB) → data/gem/gshm2023.shaz (depoda). Avrupa dışı bölgelerde ortalama
-   yapısal hasar oranı için.
+9. (`--gem`) GEM package (Phase 9; CC BY-NC-SA 4.0, no commercial use, a SEPARATE
+   package): scripts/fetch_gem.py (~96 MB) + `seismira-data gem` →
+   data/gem/gem.svul (2.6 MB, ~10 s); if deleted, the global hazard map
+   scripts/fetch_gem_hazard.py (34.6 MB) → data/gem/gshm2023.shaz (in the
+   repository). For the mean structural damage ratio in regions outside Europe.
 
-10. Tehlike haritaları (ESHM20, CC BY 4.0): scripts/fetch_eshm20.py (EFEHR
-    API, ~25 MB JSON; sunucu yavaşsa ~2 saat) + `seismira-data hazard` →
-    data/hazard/eshm20.shaz (~1,5 MB). Temel pakette.
+10. Hazard maps (ESHM20, CC BY 4.0): scripts/fetch_eshm20.py (EFEHR
+    API, ~25 MB of JSON; ~2 hours if the server is slow) + `seismira-data hazard` →
+    data/hazard/eshm20.shaz (~1.5 MB). In the basic package.
 
-11. (`--infra`) Kritik tesisler (OSM, ODbL, ayrı dosya ama temel pakette):
-    scripts/fetch_infra.py (Geofabrik kıta özütleri sırayla, ~90 GB indirme,
-    her biri işlenip silinir; .venv'de `osmium`) → data/infra/infra.sinf.
-    Saatler sürer; ayrı bayrakla.
+11. (`--infra`) Critical facilities (OSM, ODbL, a separate file but in the basic
+    package): scripts/fetch_infra.py (Geofabrik continental extracts one after
+    another, ~90 GB download, each processed and deleted; `osmium` in .venv) →
+    data/infra/infra.sinf. Takes hours; with a separate flag.
 
-12. (`--roads`) Yol ağı (OSM, ODbL, ayrı dosya ama temel pakette):
-    scripts/fetch_roads.py (aynı özütler; araç yolları süzülüp
-    data/raw/osm/roads-*.osm.pbf olarak saklanır, tam özüt silinir) →
+12. (`--roads`) Road network (OSM, ODbL, a separate file but in the basic package):
+    scripts/fetch_roads.py (the same extracts; the roads for vehicles are filtered
+    and stored as data/raw/osm/roads-*.osm.pbf, the full extract is deleted) →
     scripts/gen_roads.py → `seismira-data roads` → data/roads/roads.sroad.
 
-13. Yüksek çözünürlüklü kıyı (OSM kara çokgenleri, ODbL, ayrı dosya ama
-    temel pakette): scripts/fetch_osm_land.py (~930 MB arşiv, sabitlenmiş
-    anlık görüntü) + `seismira-data coast` → data/coast/osm_land.scoast
-    (~10 dk). Yakın ölçekte Natural Earth karasının yerine çizilir.
+13. High-resolution coast (OSM land polygons, ODbL, a separate file but in the
+    basic package): scripts/fetch_osm_land.py (~930 MB archive, pinned snapshot) +
+    `seismira-data coast` → data/coast/osm_land.scoast (~10 min). Drawn instead of
+    the Natural Earth land at close range.
 
-Her adım tekrar çalıştırılabilir; var olan doğru dosyalar yeniden indirilmez.
+Each step can be repeated; correct existing files are not downloaded again.
 """
 
 import pathlib
@@ -114,7 +114,7 @@ def main() -> int:
         )
     ghsl = "data/raw/ghsl/GHS_BUILT_S_E2020_GLOBE_R2023A_4326_30ss_V1_0.tif"
     regions = ROOT / "data" / "regions" / "admin1.sras"
-    # Üç dosya birlikte üretilir (.sout, .sras ile aynı adla yazılır).
+    # The three files are produced together (.sout is written with the same name as .sras).
     if not all(regions.with_suffix(e).exists() for e in (".sras", ".sreg", ".sout")):
         run(py, "scripts/fetch_ghsl.py")
         regions.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +236,7 @@ def main() -> int:
                 "gem", "data/raw/gem", "data/regions/admin1.sras",
                 str(gem.relative_to(ROOT)),
             )
-        # GEM küresel tehlike haritası depoda durur; yalnız silinmişse.
+        # The GEM global hazard map is in the repository; only if it was deleted.
         if not (ROOT / "data" / "gem" / "gshm2023.shaz").exists():
             run("cargo", "build", "--release", "-q", "-p", "seismira-data")
             run(py, "scripts/fetch_gem_hazard.py")

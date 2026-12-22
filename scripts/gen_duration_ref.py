@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Sarsıntı süresi modeli için referans değerler üretir (yalnızca test).
+"""Produces reference values for the shaking duration model (test only).
 
-Referans uygulama: pygmm 0.9.1 (Kottke, MIT lisansı), Afshari & Stewart
-(2016) D5-95. Havza terimi yok (Z1.0 verilmez; CY14 ile tutarlı).
+Reference implementation: pygmm 0.9.1 (Kottke, MIT licence), Afshari & Stewart
+(2016) D5-95. No basin term (Z1.0 is not given; consistent with CY14).
 
-Çalıştırma (depo kökünden):
+Run (from the repository root):
     .venv/bin/python scripts/gen_duration_ref.py
 
-Çıktı: data/test/as16_ref.csv (mw, rrup, vs30, mech, ln_d595, sigma)
+Output: data/test/as16_ref.csv (mw, rrup, vs30, mech, ln_d595, sigma)
 """
 
 import csv

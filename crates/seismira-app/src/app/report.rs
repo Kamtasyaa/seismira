@@ -528,7 +528,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bicimler() {
+    fn formats() {
         let b = vec![
             Block::H1("Başlık".into()),
             Block::P("a < b & c".into()),

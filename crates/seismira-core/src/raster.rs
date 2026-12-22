@@ -447,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn log_kuantalama_hatasi_kucuk() {
+    fn log_quantization_error_is_small() {
         let l = vs30_layer();
         for v in [98.0f32, 180.0, 400.0, 760.0, 1130.0, 2197.0] {
             let back = l.value(l.quantize(v)).unwrap();
@@ -459,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn dogrusal_kuantalama() {
+    fn linear_quantization() {
         let l = LayerInfo {
             name: "sd".into(),
             scale: Scale::Linear,
@@ -473,7 +473,7 @@ mod tests {
     }
 
     #[test]
-    fn hucre_bulma_ve_sarma() {
+    fn cell_lookup_and_wrapping() {
         let g = Grid {
             west: -180.0,
             north: 90.0,
@@ -493,7 +493,7 @@ mod tests {
     }
 
     #[test]
-    fn yaz_oku_gidis_donus() {
+    fn write_read_round_trip() {
         // 5×3 grid, tile 2 → 3×2 tiles; the edge tiles are padded.
         let grid = Grid {
             west: 10.0,
@@ -568,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    fn bozuk_dosya_reddedilir() {
+    fn corrupt_file_is_rejected() {
         assert!(Raster::open(b"SMAP\x01\0\0\0".to_vec()).is_err());
         assert!(Raster::open(b"SRAS\x01\0\0\0".to_vec()).is_err());
     }

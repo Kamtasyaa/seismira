@@ -177,7 +177,7 @@ mod tests {
     /// If the observation equals the estimate, ΔI = 0; if it is twice as large,
     /// ΔI = 1.82 · log10 2 ≈ 0.548 (slope of Midorikawa et al. 1999).
     #[test]
-    fn fark_tanimi() {
+    fn difference_definition() {
         let tt = tt();
         let q = Quake::new((30.0, 40.0));
         let sc = Scenario::new(q, &tt);
@@ -208,7 +208,7 @@ mod tests {
     /// Outside the model (Rrup > 300 km) and invalid observations are skipped;
     /// the summary counts the bins correctly.
     #[test]
-    fn atlama_ve_ozet() {
+    fn skipping_and_summary() {
         let tt = tt();
         let sc = Scenario::new(Quake::new((30.0, 40.0)), &tt);
         let st = |p: (f64, f64), v: f64| Station {

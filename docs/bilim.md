@@ -139,7 +139,7 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
   tektonik rejim aracı), data/regions/stable.sout. Merkez üssü içerideyse
   ve ortam sığ kabuksa `Issue::StableContinental` (engellemez). Dalma-batma
   ve levha içinde uyarı yok (o modeller kendi ortamları için). Sağduyu
-  denetimi (test `tectonic::strec_dosyasi`): Meckering 1968, New Madrid,
+  denetimi (test `tectonic::strec_file`): Meckering 1968, New Madrid,
   Virginia 2011, Bhuj 2001, Kanada kalkanı içeride; İzmit, Kahramanmaraş,
   Ridgecrest, Kumamoto, Noto dışarıda. Not: STREC Kuzey Denizi'ni de
   kararlı sayıyor, Sahra'yı saymıyor (veri olduğu gibi kullanıldı).
@@ -1086,7 +1086,7 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   - Diğer zonlar (Yeni Zelanda, Hellen, Calabria, Mekran, Endonezya,
     Karayipler...) küresel.
   Duyarlılık: Japonya Pasifik ile küresel model arasında Mw 8, Sendai'de
-  ~0,05 şiddet birimi fark (test `slab2_bolge_ve_yay_ardi`); uzak mesafede
+  ~0,05 şiddet birimi fark (test `slab2_region_and_backarc`); uzak mesafede
   bölgesel a0 (sönümlenme) farkı büyür. Slab2 bulunamazsa ya da merkez
   üssünün altında levha yoksa küresel model; panel bunu söyler.
 - Yay ardı (rapor 8.3.2): model yalnızca yay önü sahalar için; yay ardı
@@ -1103,7 +1103,7 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   72–173 km, küresel ortalama 105 km. Saha, altındaki levha (levha dışında
   en yakın levha hücresi) 105 km'den derinse yay ardıdır
   (`slab::Slab2::is_backarc`). Zonun 3° genişletilmiş ızgarası dışındaki
-  sahalar sınıflanmaz. Denetim (test `yay_onu_ve_ardi`): Sendai ve hendeğin
+  sahalar sınıflanmaz. Denetim (test `forearc_and_backarc`): Sendai ve hendeğin
   okyanus tarafı yay önü; Akita, Vladivostok, Yujno-Sahalinsk yay ardı.
   KARAR: yay ardında şiddet YİNE hesaplanır (Parker'ın yay ardı katsayısı
   yok; başka bir modelin terimini eklemek melez model olur), şehir kartında
@@ -1279,7 +1279,7 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   mevcutların ağırlıklı ortalaması).
 - Olasılık: 50 yılda p ↔ yıllık λ, Poisson: p = 1 − exp(−λ·50); yıllık
   0,002103 → %10 (475 yıl), 0,000399999 → %1,98 (2 500 yıl); test
-  `olasilik_donusumu`.
+  `probability_conversion`.
 
 ### GEM küresel tehlike haritası (2026-12-11)
 
@@ -1293,5 +1293,5 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
 - Avrupa ve Türkiye'de iki harita yan yana seçilebilir; farklar iki ayrı
   modelin farkıdır (karşılaştırma: docs/dogrulama.md "GEM küresel tehlike
   haritası"). Varsayılan seçim yok (katman kapalı başlar).
-- Test: `gem_kuresel_harita` (depodaki dosya; kaynak rasterdan okunan
+- Test: `gem_global_map` (depodaki dosya; kaynak rasterdan okunan
   değerler, kapsam dışı / deniz boş, 180° çevresi).

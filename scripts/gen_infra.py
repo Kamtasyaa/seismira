@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
-"""Kritik tesisler (README "Önemli"; kullanıcı kararı 2026-11-27: AYRI dosya,
-ODbL, ana veri paketinin içinde) → ara TSV (seismira-data infra ikiliye çevirir).
+"""Critical facilities (README, "Important"; user decision 2026-11-27: a SEPARATE
+file, ODbL, inside the main data package) → intermediate TSV (seismira-data infra
+converts it to binary).
 
-Kaynak: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), Geofabrik
-özütleri (.osm.pbf). openstreetmap.org döşeme sunucularından HİÇBİR ŞEY
-çekilmez (CLAUDE.md Bölüm 4); yalnızca toplu veri özütü.
+Source: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), Geofabrik
+extracts (.osm.pbf). NOTHING is fetched from the openstreetmap.org tile servers
+(CLAUDE.md Section 4); only the bulk data extract.
 
-Tesis türleri ve OSM etiketleri (SEÇİM, docs/veri.md):
-- hastane   amenity=hospital ya da healthcare=hospital (nokta, alan, ilişki)
-- köprü     bridge=yes|viaduct|… olmayan; highway=motorway|trunk|primary
-            (ve _link'leri) ya da railway=rail üzerindeki yollar (way);
-            bridge=viaduct → "viyadük"
-- baraj     waterway=dam (çizgi ya da alan); adsız ve 100 m'den kısa
-            olanlar atlanır (küçük set / bent)
-- trafo     power=substation; gerilim ≥ 66 kV (voltage etiketi) ya da
-            substation=transmission; gerilimi bilinmeyen dağıtım trafoları
-            atlanır
-- gaz       man_made=pipeline, substance=gas|natural_gas (çizgi)
+Facility kinds and OSM tags (CHOICE, docs/veri.md):
+- hospital    amenity=hospital or healthcare=hospital (node, area, relation)
+- bridge      bridge=yes|viaduct|… other than "no"; ways with
+              highway=motorway|trunk|primary (and their _link) or railway=rail;
+              bridge=viaduct → "viaduct"
+- dam         waterway=dam (line or area); those without a name and shorter than
+              100 m are skipped (small weirs / embankments)
+- substation  power=substation; voltage ≥ 66 kV (voltage tag) or
+              substation=transmission; distribution substations of unknown
+              voltage are skipped
+- gas         man_made=pipeline, substance=gas|natural_gas (line)
 
-Noktasal tesislerin konumu: alan / çizgilerde düğümlerin sınır kutusu
-merkezi (köprü: orta düğüm). Gaz hatları Douglas–Peucker ile ~100 m'ye
-sadeleştirilir ve ≤ 50 km'lik parçalara bölünür.
+Position of point facilities: centre of the bounding box of the nodes for areas /
+lines (bridge: middle node). Gas pipelines are simplified to ~100 m with
+Douglas–Peucker and split into pieces of ≤ 50 km.
 
-İki geçiş (büyük kıtalarda tüm düğüm konumlarını bellekte tutmamak için):
-1) yollar ve ilişkiler: etiket süzgeci, gereken düğüm kimlikleri
-2) düğümler: etiketli tesis düğümleri + 1'de toplanan kimliklerin konumu
-İlişki (multipolygon) tesisleri: üye yolların düğümleri (aynı geçişte).
+Two passes (so that not all node positions of the large continents are held in memory):
+1) ways and relations: tag filter, the node ids needed
+2) nodes: tagged facility nodes + the positions of the ids collected in 1
+Relation (multipolygon) facilities: the nodes of the member ways (in the same pass).
 
-Çalıştırma (depo kökünden):
-    .venv/bin/python -I scripts/gen_infra.py <girdi.osm.pbf> [...] <çıktı.tsv>
-TSV: tür, boylam, enlem, öznitelik (köprü uzunluğu m / gerilim kV / 0),
-ad, geometri (gaz: "boy enl;boy enl;…", diğerleri boş).
+Run (from the repository root):
+    .venv/bin/python -I scripts/gen_infra.py <input.osm.pbf> [...] <output.tsv>
+TSV: kind, longitude, latitude, attribute (bridge length m / voltage kV / 0),
+name, geometry (gas: "lon lat;lon lat;…", empty for the others).
 """
 
 import math
@@ -43,7 +44,7 @@ GAS = {"gas", "natural_gas"}
 
 
 def kind_of(tags, is_way):
-    """Tesis türü ya da None."""
+    """Facility kind or None."""
     if tags.get("amenity") == "hospital" or tags.get("healthcare") == "hospital":
         return "hospital"
     if tags.get("waterway") == "dam":
@@ -102,7 +103,7 @@ def haversine(a, b):
 
 
 def simplify(pts, tol_km):
-    """Douglas–Peucker (yerel düzlemde, km)."""
+    """Douglas–Peucker (in the local plane, km)."""
     if len(pts) < 3:
         return pts
     lat0 = math.radians(sum(p[1] for p in pts) / len(pts))
@@ -140,9 +141,9 @@ def chunks(pts, max_km):
 
 
 def run(path, out):
-    # 1. geçiş: yollar ve ilişkiler.
-    ways = []  # (tür, etiketler, düğüm kimlikleri)
-    rels = []  # (tür, etiketler, üye yol kimlikleri)
+    # Pass 1: ways and relations.
+    ways = []  # (kind, tags, node ids)
+    rels = []  # (kind, tags, member way ids)
     need_nodes = set()
     for o in osmium.FileProcessor(path, osmium.osm.WAY | osmium.osm.RELATION).with_filter(KEYS):
         if o.is_way():
@@ -155,7 +156,7 @@ def run(path, out):
             k = kind_of(o.tags, False)
             if k in ("hospital", "dam", "substation"):
                 rels.append((k, dict(o.tags), [m.ref for m in o.members if m.type == "w"]))
-    # İlişki üyesi yolların düğümleri (yolların kendisi etiketsiz olabilir).
+    # Nodes of the ways that are relation members (the ways themselves may be untagged).
     member_ways = {w for _, _, ms in rels for w in ms}
     way_nodes = {}
     if member_ways:
@@ -165,8 +166,8 @@ def run(path, out):
             refs = [n.ref for n in o.nodes]
             way_nodes[o.id] = refs
             need_nodes.update(refs)
-    # 2. geçiş: düğümler. Süzgeçler C++ tarafında (Python yalnızca ilgili
-    # düğümleri görür): önce etiketli tesis düğümleri, sonra gereken konumlar.
+    # Pass 2: nodes. The filters are on the C++ side (Python only sees the relevant
+    # nodes): first the tagged facility nodes, then the positions needed.
     loc = {}
     points = []
     for o in osmium.FileProcessor(path, osmium.osm.NODE).with_filter(KEYS):

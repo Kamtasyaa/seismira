@@ -1,6 +1,6 @@
-"""Deney (karar desteği, 2026-11-24): NGA-West2 dört modelin (CY14, BSSA14, ASK14, CB14; pygmm 0.9.1)
-ShakeMap istasyonlarında ln artıkları (A tipi: ShakeMap mesafeleri, istasyon Vs30). Çalıştırma: .venv/bin/python -I scripts/compare_ngaw2_models.py
-Yalnızca sonuç karşılaştırma; uygulama kodu değildir. Sonuç özeti docs/dogrulama.md."""
+"""Experiment (decision support, 2026-11-24): ln residuals of the four NGA-West2 models (CY14, BSSA14, ASK14, CB14; pygmm 0.9.1)
+at ShakeMap stations (type A: ShakeMap distances, station Vs30). Run: .venv/bin/python -I scripts/compare_ngaw2_models.py
+Comparison of results only; not application code. Summary of the results in docs/dogrulama.md."""
 import json, math, sys, warnings, statistics as st
 import pygmm
 warnings.filterwarnings("ignore")
@@ -43,7 +43,7 @@ for ev,(path,M,dip,mech,ztor,reg) in EV.items():
         for name,cls,regional in MODELS:
             r = reg if regional else ("california" if name.startswith("CY") else "global")
             if reg=="turkey" and regional:
-                # Türkiye: yalnızca BSSA14'te açık bölge; diğerlerinde temel model.
+                # Türkiye: an explicit region only in BSSA14; the base model in the others.
                 r = "turkey" if name.startswith("BSSA") else ("california" if name.startswith("CY") else "global")
             kw=dict(mag=M,dist_rup=max(rrup,0.1),dist_jb=rjb,dist_x=rx,depth_tor=ztor,dip=dip,mechanism=mech,v_s30=vs,region=r,width=20.0)
             try:
@@ -61,7 +61,7 @@ for ev,(path,M,dip,mech,ztor,reg) in EV.items():
             x=[v for d,v in r if a<=d<b]; bins.append(f"{st.mean(x):+.2f}" if x else "–")
         print(f"| {name} | {st.mean(v for _,v in r):+.2f} | "+" | ".join(bins)+" |")
     ens=[]
-    # eşit ağırlıklı ortalama (bölgesel sürümler)
+    # equal-weight mean (regional versions)
     by=list(zip(*[res[n] for n in ("CY14r","BSSA14r","ASK14r","CB14r")]))
     if by:
         e=[(t[0][0], st.mean(v for _,v in t)) for t in by]

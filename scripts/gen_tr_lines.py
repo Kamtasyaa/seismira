@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Türkiye ana yolları (numaralarıyla) ve demiryolları → data/lines/tr.slin.
+"""Main roads (with their numbers) and railways of Türkiye → data/lines/tr.slin.
 
-Kaynak: OpenStreetMap (ODbL 1.0), Geofabrik turkey-latest.osm.pbf
-(data/raw/osm/tr/, tarih ve SHA256 data/SOURCES.toml "openstreetmap-tr-lines").
-Harita altlığı içindir (yol kapanması hesabı data/roads/'daki ayrı ağı
-kullanır).
+Source: OpenStreetMap (ODbL 1.0), Geofabrik turkey-latest.osm.pbf
+(data/raw/osm/tr/, date and SHA256 in data/SOURCES.toml "openstreetmap-tr-lines").
+It is for the base map (the road closure computation uses the separate network in
+data/roads/).
 
-Seçim (docs/veri.md):
-- Yol: highway = motorway (0), trunk (1), primary (2); _link'ler hariç.
-  Etiketler: ref (ilk değer; "D-100", "O-4"), int_ref ("E 80"; ilk değer).
-- Demiryolu: railway = rail; service (makas, depo, yan hat) etiketli olanlar
-  ve usage = industrial / military / tourism / test hariç. highspeed = yes →
-  hızlı tren (11), usage = main → ana hat (10), diğer → 12. Ad: name.
-Aynı tür ve etiketli parçalar uç düğümlerinden zincirlenir, Douglas–Peucker
-ile sadeleştirilir (yol 60 m, demiryolu 40 m).
+Selection (docs/veri.md):
+- Road: highway = motorway (0), trunk (1), primary (2); without the _links.
+  Tags: ref (first value; "D-100", "O-4"), int_ref ("E 80"; first value).
+- Railway: railway = rail; except those tagged service (switches, depots, sidings)
+  and usage = industrial / military / tourism / test. highspeed = yes →
+  high-speed rail (11), usage = main → main line (10), other → 12. Name: name.
+Pieces of the same kind and tags are chained at their end nodes and simplified
+with Douglas–Peucker (roads 60 m, railways 40 m).
 
-Biçim (.slin, seismira_core::lines): "SLIN", sürüm u32 = 1, çizgi sayısı
-u32; ardından tek zstd çerçevesi: her çizgi için tür u8, ref / int_ref / ad
-(u8 uzunluk + UTF-8), köşe sayısı u32, köşeler (i32 boylam, i32 enlem;
-mikroderece). Sıkıştırma: sistemdeki `zstd` komutu (-19).
+Format (.slin, seismira_core::lines): "SLIN", version u32 = 1, number of lines
+u32; then a single zstd frame: per line, kind u8, ref / int_ref / name
+(u8 length + UTF-8), number of vertices u32, vertices (i32 longitude, i32 latitude;
+microdegrees). Compression: the system's `zstd` command (-19).
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     .venv/bin/python -I scripts/gen_tr_lines.py [data/raw/osm/tr/turkey-latest.osm.pbf]
 """
 
@@ -61,7 +61,7 @@ def classify(tags):
 
 
 def dp(pts, tol_m):
-    """Douglas–Peucker (yerel eşdikdörtgen izdüşüm, metre)."""
+    """Douglas–Peucker (local equirectangular projection, metres)."""
     if len(pts) < 3:
         return pts
     lat0 = math.radians(sum(p[1] for p in pts) / len(pts))
@@ -93,9 +93,9 @@ def dp(pts, tol_m):
 
 
 def chains(ways):
-    """Aynı anahtarlı yolları uç düğümlerinden zincirler.
+    """Chains ways with the same key at their end nodes.
 
-    ways: [(ilk düğüm, son düğüm, [(boylam, enlem)])] → [[(boylam, enlem)]].
+    ways: [(first node, last node, [(longitude, latitude)])] → [[(longitude, latitude)]].
     """
     ends = collections.defaultdict(list)
     for i, (a, b, _) in enumerate(ways):
@@ -109,7 +109,7 @@ def chains(ways):
         used[i] = True
         a, b, pts = ways[i]
         line = list(pts)
-        # İleri (b ucundan) ve geri (a ucundan) uzat.
+        # Extend forwards (from end b) and backwards (from end a).
         for forward in (True, False):
             node = b if forward else a
             while True:

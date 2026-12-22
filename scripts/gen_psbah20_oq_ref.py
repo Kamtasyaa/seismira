@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""Parker vd. (2020) bölgesel modeli için OpenQuake referans değerleri (yalnızca test).
+"""OpenQuake reference values for the regional model of Parker et al. (2020) (test only).
 
-pygmm (nshmp-lib) yalnızca küresel, Alaska ve Cascadia bölgelerini içerir.
-Japonya, Güney Amerika, Orta Amerika ve Tayvan için bağımsız tek uygulama
-OpenQuake hazardlib'dir (AGPL). Kural (CLAUDE.md Bölüm 7): OpenQuake KODU
-KOPYALANMAZ, yalnızca ÇIKTISI karşılaştırılır. Bu betik OpenQuake'i
-çalıştırır ve sonuçları yazar; depoda yalnızca sayılar durur.
+pygmm (nshmp-lib) contains only the global, Alaska and Cascadia regions. For
+Japan, South America, Central America and Taiwan the only independent
+implementation is OpenQuake hazardlib (AGPL). Rule (CLAUDE.md Section 7):
+OpenQuake CODE IS NOT COPIED, only its OUTPUT is compared. This script runs
+OpenQuake and writes the results; only the numbers are in the repository.
 
-Bilinen fark: OpenQuake arayüz c6 katsayısını PEER ekinden alır (ek, raporun
-c6 ≤ c4 kısıtını ihlal eder); biz nshmp-lib'i izleriz (docs/bilim.md 7.4).
-c6 yalnızca M > Mc'de devreye girdiğinden arayüz senaryoları M ≤ Mc ile
-sınırlıdır.
+Known difference: OpenQuake takes the interface c6 coefficient from the PEER
+supplement (the supplement violates the constraint c6 ≤ c4 of the report); we
+follow nshmp-lib (docs/bilim.md 7.4). Since c6 only applies for M > Mc, the
+interface scenarios are limited to M ≤ Mc.
 
-Kurulum (Python 3.14'te OpenQuake'in tam kurulumu derlenemiyor; yalnızca
-hesap için gerekenler):
+Setup (a full installation of OpenQuake does not compile on Python 3.14; only
+what the computation needs):
     python3 -m venv /tmp/oq && /tmp/oq/bin/pip install --no-deps openquake.engine==3.26.2
     /tmp/oq/bin/pip install numpy scipy shapely h5py toml pandas pyproj psutil \\
         decorator requests numba h3 alpha_shapes pyzmq
     /tmp/oq/bin/python scripts/gen_psbah20_oq_ref.py
-fiona (coğrafi dosya okuma) Parker modeli için gerekmez; içe aktarma zinciri
-istediği için boş bir modülle karşılanır.
+fiona (reading geographic files) is not needed for the Parker model; since the
+import chain asks for it, it is replaced by an empty module.
 
-Çıktı: data/test/psbah20_regional_ref.csv
+Output: data/test/psbah20_regional_ref.csv
 """
 
 import csv
@@ -48,7 +48,7 @@ from openquake.hazardlib.gsim.parker_2020 import (  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "test" / "psbah20_regional_ref.csv"
 
-# Bizim bölge adı → (OpenQuake region, saturation_region, arayüz Mc).
+# Our region name → (OpenQuake region, saturation_region, interface Mc).
 REGIONS = {
     "global": (None, None, 7.9),
     "alaska": ("AK", None, 8.6),
@@ -78,7 +78,7 @@ def run(gsim, mags, zhyp):
     ctx.vs30 = np.array([r[2] for r in rows])
     ctx.hypo_depth = np.full(len(rows), zhyp)
     ctx.ztor = np.full(len(rows), max(zhyp - 10.0, 0.0))
-    ctx.z2pt5 = np.full(len(rows), -999.0)  # havza terimi yok
+    ctx.z2pt5 = np.full(len(rows), -999.0)  # no basin term
     mean, sig, _tau, _phi = cm.get_mean_stds([ctx])
     return rows, mean[0], sig[0]
 

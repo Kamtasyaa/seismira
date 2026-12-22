@@ -113,7 +113,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn yaz_oku() {
+    fn write_read() {
         let cities = vec![City {
             name: "İzmit".into(),
             admin1: "Kocaeli".into(),

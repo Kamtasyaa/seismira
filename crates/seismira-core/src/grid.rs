@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn alan_model_sinirini_kapsar() {
+    fn domain_covers_model_limit() {
         let t = tt();
         let s = Scenario::new(quake(29.97), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);
@@ -351,7 +351,7 @@ mod tests {
     }
 
     #[test]
-    fn hucreler_sehir_hesabiyla_ayni() {
+    fn cells_match_city_computation() {
         let t = tt();
         let s = Scenario::new(quake(29.97), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);
@@ -377,7 +377,7 @@ mod tests {
     }
 
     #[test]
-    fn su_hucresi_ve_iptal() {
+    fn water_cell_and_cancel() {
         let t = tt();
         let s = Scenario::new(quake(29.97), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn meridyen_180_gecen_alan_surekli() {
+    fn domain_crossing_180_meridian_is_continuous() {
         let t = tt();
         let s = Scenario::new(quake(179.5), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);

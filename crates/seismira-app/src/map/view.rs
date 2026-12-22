@@ -94,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn ekran_dunya_gidis_donus() {
+    fn screen_world_round_trip() {
         let v = MapView::new([0.3, 0.4], 5000.0);
         let r = rect();
         assert_eq!(v.world_to_screen(r, [0.3, 0.4]), r.center());
@@ -104,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn imlec_altindaki_nokta_sabit_kalir() {
+    fn point_under_cursor_stays_fixed() {
         let r = rect();
         let mut v = MapView::new([0.6, 0.35], 3000.0);
         let p = pos2(700.0, 200.0);
@@ -117,7 +117,7 @@ mod tests {
     }
 
     #[test]
-    fn sinirlar() {
+    fn limits_check() {
         let r = rect();
         let mut v = MapView::new([1.25, -3.0], 10.0);
         v.normalize(r);
@@ -134,7 +134,7 @@ mod tests {
     }
 
     #[test]
-    fn yatay_tekrar_kopyalari() {
+    fn horizontal_repetition_copies() {
         let r = rect(); // width 800
         // World 400 points: centre 0.5 → visible x ∈ [-0.5, 1.5] → copies -1,
         // 0, 1.

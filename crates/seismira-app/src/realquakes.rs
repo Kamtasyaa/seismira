@@ -1090,7 +1090,7 @@ mod tests {
     /// `cargo test -p seismira-app -- --ignored live_station`
     #[test]
     #[ignore = "internet gerekir"]
-    fn canli_istasyon_denetimi() {
+    fn live_station_check() {
         let u = |id: &str| {
             format!("https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/{id}.geojson")
         };
@@ -1100,7 +1100,7 @@ mod tests {
 
     /// The cache file name round-trips; a wide query satisfies a narrow one.
     #[test]
-    fn katalog_onbellegi_kurallari() {
+    fn catalog_cache_rules() {
         let n = cache_name(4.5, (1900, 2026));
         assert_eq!(n, "m45_1900_2026.html");
         assert_eq!(parse_cache_name(&n), Some((45, (1900, 2026))));
@@ -1124,7 +1124,7 @@ mod tests {
     /// Cache lookup: a fresh file that covers the query is chosen, one that
     /// does not is not.
     #[test]
-    fn katalog_onbellegi_arama() {
+    fn catalog_cache_lookup() {
         let dir = std::env::temp_dir().join(format!("seismira-kat-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         cache_store(&dir, 6.0, (1990, 2000), "x");
@@ -1139,7 +1139,7 @@ mod tests {
     /// rows from the Kandilli catalogue reply (2026-12-03; 1999-08-17 query,
     /// tabs and `<br>` preserved). Times in UTC.
     #[test]
-    fn kandilli_katalog_satirlari() {
+    fn kandilli_catalog_rows() {
         let html = "<hr>                           Bulunan: 3<br><hr><b>No    \tDeprem Kodu\tOlus tarihi\tOlus zamani\tEnlem\tBoylam\tDer(km)\txM\tMD\tML\tMw\tMs\tMb\tTip\tYer</b><br><hr>\
 000001\t19990817090212\t1999.08.17\t09:02:12.00\t40.7700\t31.1100\t0016\t5.0\t5.0\t0.0\t\t0.0\t0.0\tKe\tCINARLI- (DUZCE) [North West  0.2 km]<br>\
 000003\t19990817000137\t1999.08.17\t00:01:37.60\t40.7600\t29.9700\t0018\t7.4\t6.7\t0.0\t7.4\t0.0\t0.0\tKe\tBASISKELE (KOCAELI) [North East  2.0 km]<br>\
@@ -1160,7 +1160,7 @@ mod tests {
     }
 
     #[test]
-    fn kandilli_satirlari() {
+    fn kandilli_rows() {
         let raw = b"Tarih      Saat      Enlem(N)  Boylam(E) Derinlik(km)  MD   ML   Mw    Yer   \n\
 ---------- --------  --------  -------   ----------    ------------    --------------\n\
 2026.11.30 20:53:07  40.3823   27.0330       16.7      -.-  3.5  3.2   BEKIRLI-BIGA (CANAKKALE)                          \xddlksel\n\
@@ -1182,7 +1182,7 @@ mod tests {
 
     /// Live network trial (does not run in CI): `SEISMIRA_NET_TEST=1`.
     #[test]
-    fn canli_ag() {
+    fn live_network() {
         if std::env::var("SEISMIRA_NET_TEST").as_deref() != Ok("1") {
             return;
         }
@@ -1250,7 +1250,7 @@ mod tests {
     /// Kahramanmaraş trace has the same number of points as the built-in
     /// scenario (gen_scenarios.py), and plane 2 (227.6°) is chosen.
     #[test]
-    fn kahramanmaras_kirilmasi() {
+    fn kahramanmaras_rupture() {
         let p = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/raw/validation/kahramanmaras2023/rupture.json"
@@ -1283,7 +1283,7 @@ mod tests {
     /// Two artificial quads (end to end, east-west) → trace; a single (dipping)
     /// quad → plane.
     #[test]
-    fn yapay_kirilma() {
+    fn synthetic_rupture() {
         let q = |x0: f64, x1: f64| Quad {
             top: vec![(x0, 40.0), ((x0 + x1) / 2.0, 40.0), (x1, 40.0)],
             bottom: vec![(x0, 39.9), (x1, 39.9)],
@@ -1327,7 +1327,7 @@ mod tests {
     }
 
     #[test]
-    fn tarih() {
+    fn iso_dates() {
         let ms = parse_iso_ms("2026-11-26T02:09:17.2Z").unwrap();
         assert_eq!(format_utc(ms), "2026-11-26 02:09 UTC");
         assert_eq!(parse_iso_ms("1970-01-01T00:00:00").unwrap(), 0);
@@ -1336,7 +1336,7 @@ mod tests {
 
     /// Actual reply formats (shortened from samples taken on 2026-11-26).
     #[test]
-    fn ayristirma() {
+    fn parsing() {
         let usgs = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"mag":4.6,"place":"97 km SW of Puerto Madero, Mexico","time":1795663828511,"type":"earthquake","magType":"mb","detail":"https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us6000udki.geojson"},"geometry":{"type":"Point","coordinates":[-93.126,14.164,10]},"id":"us6000udki"}]}"#;
         let q = &parse_usgs(usgs).unwrap()[0];
         assert_eq!(
@@ -1362,7 +1362,7 @@ mod tests {
     /// İzmit 1999 ShakeMap atlas list (in the repository): the same stations as
     /// validate-shakemap (31 with a distance + those without), PGVs positive.
     #[test]
-    fn istasyon_listesi() {
+    fn station_list() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/validation/izmit1999/stationlist.json"
@@ -1400,7 +1400,7 @@ mod tests {
 #[cfg(test)]
 #[test]
 #[ignore]
-fn kandilli_canli() {
+fn kandilli_live() {
     let q = fetch(Source::Kandilli, 0.0, (0, 0), true).unwrap().list;
     eprintln!("{} deprem; ilk: {:?}", q.len(), q.first());
     assert!(q.len() > 100);
@@ -1415,7 +1415,7 @@ fn kandilli_canli() {
 #[cfg(test)]
 #[test]
 #[ignore]
-fn kandilli_katalog_canli() {
+fn kandilli_catalog_live() {
     let t0 = std::time::Instant::now();
     let f = fetch(Source::KandilliCatalog, 7.0, (1999, 1999), true).unwrap();
     eprintln!("sunucu {:.1} s: {:?}", t0.elapsed().as_secs_f32(), f.list);

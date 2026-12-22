@@ -295,7 +295,7 @@ mod tests {
     /// The right-click menu opens in a number box; "Select all" puts the box in
     /// edit mode and gives it focus.
     #[test]
-    fn sag_tik_menusu() {
+    fn right_click_menu() {
         let lang = Lang::Tr;
         let mut h = egui_kittest::Harness::builder()
             .with_size([300.0, 200.0])
@@ -363,7 +363,7 @@ mod tests {
     /// Copy: when the Copy event (the platform's answer to RequestCopy)
     /// arrives, the value is written to the clipboard.
     #[test]
-    fn kopyala_menuden() {
+    fn copy_from_menu() {
         let lang = Lang::Tr;
         let mut h = harness(lang);
         h.run();
@@ -387,7 +387,7 @@ mod tests {
     /// Paste: the Paste event replaces the whole text, and with Enter it
     /// becomes the value.
     #[test]
-    fn yapistir_menuden() {
+    fn paste_from_menu() {
         let lang = Lang::Tr;
         let mut h = harness(lang);
         h.run();
@@ -431,7 +431,7 @@ mod tests {
     /// click opens no menu. The label is inside a clickable frame such as a
     /// notification row (selection must still work).
     #[test]
-    fn etiket_secimi_sag_tik() {
+    fn label_selection_right_click() {
         let lang = Lang::Tr;
         let mut h = egui_kittest::Harness::builder()
             .with_size([400.0, 200.0])

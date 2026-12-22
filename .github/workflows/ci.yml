@@ -11,7 +11,7 @@ env:
 
 jobs:
   fmt:
-    name: Biçim (rustfmt)
+    name: Format (rustfmt)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -33,15 +33,15 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      # Önce test: kullanıcıda yalnızca Linux var, Windows ve macOS'u yalnızca
-      # bu adım dener. CI en yeni kararlı Rust'ı kullanır; yeni bir clippy
-      # sürümünün getirdiği uyarı testleri engellemesin diye clippy sonra ve
-      # test düşse de çalışır (2026-11-15: clippy 1.100 üç commit boyunca
-      # testlerin hiç çalışmamasına yol açmıştı).
+      # Tests first: the user only has Linux, so Windows and macOS are only
+      # tried by this step. CI uses the newest stable Rust; clippy runs
+      # afterwards, and even if the tests fail, so that a warning from a new
+      # clippy version cannot block the tests (2026-11-15: clippy 1.100 kept
+      # the tests from running at all for three commits).
       - name: Test
         run: cargo test --workspace --locked
       - name: Clippy
         if: success() || failure()
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Release (LTO) derlemesi CI süresini ~3 katına çıkarıyor; paketleme
-      # fazında (Faz 10) ayrı bir iş olarak geri gelecek.
+      # A release (LTO) build makes CI take ~3 times as long; it is a separate
+      # workflow (release.yml).

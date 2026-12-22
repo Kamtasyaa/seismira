@@ -476,7 +476,7 @@ mod tests {
     /// period; the short-period end is close to PGA (0.02 s), much smaller at 6
     /// s.
     #[test]
-    fn spektrum() {
+    fn spectrum_check() {
         assert!((SPECTRUM_PERIODS[0] - 0.02).abs() < 1e-12);
         assert!(
             (SPECTRUM_PERIODS[45] - 6.0).abs() < 1e-6,
@@ -519,7 +519,7 @@ mod tests {
     }
 
     #[test]
-    fn yakin_saha_guclu_uzak_saha_zayif() {
+    fn near_field_strong_far_field_weak() {
         let t = tt();
         let s = Scenario::new(izmit(), &t);
         let near = s.site((29.92, 40.77), Site::reference).motion.unwrap();
@@ -531,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn s_her_zaman_p_den_sonra() {
+    fn s_always_after_p() {
         let t = tt();
         let s = Scenario::new(izmit(), &t);
         for site in [(29.0, 41.0), (35.0, 39.0), (2.35, 48.85)] {
@@ -541,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn model_disi_mesafe_ve_ortam() {
+    fn distance_and_setting_outside_model() {
         let t = tt();
         let s = Scenario::new(izmit(), &t);
         assert_eq!(s.gmm, Some(Gmm::Crust));
@@ -568,7 +568,7 @@ mod tests {
     /// Parker et al. (2020) applies: strong at the coast, computed up to ~1000
     /// km, outside the model beyond.
     #[test]
-    fn dalma_batma_arayuz_depremi() {
+    fn subduction_interface_earthquake() {
         let t = tt();
         let mut q = Quake::new((142.37, 38.30));
         q.setting = Setting::Interface;
@@ -607,7 +607,7 @@ mod tests {
     }
 
     #[test]
-    fn yumusak_zemin_daha_guclu_ve_kirpma_isaretli() {
+    fn soft_ground_stronger_and_clamping_flagged() {
         use crate::site::Vs30Source;
         let t = tt();
         let s = Scenario::new(izmit(), &t);
@@ -632,7 +632,7 @@ mod tests {
     }
 
     #[test]
-    fn zemin_belirsizliginin_siddete_etkisi() {
+    fn effect_of_ground_uncertainty_on_intensity() {
         use crate::site::Vs30Source;
         let t = tt();
         let s = Scenario::new(izmit(), &t);
@@ -667,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn shindo_kademeli_yukselir() {
+    fn shindo_rises_in_steps() {
         let t = tt();
         let s = Scenario::new(izmit(), &t);
         let r = s.site((29.92, 40.77), Site::reference);
@@ -695,7 +695,7 @@ mod tests {
     /// its final value when the rupture gets there and the S wave arrives; near
     /// the hypocentre the shortest step governs.
     #[test]
-    fn uzak_uctaki_saha_tepeye_kirilma_ile_ulasir() {
+    fn far_end_site_peaks_with_rupture() {
         let t = tt();
         let mut q = izmit();
         q.mw = 7.8; // ~320 km strike-slip fault, to the east (90°)
@@ -723,7 +723,7 @@ mod tests {
 
     /// With Slab2: region (Japan – Pacific) and backarc flag.
     #[test]
-    fn slab2_bolge_ve_yay_ardi() {
+    fn slab2_region_and_backarc() {
         let t = tt();
         let slab = crate::slab::test_model();
         let mut q = Quake::new((142.37, 38.30));
@@ -755,7 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn hissedilme_siniri_buyuklukle_artar() {
+    fn felt_limit_grows_with_magnitude() {
         let t = tt();
         let mut q = izmit();
         let big = Scenario::new(q, &t).felt_radius_deg().unwrap();

@@ -1,16 +1,16 @@
 name: Sürüm paketleri
 
-# Üç platform için dağıtım arşivleri (Faz 10 adım 7, docs/arayuz.md).
-# Tetikleme: "v*" etiketi itilince ya da elle (Actions → Run workflow).
-# Sonuç TASLAK sürümdür; yayımlamak elle yapılır.
+# Distribution archives for the three platforms (Phase 10 step 7,
+# docs/arayuz.md). Trigger: when a "v*" tag is pushed, or by hand (Actions →
+# Run workflow). The result is a DRAFT release; publishing is done by hand.
 #
-# Veri paketi (scripts/package_data.py) depoda değil: bir kez yerelde
-# üretilip ayrı bir sürüme ek olarak yüklenir ve burada SHA256 ile
-# doğrulanır. Veri değişince yeni paket yüklenir ve aşağıdaki iki değer
-# güncellenir.
+# The data package (scripts/package_data.py) is not in the repository: it is
+# produced once locally, uploaded as an asset to a separate release and
+# verified here with SHA256. When the data changes a new package is uploaded
+# and the two values below are updated.
 #
-# Uygulama İMZASIZ (kullanıcı kararı 2026-11-23: kod imzalama ücretli);
-# ilk açılış uyarısı için packaging/KURULUM.txt.
+# The application is UNSIGNED (user decision 2026-11-23: code signing costs
+# money); for the first-launch warning see packaging/KURULUM.txt.
 
 on:
   push:
@@ -26,8 +26,8 @@ env:
   DATA_TAG: data-v0.3.0
   DATA_FILE: seismira-data-v0.3.0.tar.zst
   DATA_SHA256: 9413f2e3c9636ecc53e5c6533516258011a65a6c2b0b041d1cb8f416fc40ac5f
-  # Yüksek çözünürlüklü kıyı (OSM, ODbL; veri paketinden sonra geldi,
-  # 2026-12-13): aynı sürümde ayrı ek, platform paketine girer.
+  # High-resolution coast (OSM, ODbL; came after the data package, 2026-12-13):
+  # a separate asset in the same release, goes into the platform package.
   COAST_FILE: seismira-coast-20261213.scoast
   COAST_SHA256: a61bfb45c51a860f108ddb3e86bbcdd270493c19773194feba2ea3e96a45d918
 
@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Eski glibc (2.35): yeni dağıtımlarda da çalışsın.
+          # Old glibc (2.35), so that it also runs on older distributions.
           - { name: linux-x86_64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, exe: seismira }
           - { name: windows-x86_64, os: windows-latest, target: x86_64-pc-windows-msvc, exe: seismira.exe }
           - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin, exe: seismira }
@@ -88,15 +88,17 @@ jobs:
           tar --zstd -xf "dist/$DATA_FILE" -C dist/common
           rm "dist/$DATA_FILE"
           (cd dist/common && sha256sum --check --quiet data/MANIFEST.sha256)
-          # Yol ağı (~1,09 GB) platform paketine girmez: GitHub ek sınırı
-          # dosya başına 2 GiB. Ayrı ek (data-v0.3.0: seismira-roads-*.sroad);
-          # uygulama içinden indirilir (crates/seismira-app/src/roads_dl.rs).
+          # The road network (~1.09 GB) does not go into the platform package:
+          # the GitHub asset limit is 2 GiB per file. Separate asset
+          # (data-v0.3.0: seismira-roads-*.sroad); downloaded from within the
+          # application (crates/seismira-app/src/roads_dl.rs).
           rm -f dist/common/data/roads/roads.sroad
           (cd dist/common && { grep -v "  data/roads/roads.sroad\$" data/MANIFEST.sha256 || true; } > m \
             && mv m data/MANIFEST.sha256)
-          # Depodaki küçük dosyalar kodla birlikte değişir (atıf listesi,
-          # veri paketinden sonra eklenen kararlı kıta içi bölgeler): paketteki
-          # eskisinin yerine geçer ya da eklenir, MANIFEST satırı yenilenir.
+          # Small files in the repository change together with the code
+          # (attribution list, the stable continental regions added after the
+          # data package): they replace the older ones in the package or are
+          # added, and the MANIFEST line is renewed.
           for f in data/SOURCES.toml data/regions/stable.sout data/scenarios/scenarios.json \
               data/districts/districts_tr.sras data/districts/districts_tr.sreg \
               data/districts/districts_tr.sout data/districts/LISANS.txt \
@@ -106,8 +108,8 @@ jobs:
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
               && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           done
-          # Yüksek çözünürlüklü kıyı: ayrı ek (130 MB, depoya sığmaz) +
-          # lisans notu (packaging/data-notices).
+          # High-resolution coast: separate asset (130 MB, too big for the
+          # repository) + licence note (packaging/data-notices).
           gh release download "$DATA_TAG" --pattern "$COAST_FILE" --dir dist
           echo "$COAST_SHA256  dist/$COAST_FILE" | sha256sum --check
           mkdir -p dist/common/data/coast
@@ -117,8 +119,9 @@ jobs:
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
               && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           done
-          # GEM klasörünün lisans notu (küresel tehlike haritası eklendi,
-          # v0.1.11): depodaki güncel metin paketteki eskisinin yerine geçer.
+          # Licence note of the GEM folder (global hazard map added, v0.1.11):
+          # the current text in the repository replaces the older one in the
+          # package.
           f=data/gem/LISANS.txt
           cp packaging/data-notices/gem-LISANS.txt "dist/common/$f"
           (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \

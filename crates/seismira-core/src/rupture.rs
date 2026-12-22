@@ -397,7 +397,7 @@ mod tests {
 
     /// Single plane: Rupture is identical to Fault.
     #[test]
-    fn tek_parca_fault_ile_ayni() {
+    fn single_segment_matches_fault() {
         let q = quake(40.0, 35.0);
         let f = Fault::from_quake(&q);
         let r = Rupture::from_quake(&q);
@@ -412,7 +412,7 @@ mod tests {
     /// result (invariance of GC2 to "non-strike-related within-segment
     /// subdivision", p. 5; Rrup/Rjb are the same union of rectangles).
     #[test]
-    fn dogrusal_bolme_degismez() {
+    fn linear_splitting_is_invariant() {
         let base = quake(30.0, 60.0);
         let f = Fault::from_quake(&base);
         let [a, b] = f.top_edge_lonlat();
@@ -454,7 +454,7 @@ mod tests {
     /// bend; it is positive in the dip direction; on the trace it is 0 and U =
     /// distance along the trace.
     #[test]
-    fn gc2_dirsek() {
+    fn gc2_bend() {
         let mut q = quake(0.0, 90.0);
         q.fault = FaultType::StrikeSlip;
         // 50 km north, then 50 km north-east (longitude/latitude from local
@@ -493,7 +493,7 @@ mod tests {
     /// Rupture time: if the hypocentre is at the start of the trace, the
     /// rupture path to a site at the far end ~ trace length.
     #[test]
-    fn kirilma_yolu_iz_boyunca() {
+    fn rupture_path_along_trace() {
         let mut q = quake(0.0, 90.0);
         q.fault = FaultType::StrikeSlip;
         let e = q.epicenter;
@@ -512,7 +512,7 @@ mod tests {
     /// Multi-segment summary parameters (PEER 2013/03): total length, largest
     /// width, width-weighted dip, shallowest Ztor.
     #[test]
-    fn ozet_parametreler() {
+    fn summary_parameters() {
         let mut q = quake(0.0, 60.0);
         let e = q.epicenter;
         let p1 = geo::destination(e, 0.0, 40.0);

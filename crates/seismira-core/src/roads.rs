@@ -896,7 +896,7 @@ mod tests {
     }
 
     #[test]
-    fn dosya_gidis_donus() {
+    fn file_round_trip() {
         let edges = vec![
             edge(
                 &[(32.85, 39.93), (32.86, 39.94), (32.9, 39.95)],
@@ -922,7 +922,7 @@ mod tests {
     /// median; β 0.6: at SA = 1.0·e^0.6 ≈ 1.822 g Φ(1) ≈ 0.8413. Table 7-9 HTU1
     /// median 0.8 g. (normal_cdf comes from an approximate erfc, error ~1e−7.)
     #[test]
-    fn hazus_egrileri() {
+    fn hazus_curves() {
         assert!((bridge_p_closed(1.0) - 0.5).abs() < 1e-6);
         assert!((bridge_p_closed(0.6f64.exp()) - 0.841_344_7).abs() < 1e-6);
         assert!((tunnel_p_closed(0.8) - 0.5).abs() < 1e-6);
@@ -934,7 +934,7 @@ mod tests {
     /// the time switches to the long path; when the only connection closes it
     /// is unreachable.
     #[test]
-    fn erisim_kapali_kenarda_uzar() {
+    fn access_gets_longer_over_closed_edge() {
         let a = (30.0, 40.0);
         let b = (30.1, 40.0);
         let c = (30.2, 40.0);
@@ -974,7 +974,7 @@ mod tests {
     /// road, ≈ 0.164 on an urban road (0.30 m) (independent computation,
     /// Python).
     #[test]
-    fn fay_kesen_yol() {
+    fn road_crossing_fault() {
         use crate::quake::FaultType;
         let (ad, sd) = wc94_average_displacement(FaultType::StrikeSlip, 7.8);
         assert!((ad - 10f64.powf(0.70)).abs() < 1e-9);
@@ -1007,7 +1007,7 @@ mod tests {
     }
 
     #[test]
-    fn orta_nokta_uzunluk_ortasinda() {
+    fn midpoint_at_half_length() {
         let e = edge(&[(30.0, 0.0), (30.1, 0.0), (30.4, 0.0)], 0, 50);
         let m = e.midpoint();
         assert!((m.0 - 30.2).abs() < 1e-6 && m.1.abs() < 1e-9);

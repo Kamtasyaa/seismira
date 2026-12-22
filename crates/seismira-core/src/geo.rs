@@ -67,7 +67,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ekvator_boyunca_bir_derece() {
+    fn one_degree_along_equator() {
         // The equator is a circle: 1° of longitude = a·π/180, a = 6378137 m
         // (WGS84).
         let expected = 6_378_137.0 * std::f64::consts::PI / 180.0 / 1000.0;
@@ -76,19 +76,19 @@ mod tests {
     }
 
     #[test]
-    fn hedef_nokta_mesafesi() {
+    fn destination_point_distance() {
         let p = destination((28.97, 41.01), 45.0, 250.0);
         assert!((distance_km((28.97, 41.01), p) - 250.0).abs() < 1e-6);
     }
 
     #[test]
-    fn derece_km_donusumu() {
+    fn degree_km_conversion() {
         assert!((deg_to_km(1.0) - 111.194_926_644_558_73).abs() < 1e-9);
         assert!((km_to_deg(deg_to_km(37.5)) - 37.5).abs() < 1e-12);
     }
 
     #[test]
-    fn halka_noktalari_merkezden_esit_uzakta() {
+    fn ring_points_equidistant_from_centre() {
         for &center in &[(28.97, 41.01), (179.5, -17.5), (0.0, 89.0)] {
             for &deg in &[0.5, 10.0, 60.0] {
                 let pts = ring(center, deg, 64);

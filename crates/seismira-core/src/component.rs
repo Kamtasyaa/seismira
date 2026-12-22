@@ -81,7 +81,7 @@ mod tests {
     /// Reference: independent (Python) computation from the same CSV rows,
     /// 2026-11-15.
     #[test]
-    fn boore_kishida_oranlari() {
+    fn boore_kishida_ratios() {
         // (Mw, Rrup, RotD100/RotD50, larger/RotD50)
         for (m, r, d100, larger) in [
             (5.5, 50.0, 1.2272, 1.1327),
@@ -101,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik_disi_uca_cekilir() {
+    fn out_of_range_clamps_to_end() {
         assert_eq!(
             ln_rotd100_per_rotd50_pgv(9.5, 1000.0),
             ln_rotd100_per_rotd50_pgv(9.0, 400.0)

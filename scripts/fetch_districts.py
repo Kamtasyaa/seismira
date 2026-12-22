@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Türkiye ilçe sınırları → data/districts/districts_tr.{sras,sreg,sout}.
+"""District borders of Türkiye → data/districts/districts_tr.{sras,sreg,sout}.
 
-Kaynak: geoBoundaries gbOpen TUR ADM2 (Runfola vd. 2020, PLoS ONE 15(4)
-e0231866), kaynağı OpenStreetMap, lisans ODbL 1.0 (geoBoundaries API
-meta verisi, 2026-11-30). Sadeleştirilmiş GeoJSON sürümü SHA256 ile
-sabitlenir. Dönüşüm: `seismira-data districts` (il rasterı, Vs30 ızgarası
-ve GHSL yerleşim katmanı gerekir; bkz. scripts/prepare_data.py).
+Source: geoBoundaries gbOpen TUR ADM2 (Runfola et al. 2020, PLoS ONE 15(4)
+e0231866), derived from OpenStreetMap, licence ODbL 1.0 (geoBoundaries API
+metadata, 2026-11-30). The simplified GeoJSON version is pinned with SHA256.
+Conversion: `seismira-data districts` (needs the province raster, the Vs30 grid
+and the GHSL built-up layer; see scripts/prepare_data.py).
 
-Çıktılar depoda durur (~1 MB); yalnızca kaynak değişirse yeniden üretilir.
+The outputs are in the repository (~1 MB); regenerated only if the source changes.
 
-Kullanım (depo kökünden): python3 scripts/fetch_districts.py
+Usage (from the repository root): python3 scripts/fetch_districts.py
 """
 
 import hashlib

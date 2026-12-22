@@ -1,32 +1,32 @@
 #!/usr/bin/env python3
-"""ETOPO 2022 (1′) + Natural Earth deniz maskesi → ham derinlik ızgarası.
+"""ETOPO 2022 (1′) + Natural Earth sea mask → raw depth grid.
 
-Kullanım (depo kökünden; .venv'de rasterio, pyogrio, shapely):
+Usage (from the repository root; rasterio, pyogrio, shapely in .venv):
     .venv/bin/python -I scripts/gen_bathy.py
-Sonra: `seismira-data bathy data/raw/etopo/bathy_1m.i16 data/tsunami/bathy.sras`.
+Then: `seismira-data bathy data/raw/etopo/bathy_1m.i16 data/tsunami/bathy.sras`.
 
-Girdi:
+Input:
 - data/raw/etopo/ETOPO_2022_v1_60s_N90W180_surface.tif (NOAA NCEI ETOPO 2022,
-  60″, yüzey yüksekliği, EGM2008; CC0-1.0; SHA256 aşağıda). İndirme:
+  60″, surface elevation, EGM2008; CC0-1.0; SHA256 below). Download:
   https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_surface_elev_gtif/
-- data/raw/natural-earth/v5.1.2/ne_10m_land.shp ve ne_10m_lakes.shp.
+- data/raw/natural-earth/v5.1.2/ne_10m_land.shp and ne_10m_lakes.shp.
 
-Deniz = Natural Earth karası DEĞİL ve gölü DEĞİL (hücre merkezi;
-rasterio all_touched=False), sonra 8-komşulu bağlı bileşenlerden yalnızca
-DÜNYA OKYANUSU (en büyük bileşen; Marmara dahil) ve KARADENİZ (Azak dahil;
-İstanbul Boğazı 1′'de kapalı olduğu için ayrı bileşen) tutulur
-(docs/bilim.md 7.10: "yalnızca okyanusa bağlı kıyılar"). Hazar (NE'de kara
-da göl de değil, 154 608 hücre), Lut Gölü ve 1′'de kopan küçük kıyı
-lagünleri maskelenir.
+Sea = NOT Natural Earth land and NOT a lake (cell centre; rasterio
+all_touched=False), then of the 8-connected components only the WORLD OCEAN (the
+largest component; including the Sea of Marmara) and the BLACK SEA (including
+Azov; a separate component because the Bosphorus is closed at 1′) are kept
+(docs/bilim.md 7.10: only coasts connected to the ocean). The Caspian (neither
+land nor lake in NE, 154,608 cells), the Dead Sea and small coastal lagoons cut
+off at 1′ are masked.
 
-ETOPO'nun deniz hücresinde verdiği yükseklik ≥ 0 ise (2,8 milyon hücre,
-%79'u Antarktika): > 10 m → kara sayılır (buz sahanlığı yüzeyi: ETOPO
-"surface" buz yüzeyini verir; ya da kıyı çizgisi farkı / falez), 0–10 m →
-1 m derinlikte sığ deniz (kıyı çizgisi farkı).
+If ETOPO gives an elevation ≥ 0 in a sea cell (2.8 million cells, 79% in
+Antarctica): > 10 m → counts as land (ice shelf surface: ETOPO "surface" gives
+the ice surface; or a coastline difference / cliff), 0–10 m → shallow sea with a
+depth of 1 m (coastline difference).
 
-Çıktı: data/raw/etopo/bathy_1m.i16, ham int16 (küçük endian), 21600 × 10800,
-satırlar kuzeyden güneye, 180°B / 90°K köşeli, 1′ hücre. Değer: deniz
-hücresinde derinlik (m, ≥ 1), kara / göl / buz sahanlığı -1.
+Output: data/raw/etopo/bathy_1m.i16, raw int16 (little endian), 21600 × 10800,
+rows from north to south, corner at 180°W / 90°N, 1′ cells. Value: depth in a sea
+cell (m, ≥ 1), land / lake / ice shelf -1.
 """
 
 import hashlib
@@ -47,7 +47,7 @@ NE = ROOT / "data" / "raw" / "natural-earth" / "v5.1.2"
 OUT = ROOT / "data" / "raw" / "etopo" / "bathy_1m.i16"
 W, H = 21600, 10800
 ICE_SHELF_M = 10.0
-BLACK_SEA = (34.0, 43.0)  # Karadeniz ortası (boylam, enlem)
+BLACK_SEA = (34.0, 43.0)  # middle of the Black Sea (longitude, latitude)
 
 
 def sha256(p):

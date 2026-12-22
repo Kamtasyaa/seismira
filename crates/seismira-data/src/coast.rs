@@ -386,7 +386,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn duz_cizgideki_koseler_atilir() {
+    fn vertices_on_straight_line_are_dropped() {
         // Square with intermediate points on its sides: the corners remain.
         let ring = vec![
             [0.0, 0.0],
@@ -408,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn karo_kirpma() {
+    fn tile_clipping() {
         // z=1 (2×2 tiles): a rectangle covering the whole upper left tile and
         // half of the upper right one.
         let ring = vec![[0.0, 0.0], [0.75, 0.0], [0.75, 0.5], [0.0, 0.5]];
@@ -427,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn delik_dis_halkaya_baglanir() {
+    fn hole_attaches_to_outer_ring() {
         let outer = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
         assert!(point_in_ring(&outer, [0.5, 0.5]));
         assert!(!point_in_ring(&outer, [1.5, 0.5]));

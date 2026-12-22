@@ -474,7 +474,7 @@ mod tests {
     /// the median, ln difference < ln(1.01); for sigma, relative difference <
     /// 1%.
     #[test]
-    fn pygmm_referansiyla_yuzde_birden_az_fark() {
+    fn pygmm_reference_within_one_percent() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/test/psbah20_ref.csv"
@@ -531,7 +531,7 @@ mod tests {
     /// Report 4.3.2: the magnitude slope flattens above Mc (c6 ≤ c4), for both
     /// event types and every measure.
     #[test]
-    fn c6_kisiti() {
+    fn c6_constraint() {
         for t in TABLES.iter() {
             for c in [&t.pga, &t.pgv].into_iter().chain(&t.sa) {
                 assert!(c.c6 <= c.c4, "{:?}: c6 {} > c4 {}", c.period, c.c6, c.c4);
@@ -553,7 +553,7 @@ mod tests {
     /// Regional model ↔ OpenQuake (output comparison only; no code was copied).
     /// On the interface M ≤ Mc (c6 difference, module notes). Criterion 1%.
     #[test]
-    fn openquake_bolgesel_referansla_yuzde_birden_az_fark() {
+    fn openquake_regional_reference_within_one_percent() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/test/psbah20_regional_ref.csv"
@@ -608,7 +608,7 @@ mod tests {
     /// has a row for every period (otherwise `regionalize` panics) and Mc is
     /// written.
     #[test]
-    fn bolgesel_tablolar_tam() {
+    fn regional_tables_complete() {
         assert_eq!(TABLES.len(), 2 * Region::ALL.len());
         for t in TABLES.iter() {
             for c in [&t.pga, &t.pgv].into_iter().chain(&t.sa) {
@@ -635,7 +635,7 @@ mod tests {
     /// Sample values of the supplement (Table E1, PGV row) and Table 4.1 are
     /// read correctly: Japan-Pacific interface.
     #[test]
-    fn japonya_pasifik_katsayilari() {
+    fn japan_pacific_coefficients() {
         let t = table(EventType::Interface, Region::JapanPac);
         assert_eq!(t.pgv.c0, 8.772125851);
         assert_eq!(t.pgv.a0, -2.39e-3);
@@ -656,7 +656,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik_disi_none() {
+    fn out_of_range_is_none() {
         let mut i = input(EventType::Intraslab, 8.6, 100.0);
         assert!(predict(Imt::Pgv, &i).is_none(), "levha içi M > 8.5");
         i.event = EventType::Interface;
@@ -673,7 +673,7 @@ mod tests {
     /// Physical consistency: decreases with distance, increases with magnitude,
     /// soft soil (low Vs30) amplifies weak shaking.
     #[test]
-    fn monoton_davranis() {
+    fn monotonic_behaviour() {
         for ev in [EventType::Interface, EventType::Intraslab] {
             let mut i = input(ev, 7.0, 30.0);
             i.zhyp = 30.0;

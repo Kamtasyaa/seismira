@@ -326,7 +326,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn kirilganlik_xml_okunur() {
+    fn fragility_xml_is_read() {
         let xml = r#"<limitStates>slight moderate extensive complete</limitStates>
 <fragilityFunction format="continuous" id="CR_LDUAL-DUH_H1" shape="logncdf">
 <imls imt="PGA" maxIML="5" minIML="1e-10" noDamageLimit="0.05"/>

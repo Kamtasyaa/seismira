@@ -140,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn tum_diller_ayni_anahtar_ve_degiskenlere_sahip() {
+    fn all_languages_have_same_keys_and_variables() {
         let tr = messages("tr");
         let en = messages("en");
         assert!(!tr.is_empty());
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn her_anahtar_cozulur() {
+    fn every_key_resolves() {
         for lang in Lang::ALL {
             for (key, vars) in messages(lang.code()) {
                 let args: Vec<(&'static str, String)> = vars
@@ -172,7 +172,7 @@ mod tests {
     /// (the key is generated in the code: `slab-zone-<code>`,
     /// `parker-region-<name>`).
     #[test]
-    fn slab2_zon_ve_bolge_adlari() {
+    fn slab2_zone_and_region_names() {
         let keys = messages("tr");
         let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/slab2/slab2.sslb");
         let slab = seismira_core::slab::Slab2::load(std::path::Path::new(p)).unwrap();
@@ -187,20 +187,20 @@ mod tests {
     }
 
     #[test]
-    fn dil_kodu_ayristirma() {
+    fn language_code_parsing() {
         assert_eq!(Lang::from_code("tr-TR"), Some(Lang::Tr));
         assert_eq!(Lang::from_code("en_US.UTF-8"), Some(Lang::En));
         assert_eq!(Lang::from_code("de-DE"), None);
     }
 
     #[test]
-    fn koordinat_bicimi() {
+    fn coordinate_format() {
         assert_eq!(Lang::Tr.lonlat(28.974, 41.012), "41,01° K, 28,97° D");
         assert_eq!(Lang::En.lonlat(-70.6, -33.45), "33.45° S, 70.60° W");
     }
 
     #[test]
-    fn degiskenli_metin() {
+    fn text_with_variables() {
         let s = Lang::Tr.t_args(
             "issue-mw",
             &[("min", Lang::Tr.num(4.0, 1)), ("max", Lang::Tr.num(8.5, 1))],
@@ -209,7 +209,7 @@ mod tests {
     }
 
     #[test]
-    fn turkce_metin() {
+    fn turkish_text() {
         assert_eq!(Lang::Tr.t("button-start"), "Başlat");
         assert_eq!(Lang::En.t("button-start"), "Start");
     }

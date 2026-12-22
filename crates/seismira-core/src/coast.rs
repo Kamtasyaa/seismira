@@ -427,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn karo_kodlama_gidis_donus() {
+    fn tile_encoding_round_trip() {
         let p = sample();
         assert_eq!(decode_tile(&encode_tile(&p)).unwrap(), p);
         assert_eq!(
@@ -443,7 +443,7 @@ mod tests {
     }
 
     #[test]
-    fn zigzag_gidis_donus() {
+    fn zigzag_round_trip() {
         for d in [0, 1, -1, 65_535, -65_535, 12_345, -54_321] {
             assert_eq!(unzigzag(zigzag(d)).unwrap(), d);
         }
@@ -466,7 +466,7 @@ mod tests {
     }
 
     #[test]
-    fn dosya_gidis_donus_ve_ucgenleme() {
+    fn file_round_trip_and_triangulation() {
         let mut tiles = BTreeMap::new();
         tiles.insert(4 + 2, TileData::Mixed(sample())); // z=2: ty·4 + tx; tx=2, ty=1
         tiles.insert(3 * 4, TileData::Land); // tx=0, ty=3
@@ -519,14 +519,14 @@ mod tests {
     }
 
     #[test]
-    fn komsu_karolarin_ortak_kenari_ayni() {
+    fn shared_edge_of_neighbouring_tiles_matches() {
         // No seam: right edge of tile 3 = left edge of tile 4.
         assert_eq!(to_unit(QMAX, 3, 1024.0), to_unit(0, 4, 1024.0));
         assert_eq!(to_unit(QMAX, 1023, 1024.0), 1.0);
     }
 
     #[test]
-    fn bozuk_baslik_reddedilir() {
+    fn corrupt_header_is_rejected() {
         assert!(CoastFile::open(b"XXXX".to_vec()).is_err());
         let mut b = Vec::new();
         write_packed(&[(4, vec![(5, None)])], &mut b).unwrap();
@@ -536,7 +536,7 @@ mod tests {
     }
 
     #[test]
-    fn gorunur_karolar() {
+    fn visible_tiles() {
         assert_eq!(tiles_in(1, 0.1, 0.4, 0.1, 0.6), vec![(0, 0), (0, 1)]);
         // Horizontal repetition: 0.9 … 1.1 → tile 1 and (wrapped) tile 0.
         assert_eq!(tiles_in(1, 0.9, 1.1, 0.0, 0.4), vec![(0, 0), (1, 0)]);

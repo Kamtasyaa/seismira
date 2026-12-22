@@ -612,7 +612,7 @@ mod tests {
     /// beyond the end of the fault, the end point. Vertical strike-slip fault,
     /// strike 90° (east).
     #[test]
-    fn tepe_yolu_en_yakin_fay_noktasi() {
+    fn peak_path_nearest_fault_point() {
         let f = Fault::from_quake(&quake(7.6, 10.0, FaultType::StrikeSlip, 90.0));
         let at = f.peak_path_local([0.0, 0.0]);
         assert!((at.rupture_km - (10.0 - f.ztor)).abs() < 1e-9, "{at:?}");
@@ -631,13 +631,13 @@ mod tests {
     }
 
     #[test]
-    fn wc94_alan() {
+    fn wc94_area() {
         // M = 4.07 + 0.98 log A → A = 100 km² for M 6.03.
         assert!((area_wc94(4.07 + 0.98 * 2.0) - 100.0).abs() < 1e-9);
     }
 
     #[test]
-    fn genislik_doyunca_uzunluk_artar() {
+    fn length_grows_once_width_saturates() {
         // Reverse fault (WC94): width limited by the bottom, area preserved.
         let mut q = quake(7.6, 15.0, FaultType::Reverse, 90.0);
         q.dip = 90.0;
@@ -657,7 +657,7 @@ mod tests {
     /// −2.943 + 5.448 = 2.505 → 319.9 km; log10 W = −0.543 + 2.088 = 1.545 →
     /// 35.08 km. Mw 7.0: L = 10^1.824 = 66.68 km.
     #[test]
-    fn tmg17_dogrultu_atimli() {
+    fn tmg17_strike_slip() {
         assert!((length_tmg17_ss(8.0) - 10f64.powf(2.505)).abs() < 1e-9);
         assert!((length_tmg17_ss(8.0) - 319.9).abs() < 0.1);
         assert!((width_tmg17_ss(8.0) - 35.08).abs() < 0.01);
@@ -702,7 +702,7 @@ mod tests {
     /// limit governs. TMG17 Table 1 interface row by hand: Mw 9.0 → log10 L =
     /// −2.412 + 5.247 = 2.835 → 683.9 km; Mw 8.0 → 10^2.252 = 178.6 km.
     #[test]
-    fn tmg17_arayuz() {
+    fn tmg17_interface() {
         assert!((length_tmg17_si(9.0) - 683.9).abs() < 0.1);
         assert!((length_tmg17_si(8.0) - 178.6).abs() < 0.1);
         let interface = |mw: f64, dip: f64| {
@@ -730,7 +730,7 @@ mod tests {
     /// 4.1225 = 2.4005 → 251.5 km; log10 W = −0.829 + 2.7455 = 1.9165 → 82.5
     /// km.
     #[test]
-    fn tmg17_levha_ici_normal() {
+    fn tmg17_intraslab_normal() {
         assert!((length_tmg17_ns(8.5) - 251.5).abs() < 0.1);
         assert!((width_tmg17_ns(8.5) - 82.5).abs() < 0.1);
         let slab = |mw: f64, fault: FaultType| {
@@ -754,7 +754,7 @@ mod tests {
     }
 
     #[test]
-    fn arayuz_genisligi_doyar() {
+    fn interface_width_saturates() {
         let mut q = quake(9.0, 29.0, FaultType::Reverse, 193.0);
         q.setting = Setting::Interface;
         q.dip = 14.0;
@@ -779,7 +779,7 @@ mod tests {
     }
 
     #[test]
-    fn hiposantr_konumu_fayi_kaydirir() {
+    fn hypocentre_position_shifts_fault() {
         // Strike 90° (east): hypo_along = 0 → the fault lies entirely to the
         // east.
         let mut q = quake(7.0, 10.0, FaultType::StrikeSlip, 90.0);
@@ -792,7 +792,7 @@ mod tests {
     }
 
     #[test]
-    fn rrup_esuzaklik_egrisi() {
+    fn rrup_equidistance_curve() {
         let f = Fault::from_quake(&quake(7.6, 15.0, FaultType::StrikeSlip, 85.0));
         for p in f.rrup_contour(300.0, 36) {
             let d = f.distances(p);
@@ -801,13 +801,13 @@ mod tests {
     }
 
     #[test]
-    fn ztor_yuzeyin_ustune_cikmaz() {
+    fn ztor_never_above_surface() {
         let f = Fault::from_quake(&quake(7.0, 3.0, FaultType::Reverse, 0.0));
         assert_eq!(f.ztor, 0.0);
     }
 
     #[test]
-    fn dikey_fay_mesafeleri() {
+    fn vertical_fault_distances() {
         // Strike 90° (east), vertical, surface rupture: the top edge is along y
         // = 0, x ∈ [-L/2, L/2].
         let mut q = quake(6.0, 2.0, FaultType::StrikeSlip, 90.0);
@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    fn egimli_fay_tavan_blogu() {
+    fn dipping_fault_hanging_wall() {
         // Reverse fault, strike 0° (north), dipping 40° east; surface rupture.
         let mut q = quake(6.5, 0.0, FaultType::Reverse, 0.0);
         q.depth_km = 0.0;
@@ -854,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn jeodezik_ve_yerel_tutarli() {
+    fn geodesic_and_local_consistent() {
         let q = quake(7.0, 10.0, FaultType::StrikeSlip, 45.0);
         let f = Fault::from_quake(&q);
         // The ends of the surface trace must map back to their own local

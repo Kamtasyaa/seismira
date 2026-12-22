@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jma_sinir_degerleri() {
+    fn jma_boundary_values() {
         // JMA Table 1: lower limit inclusive.
         assert_eq!(Shindo::from_instrumental(0.49), Shindo::S0);
         assert_eq!(Shindo::from_instrumental(0.5), Shindo::S1);
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn jma_yuvarlama_kurali() {
+    fn jma_rounding_rule() {
         // 4.496 → the third decimal is rounded (4.50) → the second is dropped
         // (4.5) → 5-.
         assert_eq!(round_jma(4.496), 4.5);
@@ -156,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn midorikawa_tablo2_degerleri() {
+    fn midorikawa_table2_values() {
         // Vector PGV 10 cm/s → I = 2.54 + 1.82 = 4.36.
         assert!((jma_from_pgv_vector(10.0) - 4.36).abs() < 1e-12);
         // Vector PGV 1 cm/s → I = 2.54.
@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn belirsizlik_birlesimi() {
+    fn uncertainty_combination() {
         // With σ_lnPGV = 0 the component scatter (0.0856 ln → 0.068) and the
         // uncertainty of the relation (0.19) remain: √(0.068² + 0.19²) ≈
         // 0.2017.

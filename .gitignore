@@ -1,46 +1,52 @@
 /target
 **/*.rs.bk
 .DS_Store
-# Ham, indirilen veri depoya girmez; yalnızca data/SOURCES.toml ve küçük işlenmiş dosyalar.
+# Raw downloaded data does not go into the repository; only data/SOURCES.toml
+# and small processed files do.
 /data/raw/
 
-# CJK yazı tipleri büyük; scripts/fetch_fonts.py ile indirilir.
+# The CJK fonts are large; downloaded with scripts/fetch_fonts.py.
 /assets/fonts/cjk/*.otf
 
-# Üretilmiş harita verisi: scripts/prepare_data.py ile yeniden üretilir.
+# Generated map data: regenerated with scripts/prepare_data.py.
 /data/map/
 
-# Tek seferlik veri üretimi araçları (ObsPy vb.)
+# Tools for one-off data generation (ObsPy etc.)
 /.venv/
 
-# Üretilmiş Vs30 rasterı (~150 MB): scripts/prepare_data.py ile.
+# Generated Vs30 raster (~150 MB): with scripts/prepare_data.py.
 /data/vs30/
 
-# Faz 7 girdi katmanları (~yüzlerce MB): seismira-data ground-inputs ile.
+# Phase 7 input layers (hundreds of MB): with seismira-data ground-inputs.
 /data/ground/
 
-# Faz 8 tsunami verisi (bathy 25 MB, kıyı 2 MB): scripts/prepare_data.py ile.
+# Phase 8 tsunami data (bathy 25 MB, coast 2 MB): with scripts/prepare_data.py.
 /data/tsunami/
 
-# GEM paketi (CC BY-NC-SA 4.0; ayrı paket, ticari kullanım yok): scripts/prepare_data.py --gem.
-# İstisna: küresel tehlike haritası (1,4 MB) depoda durur, sürüm iş akışı
-# pakete ekler (veri paketi data-v0.3.0'dan sonra geldi).
+# GEM package (CC BY-NC-SA 4.0; separate package, no commercial use):
+# scripts/prepare_data.py --gem. Exception: the global hazard map (1.4 MB) is
+# in the repository and the release workflow adds it to the package (it came
+# after the data package data-v0.3.0).
 /data/gem/*
 !/data/gem/gshm2023.shaz
 
 __pycache__/
 
-# Paketleme çıktısı (scripts/package_data.py, sürüm arşivleri).
+# Packaging output (scripts/package_data.py, release archives).
 /dist/
 
-# Kritik tesisler (OSM, ODbL): scripts/gen_infra.py + seismira-data infra ile üretilir.
+# Critical facilities (OSM, ODbL): produced with scripts/gen_infra.py +
+# seismira-data infra.
 /data/infra/
 
-# ESHM20 tehlike haritaları (CC BY 4.0): scripts/fetch_eshm20.py + seismira-data hazard.
+# ESHM20 hazard maps (CC BY 4.0): scripts/fetch_eshm20.py + seismira-data
+# hazard.
 /data/hazard/
 
-# Yol ağı (OSM, ODbL): scripts/fetch_roads.py + gen_roads.py + seismira-data roads ile üretilir.
+# Road network (OSM, ODbL): produced with scripts/fetch_roads.py + gen_roads.py
+# + seismira-data roads.
 /data/roads/
 
-# Yüksek çözünürlüklü kıyı (OSM, ODbL): scripts/fetch_osm_land.py + seismira-data coast.
+# High-resolution coast (OSM, ODbL): scripts/fetch_osm_land.py + seismira-data
+# coast.
 /data/coast/

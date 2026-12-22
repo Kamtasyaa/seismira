@@ -379,7 +379,7 @@ mod tests {
     /// (including the nonlinear site term). The reference was computed in .venv
     /// on 2026-11-26.
     #[test]
-    fn yonelim_pygmm() {
+    fn directivity_pygmm() {
         for (mw, rrup, vs30, dpp, fault, dip, want_sa3, want_pgv) in [
             (
                 7.5,
@@ -445,7 +445,7 @@ mod tests {
     /// the median, ln difference < ln(1.01); for sigma, relative difference <
     /// 1%.
     #[test]
-    fn pygmm_referansiyla_yuzde_birden_az_fark() {
+    fn pygmm_reference_within_one_percent() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/cy14_ref.csv");
         let csv = std::fs::read_to_string(path).expect("referans dosyası");
         let mut lines = csv.lines();
@@ -508,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn aralik_disi_none() {
+    fn out_of_range_is_none() {
         let i = Input {
             region: crate::gmpe::CrustRegion::Global,
             mw: 7.0,
@@ -549,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn fiziksel_egilimler() {
+    fn physical_trends() {
         let base = Input {
             region: crate::gmpe::CrustRegion::Global,
             mw: 6.5,
@@ -585,7 +585,7 @@ mod tests {
     /// (scripts/gen_gmpe_ref.py cy14_regions): within 0.01 in ln units. Also,
     /// the Japan/Italy factor is effective only for 6 < M < 6.9.
     #[test]
-    fn bolgesel_kollar_pygmm_ile_ayni() {
+    fn regional_branches_match_pygmm() {
         use crate::gmpe::CrustRegion;
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),

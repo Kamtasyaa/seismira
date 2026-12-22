@@ -169,7 +169,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gidis_donus() {
+    fn round_trip() {
         let lines = vec![
             Line {
                 kind: Kind::Motorway,
@@ -207,7 +207,7 @@ mod tests {
     /// The Türkiye file in the repository opens and contains the
     /// Irmak–Zonguldak line.
     #[test]
-    fn turkiye_dosyasi() {
+    fn turkiye_file() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/lines/tr.slin");
         let Ok(f) = std::fs::File::open(path) else {
             return; // skip if there is no data (e.g. only the code was downloaded)

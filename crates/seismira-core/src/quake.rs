@@ -430,7 +430,7 @@ mod tests {
     }
 
     #[test]
-    fn elle_kirilma_boyutu() {
+    fn manual_rupture_size() {
         let mut q = quake();
         q.mw = 7.6;
         // İzmit-like: 145 × 20 km (WC94 area ~3,950 km² → ratio 0.73).
@@ -469,12 +469,12 @@ mod tests {
     }
 
     #[test]
-    fn varsayilan_gecerli() {
+    fn default_is_valid() {
         assert!(validate(&quake()).is_empty());
     }
 
     #[test]
-    fn kabukta_buyukluk_siniri_fay_tipine_bagli() {
+    fn crustal_magnitude_limit_depends_on_fault_type() {
         let mut q = quake();
         q.mw = 8.3;
         // Strike-slip: allowed up to 8.5; the size relation (TMG17, Mw ≤ 8.7)
@@ -496,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn derinlik_ortama_gore() {
+    fn depth_by_setting() {
         let mut q = quake();
         q.depth_km = 50.0;
         assert!(matches!(validate(&q)[0], Issue::DepthOutOfRange { .. }));
@@ -513,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn arayuz_yalnizca_ters_fay() {
+    fn interface_only_reverse_fault() {
         let mut q = quake();
         q.setting = Setting::Interface;
         q.mw = 7.9;
@@ -536,7 +536,7 @@ mod tests {
     }
 
     #[test]
-    fn levha_ici_buyukluk_siniri() {
+    fn intraslab_magnitude_limit() {
         let mut q = quake();
         q.setting = Setting::Intraslab;
         q.depth_km = 60.0;
@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[test]
-    fn fay_izi_denetimi() {
+    fn fault_trace_check() {
         let mut q = quake();
         q.mw = 7.8;
         let e = q.epicenter;
@@ -596,7 +596,7 @@ mod tests {
     /// interface and in the slab (previously only in the crust); not with a
     /// manual size.
     #[test]
-    fn dalma_batmada_boyut_ekstrapolasyon_uyarisi() {
+    fn subduction_size_extrapolation_warning() {
         let warn = Issue::RuptureSizeExtrapolated { max: 7.9 };
         for (setting, fault, depth) in [
             (Setting::Interface, FaultType::Reverse, 25.0),
@@ -614,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn kayma_acisindan_fay_tipi() {
+    fn fault_type_from_rake() {
         use FaultType::*;
         for (rake, want) in [
             (0.0, StrikeSlip),
@@ -640,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn derin_ve_kucuk_kabuk_depremi_engellenir() {
+    fn deep_and_small_crustal_earthquake_is_blocked() {
         // Mw 5, 30 km: the depth is in range but the top edge is at ~28 km →
         // outside CY14.
         let mut q = quake();
@@ -674,7 +674,7 @@ mod tests {
     }
 
     #[test]
-    fn gecersiz_sayi_engellenir() {
+    fn invalid_number_is_blocked() {
         let mut q = quake();
         q.mw = f64::NAN;
         assert!(validate(&q).iter().any(|i| i.blocks()));

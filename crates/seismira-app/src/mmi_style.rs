@@ -132,7 +132,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn siniflar_ve_renkler() {
+    fn classes_and_colours() {
         assert_eq!(class(0.5), 1);
         assert_eq!(class(3.99), 3);
         assert_eq!(class(4.0), 4);
@@ -144,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    fn duzey_kademeli_ve_renk() {
+    fn level_steps_and_colour() {
         let l = Level::of(Scale::Mmi, Shindo::S5Upper, 7.4);
         assert_eq!(l, Level::Mmi(7));
         // When Shindo reaches its final value MMI does too.

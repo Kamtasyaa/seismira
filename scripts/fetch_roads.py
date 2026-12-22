@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
-"""Yol ağı ham verisi (OSM, ODbL; v0.1.5 yol kapanması + hastaneye erişim):
-Geofabrik kıta özütleri sırayla indirilir, yalnızca araç yolları ve onların
-düğümleri ayrı bir küçük .osm.pbf'ye süzülür, tam özüt (disk için) silinir.
+"""Raw data of the road network (OSM, ODbL; v0.1.5 road closure + hospital access):
+the Geofabrik continental extracts are downloaded one after another, only the
+roads for vehicles and their nodes are filtered into a separate small .osm.pbf,
+and the full extract is deleted (for disk space).
 
-Neden ara .pbf (TSV değil): yol grafiğinin biçimi (sınıflar, sadeleştirme,
-köprü / tünel öznitelikleri) henüz tasarlanmadı; süzülmüş .pbf tüm yol
-etiketlerini ve geometriyi tuttuğu için tasarım değişse de ~90 GB yeniden
-indirme gerekmez. Kritik tesisler (fetch_infra.py) bundan bağımsızdır.
+Why an intermediate .pbf (not TSV): the format of the road graph (classes,
+simplification, bridge / tunnel attributes) has not been designed yet; since the
+filtered .pbf keeps all road tags and the geometry, ~90 GB need not be
+downloaded again if the design changes. Critical facilities (fetch_infra.py) are
+independent of this.
 
-Süzgeç (SEÇİM, docs/veri.md): highway = motorway, trunk, primary,
-secondary, tertiary (ve _link'leri), unclassified. residential / service /
-track / patika DIŞARIDA (dünya ölçeğinde boyutun çoğu; bölgesel erişim için
-gereksiz). Yolların tüm etiketleri korunur; düğümlerin etiketleri silinir.
+Filter (CHOICE, docs/veri.md): highway = motorway, trunk, primary,
+secondary, tertiary (and their _link), unclassified. residential / service /
+track / paths are EXCLUDED (most of the size at world scale; unnecessary for
+regional access). All tags of the roads are kept; the tags of the nodes are dropped.
 
-Ara: data/raw/osm/roads-<bölge>.osm.pbf ve .edges (scripts/gen_roads.py);
-her özütün adı, tarihi (HTTP Last-Modified) ve SHA256'sı
-data/raw/osm/roads-manifest.txt'ye yazılır. Biten bölgeler atlanır; kesilirse
-yeniden çalıştırmak yeterli (curl -C -). Sonunda (bölge verilmediyse)
+Intermediate: data/raw/osm/roads-<region>.osm.pbf and .edges (scripts/gen_roads.py);
+the name, date (HTTP Last-Modified) and SHA256 of each extract are written to
+data/raw/osm/roads-manifest.txt. Finished regions are skipped; if interrupted,
+running it again is enough (curl -C -). At the end (if no region was given)
 `seismira-data roads` → data/roads/roads.sroad.
 
-Ağır: ~90 GB indirme. Kullanım (depo kökünden):
-    systemd-run --user --scope -p MemoryMax=10G python3 scripts/fetch_roads.py [--mirror fr] [bölge ...]
+Heavy: ~90 GB of downloads. Usage (from the repository root):
+    systemd-run --user --scope -p MemoryMax=10G python3 scripts/fetch_roads.py [--mirror fr] [region ...]
 """
 
 import hashlib
@@ -32,7 +34,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "osm"
-# Geofabrik üst düzey bölgeleri (birbirini kapsamaz; Rusya ayrı), küçükten büyüğe.
+# Geofabrik top-level regions (they do not contain each other; Russia is separate), small to large.
 REGIONS = [
     "antarctica",
     "central-america",
@@ -45,20 +47,20 @@ REGIONS = [
     "europe",
 ]
 UA = {"User-Agent": "seismira-data-prep"}
-# Kaynak: Geofabrik (varsayılan) ya da OSM Fransa aynası (2026-11-29
-# ölçümü: Geofabrik ~1,4 MB/s, download.openstreetmap.fr ~11,5 MB/s;
-# kullanıcı "en hızlı nereden inecekse"). Ayna kıta sınırlarını daha geniş
-# tutar (dosyalar büyük); sınırda tekrar eden yollar `seismira-data roads`'ta
-# yol kimliğiyle ayıklanır. Aynada antarctica yok, australia-oceania adı
-# "oceania".
+# Source: Geofabrik (default) or the OSM France mirror (measured 2026-11-29:
+# Geofabrik ~1.4 MB/s, download.openstreetmap.fr ~11.5 MB/s; the user asked for
+# whichever is fastest). The mirror uses wider continental borders (larger
+# files); roads repeated at the borders are removed by road id in
+# `seismira-data roads`. The mirror has no antarctica, and australia-oceania is
+# called "oceania".
 SOURCES = {
     "geofabrik": "https://download.geofabrik.de/{}-latest.osm.pbf",
     "fr": "https://download.openstreetmap.fr/extracts/{}.osm.pbf",
 }
 FR_NAME = {"australia-oceania": "oceania"}
-# Paralel süzme kolu sayısı (her biri ~2 GB bellek, tek çekirdek).
+# Number of parallel filter workers (each ~2 GB of memory, single core).
 WORKERS = 3
-# İndirme sonrası diskte bırakılacak pay (bayt): süzülmüş çıktı ve kenarlar.
+# Margin to leave on the disk after a download (bytes): filtered output and edges.
 DISK_MARGIN = 0
 HIGHWAY = {
     "motorway", "trunk", "primary", "secondary", "tertiary",
@@ -109,9 +111,10 @@ def main() -> int:
         source = args[i + 1]
         del args[i:i + 2]
     regions = args or REGIONS
-    # İndirme TEK TEK (bağlantı paylaşılmaz); inen bölgelerin süzülmesi ve
-    # kenar çıkarımı WORKERS kolda paralel (süzme tek çekirdekli, darboğaz
-    # oydu: ~2,5 dk/GB). Disk: sıradaki dosya için yer yoksa indirme bekler.
+    # Downloads are ONE AT A TIME (the connection is not shared); filtering the
+    # downloaded regions and extracting the edges run in parallel in WORKERS workers
+    # (filtering is single-core and was the bottleneck: ~2.5 min/GB). Disk: if there
+    # is no room for the next file the download waits.
     import concurrent.futures
     import shutil
     import threading
@@ -153,8 +156,8 @@ def main() -> int:
             time.sleep(60)
         t0 = time.time()
         print(f"{region}: indiriliyor ({modified}, {url})", flush=True)
-        # Kesilirse kaldığı yerden sürer (-C -), yeniden dener; kaynağın
-        # .md5 özetiyle doğrulanır (bozuksa silinip baştan).
+        # Resumes where it was interrupted (-C -) and retries; verified with the .md5
+        # digest of the source (if corrupt, deleted and started over).
         for attempt in range(3):
             subprocess.run(
                 ["curl", "-sSL", "-C", "-", "--retry", "20", "--retry-all-errors",
@@ -175,7 +178,7 @@ def main() -> int:
         futures.append(pool.submit(process, region, pbf, out, modified, url))
     pool.shutdown(wait=True)
     for f in futures:
-        f.result()  # bir kol hata verdiyse burada durur
+        f.result()  # stops here if a worker failed
     if args:
         return 0
     edges = []

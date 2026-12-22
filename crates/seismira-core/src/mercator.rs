@@ -43,13 +43,13 @@ mod tests {
     }
 
     #[test]
-    fn sinir_enlemi_tanimdan() {
+    fn limit_latitude_from_definition() {
         // MAX_LAT = atan(sinh(π)) degrees.
         assert!(close(PI.sinh().atan().to_degrees(), MAX_LAT, 1e-12));
     }
 
     #[test]
-    fn bilinen_noktalar() {
+    fn known_points() {
         assert_eq!(to_unit(0.0, 0.0), (0.5, 0.5));
         let (x, y) = to_unit(-180.0, MAX_LAT);
         assert!(close(x, 0.0, 1e-12) && close(y, 0.0, 1e-12));
@@ -60,7 +60,7 @@ mod tests {
     }
 
     #[test]
-    fn ceyrek_noktalar() {
+    fn quarter_points() {
         // y = 0.25 ⇔ ln(tan(π/4 + φ/2)) = π/2 ⇔ φ = atan(sinh(π/2)) ≈ 66.513°.
         let lat = (PI / 2.0).sinh().atan().to_degrees();
         let (x, y) = to_unit(90.0, lat);
@@ -70,7 +70,7 @@ mod tests {
     }
 
     #[test]
-    fn gidis_donus() {
+    fn round_trip() {
         for &(lon, lat) in &[
             (28.97, 41.01),
             (-122.4, 37.8),

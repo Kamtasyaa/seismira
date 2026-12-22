@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
-"""GEM küresel bina stoku özetleri ve yapısal zafiyet fonksiyonlarını
-indirir ve doğrular (Faz 9; ayrı "GEM paketi", docs/veri.md).
+"""Downloads and verifies the GEM global building stock summaries and structural
+vulnerability functions (Phase 9; the separate "GEM package", docs/veri.md).
 
-Kaynaklar (ikisi de CC BY-NC-SA 4.0, ticari kullanım YOK):
+Sources (both CC BY-NC-SA 4.0, NO commercial use):
 - GEM Global Exposure Model, https://github.com/gem/global_exposure_model
-  Künye: Yepes-Estrada, C., Calderon, A., Costa, C., Crowley, H., Dabbeek,
+  Reference: Yepes-Estrada, C., Calderon, A., Costa, C., Crowley, H., Dabbeek,
   J., Hoyos, M., Martins, L., Paul, N., Rao, A., Silva, V. (2023). Global
   Building Exposure Model for Earthquake Risk Assessment. Earthquake
-  Spectra, doi:10.1177/87552930231194048. Veri: Global Exposure Model
+  Spectra, doi:10.1177/87552930231194048. Data: Global Exposure Model
   (2026.0.0), doi:10.5281/zenodo.8117363.
 - GEM Global Vulnerability Model, https://github.com/gem/global_vulnerability_model
-  Künye (deponun README'sinden): Nafeh, A.M.B., Aljawhari, K., Silva, V.
+  Reference (from the README of the repository): Nafeh, A.M.B., Aljawhari, K., Silva, V.
   (2025). The 2025 Global Vulnerability Model of the GEM Foundation,
   doi:10.5281/zenodo.8391742; Aljawhari, K., Nafeh, A.M.B., Silva, V.
   (2026). A new global vulnerability model for regional seismic risk
   assessments: Part 1 – structural vulnerability. Bull. Earthquake Eng.,
   doi:10.1007/s10518-026-02443-7.
 
-Sürümler SABİTLENMİŞTİR (commit'ler aşağıda). İlk indirmede SHA256 özetleri
-data/raw/gem/MANIFEST.sha256 dosyasına yazılır; sonraki çalıştırmalar
-dosyaları bu listeye göre doğrular.
+The versions are PINNED (commits below). On the first download the SHA256
+digests are written to data/raw/gem/MANIFEST.sha256; later runs verify the
+files against this list.
 
-İndirilenler (data/raw/gem/, depoya girmez; ~125 MB):
+Downloaded files (data/raw/gem/, not in the repository; ~125 MB):
 - exposure/World/summaries/Exposure_Summary_Adm1_Taxonomy.csv (Adm1 ×
-  sınıf; bina sayısı, yeniden yapım değeri)
-- exposure/World/summaries/Vulnerability_mapping_country.csv (sınıf →
-  zafiyet fonksiyonu, ağırlık)
-- vulnerability/<bölge>/<ülke>/vulnerability_structural.xml ve
-  vulnerability_nonstructural.xml (215 ülke; yapısal olmayan ~26 MB,
-  2026-11-23'te eklendi)
-- her iki deponun LICENSE.txt, README.md dosyaları
+  class; number of buildings, replacement cost)
+- exposure/World/summaries/Vulnerability_mapping_country.csv (class →
+  vulnerability function, weight)
+- vulnerability/<region>/<country>/vulnerability_structural.xml and
+  vulnerability_nonstructural.xml (215 countries; non-structural ~26 MB,
+  added 2026-11-23)
+- LICENSE.txt and README.md of both repositories
 
-Çalıştırma (depo kökünden): python3 scripts/fetch_gem.py
+Run (from the repository root): python3 scripts/fetch_gem.py
 """
 
 import hashlib
@@ -46,7 +46,7 @@ OUT = ROOT / "data" / "raw" / "gem"
 MANIFEST = OUT / "MANIFEST.sha256"
 
 REPOS = {
-    # main, 2026-11-23'te görüldü.
+    # main, seen on 2026-11-23.
     "exposure": ("gem/global_exposure_model", "e2a74b9ff5c85ee8f1ab8bfd571f3662c28dea30"),
     "vulnerability": (
         "gem/global_vulnerability_model",
@@ -99,7 +99,7 @@ def main() -> int:
             known[p] = h
     if known:
         wanted = sorted(known)
-        # Eski manifest (yalnızca yapısal): yapısal olmayan dosyalar eklenir.
+        # Old manifest (structural only): the non-structural files are added.
         if not any(p.endswith("vulnerability_nonstructural.xml") for p in known):
             extra = [f"vulnerability/{p}" for p in vulnerability_files()]
             wanted = sorted(set(wanted) | set(extra))

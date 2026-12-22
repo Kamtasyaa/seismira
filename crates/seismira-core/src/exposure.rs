@@ -422,7 +422,7 @@ mod tests {
     /// Gauss–Legendre: the weights sum to 2, the integral of x⁴ is 2/5 (8
     /// points are exact up to degree 15).
     #[test]
-    fn gauss_legendre_dugumleri() {
+    fn gauss_legendre_nodes() {
         let gl = gauss_legendre(8);
         assert_eq!(gl.len(), 8);
         let sum: f64 = gl.iter().map(|p| p.1).sum();
@@ -437,7 +437,7 @@ mod tests {
     /// continuously when the limit is far below the distribution and zero when
     /// far above; no jump at the limit.
     #[test]
-    fn hasarsizlik_siniri_integrali() {
+    fn no_damage_limit_integral() {
         let phi = 0.6;
         let simpson = |mu: f64, m: f64, beta: f64| {
             let (a, b, n) = ((0.05f64).ln(), mu + 10.0 * phi, 20_000);
@@ -506,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn normal_dagilim() {
+    fn normal_distribution() {
         // Table values (Abramowitz & Stegun 1964, Table 26.1).
         for (x, want) in [
             (0.0, 0.5),
@@ -528,7 +528,7 @@ mod tests {
     /// the "Final" sheet of the ESRM20 xlsx (CR_LDUAL-DUH_H1, PGA, DS1: median
     /// 1.388092683636863, β 0.3594254642489141).
     #[test]
-    fn ortalama_sapmadan_medyan_beta() {
+    fn median_beta_from_mean_stddev() {
         let (m, b) = Fragility::from_mean_stddev(1.481, 0.55);
         assert!((m - 1.388_092_683_6).abs() < 2e-3, "{m}");
         assert!((b - 0.359_425_464_2).abs() < 2e-3, "{b}");
@@ -552,7 +552,7 @@ mod tests {
     }
 
     #[test]
-    fn hasar_dagilimi() {
+    fn damage_distribution() {
         let e = sample();
         let s = e.region(7).unwrap();
         // IM exactly at the extensive damage median, no uncertainty: 50% for
@@ -584,7 +584,7 @@ mod tests {
     /// countries, 1570 regions, 142.6 million buildings; Türkiye 9.16 million
     /// (81 provinces).
     #[test]
-    fn esrm20_dosyasi() {
+    fn esrm20_file() {
         let p = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/exposure/esrm20.sexp"
@@ -605,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn yaz_oku() {
+    fn write_read() {
         let e = sample();
         let mut buf = Vec::new();
         e.write(&mut buf).unwrap();

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Noto yazı tiplerini indirir ve SHA256 ile doğrular.
+"""Downloads the Noto fonts and verifies them with SHA256.
 
-Kullanım (depo kökünden):
-    python3 scripts/fetch_fonts.py           # eksikleri indir, hepsini doğrula
-    python3 scripts/fetch_fonts.py --check   # yalnızca doğrula
+Usage (from the repository root):
+    python3 scripts/fetch_fonts.py           # download the missing ones, verify all
+    python3 scripts/fetch_fonts.py --check   # verify only
 
-CJK dışındaki yazı tipleri depoda bulunur; CJK dosyaları (~23 MB) depoya
-girmez, bu betikle assets/fonts/cjk/ altına indirilir.
-Lisans: SIL Open Font License 1.1 (assets/fonts/OFL.txt, cjk/OFL.txt).
-Bir yazı tipi güncellenecekse URL ve SHA256 birlikte değiştirilir.
+The fonts other than CJK are in the repository; the CJK files (~23 MB) are not
+and are downloaded by this script to assets/fonts/cjk/.
+Licence: SIL Open Font License 1.1 (assets/fonts/OFL.txt, cjk/OFL.txt).
+To update a font, change its URL and SHA256 together.
 """
 
 import hashlib
@@ -18,7 +18,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
-# (assets/fonts altındaki yol, kaynak URL, sha256)
+# (path under assets/fonts, source URL, sha256)
 FONTS = [
     ("NotoSansArabic-Regular.ttf", "https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf",
      "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48"),

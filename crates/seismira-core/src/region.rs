@@ -625,7 +625,7 @@ mod tests {
     use crate::grid::{Base, GridSpec};
 
     #[test]
-    fn bilgi_dosyasi_gidis_donus() {
+    fn info_file_round_trip() {
         let r = vec![
             RegionInfo {
                 country: *b"TR",
@@ -646,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn ozet_en_yuksek_ve_ilk_varis() {
+    fn summary_highest_and_first_arrival() {
         // 2×2 grid, step 1: left column region 1, right column region 2.
         let domain = Domain {
             base: Base::GLOBAL_30S,
@@ -707,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn sinir_dosyasi_gidis_donus() {
+    fn outline_file_round_trip() {
         let ring = |hole, points: Vec<[f32; 2]>| Ring { hole, points };
         let o: Outlines = vec![
             vec![ring(false, vec![[0.1, 0.2], [0.3, 0.4], [0.1, 0.2]])],
@@ -729,7 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn delikli_dolgu_agi() {
+    fn fill_mesh_with_hole() {
         // 4×4 square with a 2×2 hole in the middle: area 16 − 4 = 12.
         let sq = |x0: f32, y0: f32, s: f32| {
             vec![
@@ -767,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn yaygin_deger_birkac_uc_hucreyi_yok_sayar() {
+    fn widespread_value_ignores_few_extreme_cells() {
         // 1×20 grid, all region 1 and built-up: 19 cells at 4, 1 cell at 6-.
         let n = 20;
         let domain = Domain {
@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn durum_zamanin_saf_fonksiyonu() {
+    fn state_is_a_pure_function_of_time() {
         let rise = crate::shaking::RISE_STEP_S;
         let mut class_times = [f64::INFINITY; 10];
         for (k, tk) in class_times
@@ -869,7 +869,7 @@ mod tests {
     /// Open sea: from the 2011 Tōhoku JMA epicentre the nearest land (Oshika
     /// peninsula / Kinkasan) is ~110–125 km away; 0 for a point on land.
     #[test]
-    fn en_yakin_kara() {
+    fn nearest_land() {
         let p = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/regions/admin1.sras"

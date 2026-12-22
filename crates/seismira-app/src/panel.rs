@@ -785,7 +785,7 @@ mod preset_tests {
     /// change the earthquake by itself (otherwise the selection drops to
     /// "Custom").
     #[test]
-    fn senaryo_secimi_kareler_boyunca_korunur() {
+    fn scenario_selection_kept_across_frames() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/scenarios/scenarios.json"
@@ -824,7 +824,7 @@ mod preset_tests {
     /// epicentre it is placed in the middle of the trace along its length;
     /// nothing happens with a single point.
     #[test]
-    fn cizim_bitirme() {
+    fn finishing_drawing() {
         let mut d = Draft {
             drawing: Some(vec![(30.0, 40.0)]),
             ..Draft::default()
@@ -855,7 +855,7 @@ mod preset_tests {
     /// Every scenario, two languages, the narrowest panel width (260 px,
     /// `size_range`) and the default 300.
     #[test]
-    fn panel_icerigi_tasmaz() {
+    fn panel_content_fits() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/scenarios/scenarios.json"
@@ -921,7 +921,7 @@ mod preset_tests {
     /// A real click: the list opens, a scenario is selected, and after a few
     /// frames the selection and the values are kept.
     #[test]
-    fn senaryo_tiklamayla_secilir() {
+    fn scenario_selected_by_click() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/scenarios/scenarios.json"

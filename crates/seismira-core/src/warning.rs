@@ -104,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn uyari_ani_mantikli() {
+    fn warning_moment_is_plausible() {
         let t = tt();
         // 10 km depth, 10 km distance: P ~ 14 km / ~6 km/s ≈ 2.4 s; + 4.5 s.
         let a = System::DENSE.alert_time(&t, 10.0).unwrap();
@@ -114,7 +114,7 @@ mod tests {
     }
 
     #[test]
-    fn olcut_ve_kapsam() {
+    fn criterion_and_coverage() {
         assert!(!issued(Shindo::S4));
         assert!(issued(Shindo::S5Lower));
         assert!(!region_covered(Shindo::S3));
@@ -122,7 +122,7 @@ mod tests {
     }
 
     #[test]
-    fn kor_bolge() {
+    fn blind_zone() {
         let t = tt();
         let a = System::DENSE.alert_time(&t, 10.0).unwrap();
         // At the epicentre S arrives before the warning → blind zone.
@@ -138,7 +138,7 @@ mod tests {
     /// land (Oshika peninsula) ~110–125 km: the model should give the first
     /// report between 22 and 32 s (old model: 10 km → ~9 s).
     #[test]
-    fn tohoku_acik_deniz() {
+    fn tohoku_open_sea() {
         let tt = tt();
         let old = System::DENSE.alert_time(&tt, 24.0).unwrap();
         assert!(old < 10.0, "{old}");

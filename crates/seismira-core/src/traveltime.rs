@@ -204,7 +204,7 @@ mod tests {
     /// (TauP) value < 1 s. The check points are random points that do not
     /// coincide with the grid.
     #[test]
-    fn taup_referansina_gore_hata_1_saniyeden_az() {
+    fn error_vs_taup_reference_below_1_second() {
         let tt = table();
         let csv = std::fs::read_to_string(Path::new(DIR).join("ak135_check.csv")).unwrap();
         let (mut max_p, mut max_s, mut n) = (0f64, 0f64, 0);
@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[test]
-    fn tablo_disi_none() {
+    fn outside_table_is_none() {
         let tt = table();
         assert!(tt.time(Phase::P, 10.0, 100.5).is_none());
         assert!(tt.time(Phase::P, 800.0, 10.0).is_none());
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn cephe_ters_arama_tutarli() {
+    fn front_inverse_lookup_consistent() {
         let tt = table();
         for &h in &[0.0, 10.0, 33.0, 150.0, 600.0] {
             for phase in [Phase::P, Phase::S] {
@@ -249,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn derin_depremde_dalga_gecikmeli_yuzeye_cikar() {
+    fn deep_earthquake_wave_surfaces_with_delay() {
         let tt = table();
         let c = tt.curve(Phase::P, 600.0).unwrap();
         assert!(c.first_time() > 60.0); // crossing 600 km with P takes longer than ~1 minute

@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    fn zhu_genel_usgs_ile_ayni() {
+    fn zhu_general_matches_usgs() {
         use zhu2017::*;
         let i = zhu_in();
         close(logit(Variant::General, &i), -0.383_428, 1e-5);
@@ -851,7 +851,7 @@ mod tests {
     }
 
     #[test]
-    fn zhu_kiyi_usgs_ile_ayni() {
+    fn zhu_coastal_matches_usgs() {
         use zhu2017::*;
         let i = zhu_in();
         close(logit(Variant::Coastal, &i), -0.390_190, 1e-5);
@@ -860,7 +860,7 @@ mod tests {
     }
 
     #[test]
-    fn zhu_maskeleri() {
+    fn zhu_masks() {
         use zhu2017::*;
         let i = zhu_in();
         for m in [
@@ -876,7 +876,7 @@ mod tests {
     }
 
     #[test]
-    fn jessee_usgs_ile_ayni() {
+    fn jessee_matches_usgs() {
         use jessee2018::*;
         let sc = lithology_coef(9).unwrap(); // sc
         assert_eq!(GLIM_CLASSES[8], "sc");
@@ -896,7 +896,7 @@ mod tests {
     }
 
     #[test]
-    fn jessee_maskeleri_ve_ceyrekler() {
+    fn jessee_masks_and_quarters() {
         use jessee2018::*;
         assert_eq!(sub_coverage(80.0, 0.3, 2.0, 0.0, 8.0, 0.0), 0.0);
         assert_eq!(sub_coverage(80.0, 0.019, 30.0, 0.0, 8.0, 0.0), 0.0);
@@ -911,7 +911,7 @@ mod tests {
     }
 
     #[test]
-    fn heyelan_statik_ayni() {
+    fn landslide_static_matches() {
         use jessee2018::*;
         use landslide_static::*;
         let (rock, cti, land) = (
@@ -940,7 +940,7 @@ mod tests {
     }
 
     #[test]
-    fn cci_globcover_eslemesi() {
+    fn cci_globcover_mapping() {
         use jessee2018::*;
         // Direct counterparts.
         assert_eq!(cci_land_cover_coef(10), land_cover_coef(14));
@@ -964,7 +964,7 @@ mod tests {
     }
 
     #[test]
-    fn sivilasma_izgarasi() {
+    fn liquefaction_grid_check() {
         use crate::grid::{Base, Domain, GridSpec, ShakeGrid};
         use crate::raster::{LayerInfo, Scale};
         use liquefaction_grid::*;
@@ -1125,7 +1125,7 @@ mod tests {
     }
 
     #[test]
-    fn statik_katman_kodlari() {
+    fn static_layer_codes() {
         use static_layer::*;
         use zhu2017::Variant;
         for x in [-9.0, -3.217, 0.0, 0.031, 4.99, 6.0] {

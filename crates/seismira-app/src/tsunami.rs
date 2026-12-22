@@ -436,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn il_varislari_sirasi_kararli() {
+    fn province_arrival_order_is_stable() {
         let mut coast: Vec<CoastNote> = ["Maule", "Biobío", "Ñuble", "Araucanía", "Valparaíso"]
             .iter()
             .map(|r| CoastNote {
@@ -465,7 +465,7 @@ mod tests {
     }
 
     #[test]
-    fn kiyi_seridi_komsulari_baglar() {
+    fn coast_band_links_neighbours() {
         // East–west coast, ~9 km spacing (in mixed order) + a single point 40
         // km away + both sides of the 180° meridian.
         let mut c: Vec<CoastNote> = [3, 0, 2, 1, 4]
@@ -488,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn jma_kategorileri() {
+    fn jma_categories() {
         assert_eq!(Category::from_height(0.19), None);
         assert_eq!(Category::from_height(0.2), Some(Category::Advisory));
         assert_eq!(Category::from_height(1.0), Some(Category::Advisory));

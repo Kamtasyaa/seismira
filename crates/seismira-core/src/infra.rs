@@ -450,7 +450,7 @@ mod tests {
     /// Write and read; box query; 180° meridian; a line piece that starts
     /// outside the box is still found through its vertex inside.
     #[test]
-    fn yaz_oku_sorgu() {
+    fn write_read_query() {
         let mut buf = Vec::new();
         write(&sample(), 10.0, zstd, &mut buf).unwrap();
         let file = InfraFile::open(buf).unwrap();
@@ -471,7 +471,7 @@ mod tests {
     }
 
     #[test]
-    fn bozuk_dosya() {
+    fn corrupt_file() {
         assert!(InfraFile::open(b"XXXX0000".to_vec()).is_err());
     }
 
@@ -479,7 +479,7 @@ mod tests {
     /// nearest the fault is chosen; beyond 300 km is skipped; the query box
     /// covers the fault.
     #[test]
-    fn degerlendirme() {
+    fn evaluation() {
         let tt = crate::traveltime::TravelTimes::load(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/traveltime/ak135.ttt"

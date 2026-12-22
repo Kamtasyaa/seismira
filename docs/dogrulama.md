@@ -184,7 +184,7 @@ Harita Vs30'u / istasyon Vs30'u (ShakeMap stationlist):
 ## Otomatik regresyon testi (2026-11-15)
 
 İzmit 1999 karşılaştırmasının A ve B satırları artık `cargo test` ile
-denetleniyor (`seismira-data`, `izmit_1999_dogrulamasi_kayitli_degerlerde`):
+denetleniyor (`seismira-data`, `izmit_1999_validation_at_recorded_values`):
 31 istasyon, A ort. ΔI −0,24 / %87, B −0,39 / %84 (±0,01). Yer hareketi,
 şiddet dönüşümü ya da kaynak geometrisi değişirse test düşer; değişiklik
 bilinçliyse yeni sayılar buraya yazılıp testteki beklenen değerler
@@ -281,7 +281,7 @@ PGV 12 cm/s, tahmin 20 cm/s.
 - Değerlendirme: ölçütler sağlandı. Model hafifçe az tahmin ediyor
   (tek kanallı gözlem büyük bileşense bunun bir kısmı ondandır). 500 km
   ötesinde 3 istasyonda +0,8 (az veri).
-- Otomatik test: `puebla_2017_dogrulamasi_kayitli_degerlerde` (A ve B
+- Otomatik test: `puebla_2017_validation_at_recorded_values` (A ve B
   satırları, ±0,01; Vs30 haritası CI'da yok).
 
 ### 2026-11-20 — Süre modeli birim testi: Bahrampouri vd. (2021) ↔ OpenQuake
@@ -768,7 +768,7 @@ data/vs30/vs30.sras <boylam enlem derinlik Mw doğrultu eğim SS odak>` ve
 - Mw ≥ 8 doğrultu atımlı için doğrulama verisi yok; değişikliğin asıl
   amacı ekstrapolasyonu kaldırmak (Mw 8,5: 1 657 → 700 km; TMG17 verisinin
   en uzun kırılması 580 km).
-- İzmit regresyon testi (`izmit_1999_dogrulamasi_kayitli_degerlerde`) B
+- İzmit regresyon testi (`izmit_1999_validation_at_recorded_values`) B
   satırı güncellendi: −0,39 / −0,49 → −0,36 / −0,45 (doğrultu 85°, odak
   ortada). Hazır senaryolar elle boyut kullandığı için etkilenmez.
 
@@ -865,7 +865,7 @@ C (uygulamanın tam zinciri), ort. ΔI (JMA) / |ΔI| < 1 oranı:
 - Sıvılaşma uçtan uca (Kahramanmaraş): oran 1,94 (önceki kayıt 2,00).
   Heyelan uçtan uca: oran 0,66 (önceki kayıt 0,69; arada GLiM 0,5°'ye
   geçildiği için önceki sayı birebir karşılaştırılabilir değil).
-- Regresyon testi `izmit_1999_dogrulamasi_kayitli_degerlerde` yeni
+- Regresyon testi `izmit_1999_validation_at_recorded_values` yeni
   değerlerle güncellendi; ortalama ölçütü bu (ShakeMap atlas) gözlem
   setiyle artık aranmıyor, %80 koşulu korunuyor.
 
@@ -985,7 +985,7 @@ Küçük ada (< 30 km) kıyılarına yakın alan yüksekliği verilmez (docs/bil
   "Tektonik ortam" / "Fay tipi" kutuları (dalma-batmada +51 px), "İleri
   seviye"deki etiket + kaydırıcı satırları (+87 px). Çözüm: kutular hücre
   genişliğinde ve metin "…" ile kısaltılır; kaydırıcıların etiketi üstte,
-  genişliği kalan alana göre. Regresyon testi `panel_icerigi_tasmaz`
+  genişliği kalan alana göre. Regresyon testi `panel_content_fits`
   (8 senaryo × TR/EN × 260 / 300 px, "İleri seviye" açık). macOS'taki
   bozulma büyük olasılıkla aynı hataydı (ilk açılışta panel 300 px).
 - Windows: gerçek bilgisayarda denenmedi. VirtualBox Windows 11 VM'de
@@ -1287,8 +1287,8 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
   / sonra): yalnız Sisam (bilgi → tehdit) ve İzmit (tehdit 1000 km →
   havza; ikisi de tehdit, pencere 11° → 14°) değişti. Kahramanmaraş,
   Düzce, Elazığ: karada (değişmedi). Japonya, ABD, Şili, Meksika: aynı.
-- Birim testleri: `neamtws_akdeniz_tablo_4_3` (her satır, derinlik,
-  karada), `akdeniz_alani` (Marmara, Karadeniz, Azak, Ege, Adriyatik,
+- Birim testleri: `neamtws_mediterranean_table_4_3` (her satır, derinlik,
+  karada), `mediterranean_area` (Marmara, Karadeniz, Azak, Ege, Adriyatik,
   Ligurya, Alboran, Levant içeride; Biskay, Cádiz, Portekiz, Kızıldeniz,
   Hazar dışarıda).
 
@@ -1319,5 +1319,5 @@ kuantalama, yön) tutarlılık denetimi.
   çevirme yok. Kapsam dışında (ESHM20 yok) makul değerler: Tokyo 0,61,
   Lima 0,58, Katmandu 0,44, San Francisco 0,45, Tahran 0,40, Wellington
   0,43, Santiago 0,42, Mexico City 0,22 g; Grönland ve okyanus boş.
-- Birim testi `gem_kuresel_harita` bu değerlerin bir kısmını (±%10)
+- Birim testi `gem_global_map` bu değerlerin bir kısmını (±%10)
   sabitler.

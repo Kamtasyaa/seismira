@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Yer hareketi modelleri için referans değerler üretir (yalnızca test).
+"""Produces reference values for the ground motion models (test only).
 
-Referans uygulama: pygmm (Kottke, MIT lisansı), CY14 için makalenin
-katsayı tablosunu kullanır. Bizim Rust uygulamamız nshmp-lib'in (USGS, CC0)
-katsayılarını kullanır; ikisi %1 içinde örtüşmelidir (CLAUDE.md Bölüm 14).
+Reference implementation: pygmm (Kottke, MIT licence), which for CY14 uses the
+coefficient table of the paper. Our Rust implementation uses the coefficients of
+nshmp-lib (USGS, CC0); the two must agree within 1% (CLAUDE.md Section 14).
 
-Kurulum ve çalıştırma (depo kökünden):
+Setup and run (from the repository root):
     .venv/bin/pip install pygmm==0.9.1
     .venv/bin/python scripts/gen_gmpe_ref.py
 
-Çıktılar: data/test/cy14_ref.csv, data/test/psbah20_ref.csv,
-data/test/{bssa14,ask14,cb14}_ref.csv (yalnızca bunlar için:
+Outputs: data/test/cy14_ref.csv, data/test/psbah20_ref.csv,
+data/test/{bssa14,ask14,cb14}_ref.csv (for these only:
 `.venv/bin/python scripts/gen_gmpe_ref.py ngaw2 bssa14`), data/test/asb14_ref.csv
 (`.venv/bin/python scripts/gen_gmpe_ref.py asb14`), data/test/cy14_region_ref.csv
 (`… gen_gmpe_ref.py cy14_regions`).
 
-NGA-West2 diğer modeller (2026-11-24): pygmm 0.9.1, makale tabloları,
-bölgesel kollar ("region"); havza terimi kapalı (Z1 verilmez).
+The other NGA-West2 models (2026-11-24): pygmm 0.9.1, paper tables, regional
+branches ("region"); basin term off (Z1 is not given).
 
-Parker vd. (2020): pygmm sürümü nshmp-lib'in (USGS, CC0) uygulamasını ve
-katsayılarını izler; küresel model, epistemik dallar kapalı (orta dal).
-Levha içinde pygmm Zhyp'i Ztor + 0.48·6.5 km olarak tahmin eder; bizim
-uygulamamız odak derinliğini doğrudan kullanır. Karşılaştırma için pygmm'e
-Ztor = Zhyp − 3.12 km verilir.
+Parker et al. (2020): the pygmm version follows the implementation and the
+coefficients of nshmp-lib (USGS, CC0); global model, epistemic branches off
+(central branch). For intraslab pygmm estimates Zhyp as Ztor + 0.48·6.5 km; our
+implementation uses the hypocentre depth directly. For the comparison pygmm is
+given Ztor = Zhyp − 3.12 km.
 """
 
 import csv
@@ -35,8 +35,8 @@ import pygmm
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "test"
 
-# Bizim periyot seçimimiz (Bölüm 7.4): 0.3, 0.6 (ara değer), 1.0 s; ayrıca
-# ara değeri doğrulamak için tablo periyotları 0.5 ve 0.75.
+# Our choice of periods (Section 7.4): 0.3, 0.6 (interpolated), 1.0 s; also the
+# table periods 0.5 and 0.75 to verify the interpolation.
 PERIODS = [0.3, 0.5, 0.75, 1.0]
 
 
@@ -46,7 +46,7 @@ def main() -> int:
     mags = [4.5, 5.5, 6.5, 7.5, 8.2]
     dists = [1.0, 5.0, 20.0, 60.0, 150.0, 300.0]
     cases = [
-        # (mekanizma, dip, ztor, rx işareti)
+        # (mechanism, dip, ztor, sign of rx)
         ("SS", 90.0, 0.0, 0),
         ("RS", 40.0, 2.0, 1),
         ("RS", 40.0, 2.0, -1),
@@ -107,8 +107,8 @@ def psbah20() -> None:
         for m in [4.5, 5.5, 6.5, 7.1, 7.8, 8.4]
         for z in [15.0, 40.0, 57.0, 120.0]
     ]
-    # Bölgeler: pygmm (nshmp-lib) küresel, Alaska ve Cascadia'yı destekler;
-    # diğer bölgeler (Japonya vb.) için referans uygulama yok.
+    # Regions: pygmm (nshmp-lib) supports global, Alaska and Cascadia; there is no
+    # reference implementation for the other regions (Japan etc.).
     for region, (event, mag, zhyp), rrup, vs30 in itertools.product(
         ["global", "alaska", "cascadia"], cases, dists, vs30s
     ):
@@ -133,7 +133,7 @@ def psbah20() -> None:
             row[f"sd_sa{t}"] = float(sd)
         rows.append(row)
 
-    # 10 anlamlı basamak: test ölçütü %1, dosya küçük kalsın (depoda).
+    # 10 significant digits: the test criterion is 1%, the file must stay small (in the repository).
     rows = [
         {k: (f"{v:.10g}" if isinstance(v, float) else v) for k, v in r.items()}
         for r in rows
@@ -160,7 +160,7 @@ def write(name: str, rows: list) -> None:
 
 
 def ngaw2(which: str) -> None:
-    """BSSA14 / ASK14 / CB14 referansı: bölgesel kollarla."""
+    """BSSA14 / ASK14 / CB14 reference, with the regional branches."""
     cls = {
         "bssa14": pygmm.BooreStewartSeyhanAtkinson2014,
         "ask14": pygmm.AbrahamsonSilvaKamai2014,
@@ -171,8 +171,8 @@ def ngaw2(which: str) -> None:
         "ask14": ["global", "japan", "taiwan", "china"],
         "cb14": ["global", "japan", "china"],
     }[which]
-    # ASK14 ve CB14 fay genişliği ister (verilmezse pygmm kendi tahminini
-    # kullanır); Vs30 haritadan "tahmini" (ASK14 σ'sı için).
+    # ASK14 and CB14 need the fault width (if it is not given pygmm uses its own
+    # estimate); Vs30 is "inferred", from a map (for the σ of ASK14).
     extra = {} if which == "bssa14" else dict(width=15.0)
     if which == "ask14":
         extra["vs_source"] = "inferred"
@@ -186,7 +186,7 @@ def ngaw2(which: str) -> None:
         regions, mags, dists, cases, [760.0, 400.0, 250.0]
     ):
         if mech == "NS" and mag > 7.0 and which == "bssa14":
-            continue  # BSSA14 normal fay Mw ≤ 7
+            continue  # BSSA14 normal fault Mw ≤ 7
         rjb = float(np.sqrt(max(rrup**2 - ztor**2, 0.0)))
         rx = side * rjb if side != 0 else 0.0
         s = pygmm.Scenario(
@@ -212,9 +212,9 @@ def ngaw2(which: str) -> None:
 
 
 def cy14_regions() -> None:
-    """CY14 bölgesel kolları (Japonya, İtalya, Çin): pygmm 0.9.1, yayımlanmış
-    model (nshmp=False). Z1 verilmez: pygmm bölgenin Z1 bağıntısını kullanır,
-    havza terimi 0 (bizim uygulamamızla aynı)."""
+    """CY14 regional branches (Japan, Italy, China): pygmm 0.9.1, published model
+    (nshmp=False). Z1 is not given: pygmm uses the Z1 relation of the region, the
+    basin term is 0 (as in our implementation)."""
     rows = []
     for region, mag, rrup, vs30 in itertools.product(
         ["japan", "italy", "china"],
@@ -242,10 +242,10 @@ def cy14_regions() -> None:
 
 
 def asb14() -> None:
-    """ASB14 (Akkar, Sandıkkaya & Bommer 2014) referansı, Rjb sürümü.
+    """ASB14 (Akkar, Sandıkkaya & Bommer 2014) reference, Rjb version.
 
-    pygmm makalenin tanımını (GM_AR) verir; Rust testi bileşen dönüşümü
-    olmadan karşılaştırır. Periyotlar tablo periyotlarıdır (ara değer yok).
+    pygmm gives the definition of the paper (GM_AR); the Rust test compares
+    without component conversion. The periods are table periods (no interpolation).
     """
     rows = []
     for mag, rjb, mech, vs30 in itertools.product(

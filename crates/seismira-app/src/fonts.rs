@@ -170,7 +170,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn listedeki_tum_yazi_tipleri_depoda() {
+    fn all_listed_fonts_in_repository() {
         let dir = crate::paths::assets_dir().join("fonts");
         for rel in SCRIPT_FONTS {
             let bytes = std::fs::read(dir.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
@@ -179,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn yazi_sistemleri_dogru_dosyaya_duser() {
+    fn scripts_fall_to_right_font_file() {
         let fonts = BundledFonts::new(crate::paths::assets_dir().join("fonts"), Lang::Tr);
         let find = |ch: char| {
             fonts

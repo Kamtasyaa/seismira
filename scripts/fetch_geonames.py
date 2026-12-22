@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""GeoNames cities15000 + admin1CodesASCII dökümünü indirir ve doğrular.
+"""Downloads and verifies the GeoNames cities15000 + admin1CodesASCII dump.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_geonames.py
 
-GeoNames dökümleri HER GÜN güncellenir; eski bir günün dosyası sunucudan
-alınamaz. Bu yüzden depodaki `data/cities/cities15000.scty`, aşağıdaki
-SHA256 değerleriyle sabitlenmiş 2026-11-14 anlık görüntüsünden üretilmiştir
-(data/SOURCES.toml "geonames-cities15000"). Betik:
-- dosyalar yerinde ve SHA256 tutuyorsa: "tamam" der;
-- dosyalar yoksa: bugünkü dökümü indirir ve SHA256'nın sabitlenmiş değerden
-  FARKLI olduğunu açıkça yazar (şehir listesi biraz farklı çıkar; bu durumda
-  SOURCES.toml'daki anlık görüntü tarihi ve SHA256 güncellenmeli, `.ssit`
-  yeniden üretilmelidir).
-Lisans: CC BY 4.0 (https://download.geonames.org/export/dump/readme.txt,
-2026-11-14 kontrol edildi).
+The GeoNames dumps are updated EVERY DAY; the file of an earlier day cannot be
+retrieved from the server. `data/cities/cities15000.scty` in the repository was
+therefore produced from the snapshot of 2026-11-14, pinned with the SHA256 values
+below (data/SOURCES.toml "geonames-cities15000"). The script:
+- if the files are in place and the SHA256 matches: says "tamam" (ok);
+- if the files are absent: downloads today's dump and states clearly that the
+  SHA256 DIFFERS from the pinned value (the city list comes out slightly
+  different; in that case the snapshot date and SHA256 in SOURCES.toml must be
+  updated and the `.ssit` regenerated).
+Licence: CC BY 4.0 (https://download.geonames.org/export/dump/readme.txt,
+checked 2026-11-14).
 """
 
 import hashlib
@@ -28,7 +28,7 @@ BASE = "https://download.geonames.org/export/dump"
 SNAPSHOT = "2026-11-14"
 DEST = pathlib.Path(__file__).resolve().parent.parent / "data" / "raw" / "geonames" / SNAPSHOT
 
-# (dosya adı, sabitlenmiş sha256)
+# (file name, pinned sha256)
 FILES = [
     ("cities15000.zip", "f274b5e5f2cff6211cb10cc5b348254a6e00dde9449244d18c0f542beb7581e5"),
     ("admin1CodesASCII.txt", "2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3"),

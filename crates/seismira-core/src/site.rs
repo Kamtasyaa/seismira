@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn kara_hucresi_dogrudan() {
+    fn land_cell_directly() {
         let s = test_map().site(2.5, 5.5).unwrap();
         assert_eq!(s.source, Vs30Source::Map);
         assert!((s.vs30 / 300.0 - 1.0).abs() < 0.01);
@@ -335,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn kiyida_en_yakin_kara() {
+    fn nearest_land_at_coast() {
         let map = test_map();
         // Lake cell (1,1): neighbouring land.
         assert_eq!(map.site(1.5, 6.5).unwrap().source, Vs30Source::Nearby);
@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn agirlikli_medyan() {
+    fn weighted_median_value() {
         let mut v = vec![(500.0, 1.0, ()), (250.0, 5.0, ()), (300.0, 1.0, ())];
         assert_eq!(weighted_median(&mut v).unwrap().0, 250.0);
         let mut eq = vec![(1.0, 1.0, ()), (2.0, 1.0, ()), (3.0, 1.0, ())];
@@ -358,7 +358,7 @@ mod tests {
     }
 
     #[test]
-    fn yapilasma_agirlikli_sehir_zemini() {
+    fn built_up_weighted_city_ground() {
         let map = test_map();
         // Land at longitude 0–4° (Vs30 300). Built-up only in the 3rd column
         // (2–3°) → those cells are selected; the value stays 300 but the source
@@ -380,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    fn sehir_zemin_dosyasi_gidis_donus() {
+    fn city_ground_file_round_trip() {
         let sites = vec![
             Site {
                 vs30: 250.0,
@@ -399,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn izgara_disi_referans() {
+    fn off_grid_reference() {
         let s = test_map().site(20.0, 4.0).unwrap();
         assert_eq!(s, Site::reference());
     }

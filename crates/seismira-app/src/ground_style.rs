@@ -143,7 +143,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tam_yanip_sonme() {
+    fn full_blinking() {
         assert_eq!(blink(10.1, false).0, 1.0);
         assert_eq!(blink(10.7, false).0, 0.0);
         assert!((blink(10.1, false).1 - 0.5).abs() < 1e-9);
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn yanip_sonme_sinirlari() {
+    fn blinking_limits() {
         assert_eq!(pulse(123.4, true), 1.0);
         for k in 0..100 {
             let p = pulse(f64::from(k) * 0.013, false);

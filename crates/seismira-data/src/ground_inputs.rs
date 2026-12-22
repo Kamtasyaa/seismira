@@ -608,7 +608,7 @@ mod tests {
     /// HydroSHEDS TechDoc v1.4 5.8: 25 cells at 30″ = 100 cells at 15″. A 30″
     /// cell at the equator is ~0.927 km × 0.927 km = 0.8586 km² → 21.47 km².
     #[test]
-    fn nehir_esigi_hydrosheds_riv() {
+    fn river_threshold_hydrosheds_riv() {
         assert!((river_km2(0.0) - 21.466).abs() < 0.01, "{}", river_km2(0.0));
         let c15 = (15.0f64 / 3600.0).to_radians();
         let a15 = 100.0 * R_KM * R_KM * c15 * c15;

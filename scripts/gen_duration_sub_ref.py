@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Bahrampouri vd. (2021) dalma-batma süre modeli için OpenQuake referans
-değerleri (yalnızca test).
+"""OpenQuake reference values for the subduction duration model of Bahrampouri
+et al. (2021) (test only).
 
-Kural (CLAUDE.md Bölüm 7): OpenQuake KODU KOPYALANMAZ, yalnızca ÇIKTISI
-karşılaştırılır. Bizim uygulama makaleden (Eş. 7–12, Tablo 1–2) yazıldı;
-bu betik bağımsız uygulamanın sayılarını üretir.
+Rule (CLAUDE.md Section 7): OpenQuake CODE IS NOT COPIED, only its OUTPUT is
+compared. Our implementation was written from the paper (Eqs. 7–12, Tables 1–2);
+this script produces the numbers of the independent implementation.
 
-Seçimler bizimkiyle aynı: z1pt0 = −999 (OpenQuake bunu Vs30'dan tahmin
-edilen Z1 sayar, δZ1 = 0). Fay tipi kayma açısıyla: ters 90°, doğrultu
-atımlı 0°, normal −90°.
+The choices are the same as ours: z1pt0 = −999 (OpenQuake takes this as the Z1
+estimated from Vs30, δZ1 = 0). Fault type through the rake: reverse 90°,
+strike-slip 0°, normal −90°.
 
-Kurulum: scripts/gen_psbah20_oq_ref.py başlığındaki gibi (OpenQuake 3.26.2).
-Çalıştırma: <oq-venv>/bin/python scripts/gen_duration_sub_ref.py
-Çıktı: data/test/duration_sub_ref.csv
+Setup: as in the header of scripts/gen_psbah20_oq_ref.py (OpenQuake 3.26.2).
+Run: <oq-venv>/bin/python scripts/gen_duration_sub_ref.py
+Output: data/test/duration_sub_ref.csv
 """
 
 import csv

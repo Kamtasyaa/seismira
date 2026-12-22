@@ -50,7 +50,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn surum_bos_degil() {
+    fn version_is_not_empty() {
         assert!(!VERSION.is_empty());
     }
 }

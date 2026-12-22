@@ -1,29 +1,30 @@
 #!/usr/bin/env python3
-"""GLiM 0,5° raster (CC BY 3.0) → Vs30 ızgarasında ham u8 litoloji.
+"""GLiM 0.5° raster (CC BY 3.0) → raw u8 lithology on the Vs30 grid.
 
-Kaynak: Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Database
+Source: Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Database
 v1.0 (gridded to 0.5° spatial resolution). PANGAEA,
-doi:10.1594/PANGAEA.788537, lisans CC BY 3.0 (PANGAEA meta verisinde,
-2026-11-23 okundu). Dosya: hdl.handle.net/10013/epic.39939.d001 →
-epic.awi.de/id/eprint/31092/1/hartmann-moosdorf_2012.zip (38 670 B).
+doi:10.1594/PANGAEA.788537, licence CC BY 3.0 (read in the PANGAEA metadata,
+2026-11-23). File: hdl.handle.net/10013/epic.39939.d001 →
+epic.awi.de/id/eprint/31092/1/hartmann-moosdorf_2012.zip (38,670 B).
 
-Amaç: vektör GLiM'in dağıtım izni gelmezse heyelan katmanını DAĞITILABİLİR
-yapmak (docs/veri.md). Bu sürüm çok kaba (0,5° ≈ 55 km); etkisi
-docs/dogrulama.md "GLiM 0,5°" bölümünde ölçüldü.
+Purpose: to make the landslide layer DISTRIBUTABLE in case the permission to
+distribute the vector GLiM does not arrive (docs/veri.md). This version is very
+coarse (0.5° ≈ 55 km); its effect was measured in docs/dogrulama.md, section
+"GLiM 0,5°".
 
-Kıyı boşlukları en yakın sınıflı 0,5° hücreyle doldurulur (aşağıda).
+Coastal gaps are filled with the nearest 0.5° cell that has a class (below).
 
-Biçim: ESRI ASCII ızgara, 720 × 360, sol alt (−180, −90), NODATA −9999;
-değer 1–16, Classnames.txt sırası (su, vb, ss, pb, sm, sc, va, mt, pa, vi,
-wb, py, pi, ev, nd, ig). Çıktı kodu jessee2018::GLIM_CLASSES sırası
-(scripts/gen_glim.py ile aynı), 0 = veri yok. Örnekleme: 30″ hücre
-merkezinin düştüğü 0,5° hücre (en yakın komşu).
+Format: ESRI ASCII grid, 720 × 360, lower left (−180, −90), NODATA −9999;
+values 1–16 in the order of Classnames.txt (su, vb, ss, pb, sm, sc, va, mt, pa, vi,
+wb, py, pi, ev, nd, ig). The output code is the order of
+jessee2018::GLIM_CLASSES (as in scripts/gen_glim.py), 0 = no data. Sampling: the
+0.5° cell containing the centre of the 30″ cell (nearest neighbour).
 
-Çıktı: data/raw/glim05/glim05_vs30grid.u8 (ham u8, kuzeyden güneye), sonra
+Output: data/raw/glim05/glim05_vs30grid.u8 (raw u8, north to south), then
     target/release/seismira-data lith data/raw/glim05/glim05_vs30grid.u8 \\
-        data/vs30/vs30.sras <çıktı>/lith.sras
+        data/vs30/vs30.sras <output>/lith.sras
 
-Gereken: numpy, scipy (.venv). Çalıştırma: .venv/bin/python -I scripts/gen_glim05.py
+Requires: numpy, scipy (.venv). Run: .venv/bin/python -I scripts/gen_glim05.py
 """
 
 import hashlib
@@ -72,21 +73,21 @@ def main():
     assert (hdr["xllcorner"], hdr["yllcorner"]) == (-180, -90), hdr
     grid = np.loadtxt(io.StringIO("\n".join(lines[6:])), dtype=np.int32)
     assert grid.shape == (360, 720)
-    # Kaynak değer (1–16) → bizim kod (1–16); NODATA → 0.
+    # Source value (1–16) → our code (1–16); NODATA → 0.
     lut = np.zeros(17, dtype=np.uint8)
     for k, name in enumerate(SOURCE_ORDER, start=1):
         lut[k] = CLASSES.index(name) + 1
     src = np.where(grid > 0, lut[np.clip(grid, 0, 16)], 0).astype(np.uint8)
-    # Kıyı boşluğu: 0,5° hücresi denizde kalan kara (Vs30'da kara) hücreleri
-    # litolojisiz kalıyordu (Noto: heyelan toplamı ×0,58). Veri yok
-    # hücreleri en yakın sınıflı 0,5° hücrenin sınıfını alır; su / kara
-    # ayrımı yine Vs30 maskesinden (`seismira-data lith`). Boylamda sarmal
-    # için ızgara iki yandan genişletilip doldurulur.
+    # Coastal gap: land cells (land in Vs30) whose 0.5° cell is in the sea had no
+    # lithology (Noto: landslide total ×0.58). No-data cells take the class of the
+    # nearest 0.5° cell that has one; the water / land distinction still comes from
+    # the Vs30 mask (`seismira-data lith`). To wrap in longitude the grid is extended
+    # on both sides before filling.
     pad = 60
     wide = np.concatenate([src[:, -pad:], src, src[:, :pad]], axis=1)
     _, (iy, ix) = ndimage.distance_transform_edt(wide == 0, return_indices=True)
     src = wide[iy, ix][:, pad:-pad]
-    # 30″ hücre merkezleri → 0,5° hücre (satır 0 = 90° K).
+    # 30″ cell centres → 0.5° cell (row 0 = 90° N).
     lat = NORTH - (np.arange(H) + 0.5) * CELL
     lon = WEST + (np.arange(W) + 0.5) * CELL
     rows = np.clip(((90.0 - lat) / 0.5).astype(np.int64), 0, 359)

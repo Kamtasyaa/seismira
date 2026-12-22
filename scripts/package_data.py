@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Dağıtılacak temel veri paketini toplar (Faz 10 adım 7; CLAUDE.md Bölüm 12-13).
+"""Assembles the basic data package for distribution (Phase 10 step 7; CLAUDE.md Sections 12-13).
 
-Çıktı: dist/seismira-data-<sürüm>.tar.zst (içinde `data/` ağacı ve
-`data/MANIFEST.sha256`) ve ayrı ek dist/seismira-roads-<sürüm>.sroad (yol
-ağı; GitHub ek sınırı dosya başına 2 GiB). Sürüm paketleme iş akışında (.github/workflows/
-release.yml) GitHub sürüm eki olarak indirilir ve her platformun ikilisiyle
-birleştirilir; uygulama `data/` klasörünü çalıştırılabilir dosyanın yanında
-arar (crates/seismira-app/src/paths.rs).
+Output: dist/seismira-data-<version>.tar.zst (containing the `data/` tree and
+`data/MANIFEST.sha256`) and the separate asset dist/seismira-roads-<version>.sroad
+(road network; the GitHub asset limit is 2 GiB per file). In the release packaging
+workflow (.github/workflows/release.yml) it is downloaded as a GitHub release
+asset and combined with the binary of each platform; the application looks for the
+`data/` folder next to the executable (crates/seismira-app/src/paths.rs).
 
-YALNIZCA lisansı dağıtıma uygun dosyalar girer (açık liste, aşağıda); her
-satırın lisansı data/SOURCES.toml'dadır. Girmeyenler:
-- Yerel data/ground/ls_static.sras (heyelan): vektör GLiM'den, dağıtım izni
-  yok (docs/veri.md) → heyelan, litolojisi GLiM 0,5° (CC BY 3.0,
-  scripts/gen_glim05.py; doğrulama docs/dogrulama.md) olan bir kopyayla
-  YENİDEN üretilir (`ls-static`, geçici zemin klasöründe).
-- data/ground/wtd.sras ve onunla üretilmiş liq_static: Fan vd. (2017) yeraltı
-  su seviyesi "yalnızca araştırma", izin bekleniyor → sıvılaşma KIYI modeliyle
-  (`liq-static --coastal`, yeraltı suyu istemez) yeniden üretilir.
-- data/raw, data/validation, data/test, ara katmanlar (inputs30, slope75,
+ONLY files whose licence allows distribution are included (explicit list below);
+the licence of each line is in data/SOURCES.toml. Not included:
+- The local data/ground/ls_static.sras (landslide): from the vector GLiM, no
+  permission to distribute (docs/veri.md) → the landslide layer is REGENERATED
+  with a copy whose lithology is GLiM 0.5° (CC BY 3.0, scripts/gen_glim05.py;
+  validation in docs/dogrulama.md) (`ls-static`, in a temporary ground folder).
+- data/ground/wtd.sras and the liq_static produced with it: the water table of Fan
+  et al. (2017) is "research only", waiting for permission → liquefaction is
+  regenerated with the COASTAL model (`liq-static --coastal`, needs no water table).
+- data/raw, data/validation, data/test, intermediate layers (inputs30, slope75,
   landcover, lith).
 
-Gerekenler: yerelde üretilmiş veri (python3 scripts/prepare_data.py --ground)
-ve `cargo build --release -p seismira-data`.
+Requires: locally produced data (python3 scripts/prepare_data.py --ground)
+and `cargo build --release -p seismira-data`.
 
-Çalıştırma (depo kökünden): python3 scripts/package_data.py <sürüm>
+Run (from the repository root): python3 scripts/package_data.py <version>
 """
 
 import hashlib
@@ -36,7 +36,7 @@ import tarfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
 
-# (yol data/ altında, SOURCES.toml kimliği)
+# (path under data/, SOURCES.toml id)
 FILES = [
     ("SOURCES.toml", "—"),
     ("map/ne_110m.smap", "natural-earth"),
@@ -55,16 +55,16 @@ FILES = [
     ("tsunami/bathy.sras", "etopo-2022-60s"),
     ("tsunami/coast.bin", "etopo-2022-60s + geonames-cities15000"),
     ("scenarios/scenarios.json", "usgs-scenarios"),
-    # ODbL: ayrı dosya, başka veriyle birleştirilmez (kullanıcı kararı
-    # 2026-11-27: ana pakette, herkese aynı veri).
+    # ODbL: separate file, not merged with other data (user decision 2026-11-27: in
+    # the main package, the same data for everyone).
     ("infra/infra.sinf", "openstreetmap-infra"),
     ("lines/tr.slin", "openstreetmap-tr-lines"),
     ("coast/osm_land.scoast", "openstreetmap-land"),
     ("districts/districts_tr.sras", "geoboundaries-tur-adm2"),
     ("districts/districts_tr.sreg", "geoboundaries-tur-adm2"),
     ("districts/districts_tr.sout", "geoboundaries-tur-adm2"),
-    # CC BY-NC-SA: ayrı klasör, kendi lisans notu; paket satılamaz (kullanıcı
-    # kararı 2026-11-28, CLAUDE.md Bölüm 12–13).
+    # CC BY-NC-SA: separate folder with its own licence note; the package cannot be
+    # sold (user decision 2026-11-28, CLAUDE.md Sections 12–13).
     ("gem/gem.svul", "gem-exposure + gem-vulnerability"),
     ("gem/gshm2023.shaz", "gem-hazard-gshm2023"),
     ("hazard/eshm20.shaz", "eshm20-hazard"),
@@ -99,13 +99,14 @@ def main() -> int:
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(DATA / p, dst)
 
-    # Lisansı ayrı veriler için klasör içi lisans notu (ODbL atıf ve
-    # türetilmiş veri tabanı bildirimi; CC BY atfı). Depodaki metinler.
+    # Licence note inside the folder for data with a separate licence (ODbL
+    # attribution and derived database notice; CC BY attribution). Texts in the repository.
     notices = ROOT / "packaging" / "data-notices"
-    # Yol ağı (~1,1 GB) tar'a girmez: GitHub sürüm eki dosya başına < 2 GiB
-    # (2026-11-30 kullanıcı kararı). Ayrı ek olarak yüklenir, uygulama içinden
-    # indirilir (crates/seismira-app/src/roads_dl.rs; URL, SHA256, SIZE orada
-    # güncellenir). Lisans notu pakette kalır.
+    # The road network (~1.1 GB) does not go into the tar: a GitHub release asset must
+    # be < 2 GiB per file (user decision 2026-11-30). It is uploaded as a separate
+    # asset and downloaded from within the application
+    # (crates/seismira-app/src/roads_dl.rs; URL, SHA256 and SIZE are updated there).
+    # The licence note stays in the package.
     (out / "data" / "roads").mkdir(parents=True, exist_ok=True)
     roads_src = DATA / "roads" / "roads.sroad"
     roads_out = ROOT / "dist" / f"seismira-roads-{version}.sroad"
@@ -117,7 +118,7 @@ def main() -> int:
     for src, dst in [("infra-LISANS.txt", "infra/LISANS.txt"), ("roads-LISANS.txt", "roads/LISANS.txt"), ("districts-LISANS.txt", "districts/LISANS.txt"), ("lines-LISANS.txt", "lines/LISANS.txt"), ("coast-LISANS.txt", "coast/LISANS.txt"), ("hazard-LISANS.txt", "hazard/LISANS.txt"), ("gem-LISANS.txt", "gem/LISANS.txt")]:
         shutil.copy2(notices / src, out / "data" / dst)
 
-    # Sıvılaşma: dağıtılabilir kıyı modeli (yeraltı suyu katmanı olmadan).
+    # Liquefaction: the distributable coastal model (without the water table layer).
     tool = ROOT / "target" / "release" / ("seismira-data" + (".exe" if sys.platform == "win32" else ""))
     if not tool.exists():
         print("önce: cargo build --release -p seismira-data")
@@ -129,7 +130,7 @@ def main() -> int:
         check=True,
     )
 
-    # Heyelan: vektör GLiM yerine GLiM 0,5° litolojisiyle (dağıtılabilir).
+    # Landslide: with the GLiM 0.5° lithology instead of the vector GLiM (distributable).
     glim05 = ROOT / "data" / "raw" / "glim05" / "glim05_vs30grid.u8"
     if not glim05.exists():
         print("önce: .venv/bin/python -I scripts/gen_glim05.py")

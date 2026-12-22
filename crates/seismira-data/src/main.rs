@@ -1290,7 +1290,7 @@ mod tests {
     /// updated. 2017 Puebla (Mw 7.1, intraslab): Parker et al. (2020) + Slab2
     /// region (Central America north). Rows A and B in docs/dogrulama.md.
     #[test]
-    fn puebla_2017_dogrulamasi_kayitli_degerlerde() {
+    fn puebla_2017_validation_at_recorded_values() {
         use seismira_core::quake::{FaultType, Quake, Setting};
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
         let stations = Path::new(root).join("validation/puebla2017/stationlist.json");
@@ -1326,7 +1326,7 @@ mod tests {
     }
 
     #[test]
-    fn izmit_1999_dogrulamasi_kayitli_degerlerde() {
+    fn izmit_1999_validation_at_recorded_values() {
         use seismira_core::quake::{FaultType, Quake};
         let stations = Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -1370,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn nokta_halka_icinde() {
+    fn point_inside_ring() {
         let square = [pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 10.0), pt(0.0, 10.0)];
         assert!(point_in_ring(&square, &pt(5.0, 5.0)));
         assert!(!point_in_ring(&square, &pt(15.0, 5.0)));

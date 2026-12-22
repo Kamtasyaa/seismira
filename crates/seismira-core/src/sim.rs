@@ -124,7 +124,7 @@ mod tests {
     }
 
     #[test]
-    fn sig_deprem_olaylari() {
+    fn shallow_earthquake_events() {
         let sim = Simulation::new(Quake::new((29.0, 40.7)), &tt()).unwrap();
         let kinds: Vec<_> = sim.events().iter().map(|e| e.kind).collect();
         assert_eq!(
@@ -145,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn derin_depremde_yuzeye_cikis_olayi() {
+    fn deep_earthquake_surfacing_event() {
         let mut q = Quake::new((139.0, 28.0));
         q.setting = Setting::Intraslab;
         q.depth_km = 450.0;
@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn orta_derinlikte_yuzeye_cikis_bildirilmez() {
+    fn surfacing_not_reported_at_intermediate_depth() {
         // 25 km: P ~4 s, S ~7 s. Reporting only S would be inconsistent.
         let mut q = Quake::new((0.0, 0.0));
         q.depth_km = 25.0;
@@ -173,7 +173,7 @@ mod tests {
     }
 
     #[test]
-    fn olaylar_zamana_gore_ve_sonraki_olay() {
+    fn events_by_time_and_next_event() {
         let sim = Simulation::new(Quake::new((0.0, 0.0)), &tt()).unwrap();
         assert_eq!(sim.events_until(0.0).len(), 1);
         let t1 = sim.next_event_after(0.0).unwrap();

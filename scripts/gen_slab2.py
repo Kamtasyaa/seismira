@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
-"""USGS Slab2 derinlik ızgaralarını uygulamanın okuduğu `.sslb` biçimine çevirir.
+"""Converts the USGS Slab2 depth grids to the `.sslb` format read by the application.
 
-Kaynak: Hayes, G. (2018). Slab2 - A Comprehensive Subduction Zone Geometry
+Source: Hayes, G. (2018). Slab2 - A Comprehensive Subduction Zone Geometry
 Model. U.S. Geological Survey data release, doi:10.5066/F7PV6JNV.
-Arşiv (Slab2Distribute_Mar2018.tar.gz) ScienceBase'den TARAYICIYLA indirilir
-(betik indirmeleri 403 ile engelleniyor) ve data/raw/slab2/ altına konur.
+The archive (Slab2Distribute_Mar2018.tar.gz) is downloaded from ScienceBase WITH
+A BROWSER (downloads by scripts are blocked with 403) and placed in data/raw/slab2/.
 
-Yalnızca derinlik (`*_slab2_dep_*.grd`) saklanır. Eğim ve doğrultu uygulamada
-derinliğin merkezi farkından türetilir: Slab2'nin kendi dip / str ızgaraları
-tam olarak bu türevdir (27 zonun 26'sında fark < 0,01°, Sumatra-Java'da
-medyan 0,2° / 0,8°; ölçüm 2026-11-20, `--check`).
+Only the depth (`*_slab2_dep_*.grd`) is stored. Dip and strike are derived in the
+application from central differences of the depth: Slab2's own dip / str grids are
+exactly this derivative (difference < 0.01° in 26 of the 27 zones, median 0.2° /
+0.8° in Sumatra-Java; measured 2026-11-20, `--check`).
 
-Gereken paketler: numpy, scipy, h5py (.grd dosyaları NetCDF-4 / HDF5).
-Çalıştırma (depo kökünden):
+Required packages: numpy, scipy, h5py (the .grd files are NetCDF-4 / HDF5).
+Run (from the repository root):
     .venv/bin/python scripts/gen_slab2.py           # data/slab2/slab2.sslb
-    .venv/bin/python scripts/gen_slab2.py --check   # türev doğrulaması
+    .venv/bin/python scripts/gen_slab2.py --check   # verification of the derivative
 
-Biçim (little-endian):
-    "SSLB"  u32 sürüm (1)  u32 zon sayısı  f32 derinlik birimi (km)
-    her zon: 4 bayt kod (ASCII, sıfırla doldurulmuş), f64 batı boylamı
-             (ilk sütunun düğümü, derece; 180'i aşabilir), f64 güney enlemi
-             (ilk satırın düğümü), f64 adım (derece), u32 genişlik,
-             u32 yükseklik, u64 konum, u32 uzunluk, 4 bayt boşluk
-    veri: her zon için zstd çerçevesi, genişlik × yükseklik adet u16,
-          satırlar güneyden kuzeye. Değer: alt 15 bit derinlik / birim;
-          bit 15 = "levha dışı" (değer en yakın levha hücresinden
-          kopyalanmıştır; yay önü / yay ardı ayrımında kullanılır).
+Format (little-endian):
+    "SSLB"  u32 version (1)  u32 number of zones  f32 depth unit (km)
+    per zone: 4-byte code (ASCII, zero-padded), f64 west longitude (node of the
+             first column, degrees; may exceed 180), f64 south latitude (node of
+             the first row), f64 step (degrees), u32 width, u32 height,
+             u64 position, u32 length, 4 bytes of padding
+    data: a zstd frame per zone, width × height u16 values, rows from south to
+          north. Value: the low 15 bits are depth / unit; bit 15 = "outside the
+          slab" (the value was copied from the nearest slab cell; used for the
+          forearc / back-arc distinction).
 
-Her zon PAD derece genişletilir; levha dışı hücreler en yakın levha
-hücresinin derinliğiyle doldurulur (indis uzayında öklid uzaklığı).
+Each zone is extended by PAD degrees; cells outside the slab are filled with the
+depth of the nearest slab cell (Euclidean distance in index space).
 
-Ayrıca test için data/test/slab2_ref.csv yazılır: her zondan rastgele
-seçilmiş levha düğümlerinde ham derinlik, eğim ve doğrultu.
+For tests data/test/slab2_ref.csv is also written: raw depth, dip and strike at
+randomly chosen slab nodes of each zone.
 """
 
 import argparse
@@ -54,14 +54,14 @@ OUT = ROOT / "data" / "slab2" / "slab2.sslb"
 REF = ROOT / "data" / "test" / "slab2_ref.csv"
 
 VERSION = 1
-UNIT_KM = 0.05  # 15 bit → en çok 1638 km
+UNIT_KM = 0.05  # 15 bits → at most 1638 km
 PAD_DEG = 3.0
 OUTSIDE = 0x8000
 HEADER = struct.Struct("<4sIIf")
 ZONE = struct.Struct("<4sdddIIQI4x")
 REF_PER_ZONE = 12
-# Slab2'nin eğim / doğrultu türevinde kullandığı yarıçap (--check ile
-# doğrulandı; 6371,0088 ile fark < 0,01°).
+# Radius used by Slab2 in the derivative for dip / strike (verified with
+# --check; difference < 0.01° with 6371.0088).
 EARTH_R_KM = 6371.0
 
 
@@ -74,7 +74,7 @@ def sha256(path: pathlib.Path) -> str:
 
 
 def read_grids(kind: str) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Arşivden `kind` (dep/dip/str) ızgaralarını okur: kod → (x, y, z)."""
+    """Reads the `kind` (dep/dip/str) grids from the archive: code → (x, y, z)."""
     out = {}
     with tarfile.open(RAW, "r:gz") as tar:
         for m in tar.getmembers():
@@ -88,8 +88,9 @@ def read_grids(kind: str) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 def derived_dip_strike(x, y, depth):
-    """Merkezi farkla eğim ve doğrultu (Slab2 uzlaşımı: eğim doğrultunun
-    sağına). Uygulamadaki türev (`seismira-core/src/slab.rs`) ile aynı."""
+    """Dip and strike by central differences (Slab2 convention: dip to the right of
+    strike). The same as the derivative in the application
+    (`seismira-core/src/slab.rs`)."""
     step = np.deg2rad(x[1] - x[0])
     dx = step * EARTH_R_KM * np.cos(np.deg2rad(y))[:, None]
     dy = step * EARTH_R_KM
@@ -128,7 +129,7 @@ def encode_zone(x, y, z):
     full = np.full((h + 2 * pad, w + 2 * pad), np.nan)
     full[pad : pad + h, pad : pad + w] = depth
     inside = np.isfinite(full)
-    # En yakın levha hücresinin indisleri.
+    # Indices of the nearest slab cell.
     _, (iy, ix) = ndimage.distance_transform_edt(~inside, return_indices=True)
     filled = full[iy, ix]
     q = np.rint(filled / UNIT_KM).astype(np.int64)
@@ -145,7 +146,7 @@ def write_ref(dep, dip, st) -> None:
     for code, (x, y, z) in dep.items():
         d, s = dip[code][2], st[code][2]
         ok = np.isfinite(z) & np.isfinite(d) & np.isfinite(s)
-        # Kenar düğümleri hariç (türev iki komşu ister).
+        # Excluding edge nodes (the derivative needs two neighbours).
         ok[[0, -1], :] = False
         ok[:, [0, -1]] = False
         nb = np.isfinite(z)
@@ -157,7 +158,7 @@ def write_ref(dep, dip, st) -> None:
             )
     REF.parent.mkdir(parents=True, exist_ok=True)
     with REF.open("w") as f:
-        f.write("# Slab2 ham düğüm değerleri (scripts/gen_slab2.py): zon, boylam, enlem, derinlik km, eğim, doğrultu\n")
+        f.write("# Slab2 raw node values (scripts/gen_slab2.py): zone, longitude, latitude, depth km, dip, strike\n")
         f.write("zone,lon,lat,depth_km,dip,strike\n")
         for row in rows:
             f.write("{},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f}\n".format(*row))

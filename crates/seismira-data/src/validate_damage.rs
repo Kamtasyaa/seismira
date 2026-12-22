@@ -337,7 +337,7 @@ pub fn run(sbb_csv: &Path, esrm20_turkey_res: &Path) -> Result<()> {
         .comment(Some(b'#'))
         .from_path(sbb_csv)?;
     for rec in rdr.deserialize::<(String, String, f64, f64, f64)>() {
-        let (iso, il, maks, obs_dw, _orta) = rec?;
+        let (iso, il, maks, obs_dw, _middle) = rec?;
         let id = *iso_to_id
             .get(iso.as_str())
             .with_context(|| format!("{iso} bölgesi yok"))?;

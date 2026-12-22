@@ -38,7 +38,7 @@ pub mod bathy {
         use super::*;
 
         #[test]
-        fn derinlik_kodlamasi() {
+        fn depth_encoding() {
             let l = &layers()[0];
             for d in [1.0f32, 3.0, 50.0, 200.0, 4000.0, 10_752.0] {
                 let back = l.value(l.quantize(d)).unwrap();
@@ -128,7 +128,7 @@ pub mod coast {
         use super::*;
 
         #[test]
-        fn yaz_oku() {
+        fn write_read() {
             let v = vec![
                 CoastPoint {
                     lon: 28.97,
@@ -301,7 +301,7 @@ pub mod okada85 {
         }
 
         #[test]
-        fn tablo2_durum2_egik() {
+        fn table2_case2_dipping() {
             check(
                 (2.0, 3.0, 4.0, 70.0),
                 [
@@ -313,7 +313,7 @@ pub mod okada85 {
         }
 
         #[test]
-        fn tablo2_durum3_dusey() {
+        fn table2_case3_vertical() {
             check(
                 (0.0, 0.0, 4.0, 90.0),
                 [
@@ -325,7 +325,7 @@ pub mod okada85 {
         }
 
         #[test]
-        fn tablo2_durum4_eksi_90() {
+        fn table2_case4_minus_90() {
             check(
                 (0.0, 0.0, 4.0, -90.0),
                 [
@@ -484,7 +484,7 @@ pub mod trigger {
         }
 
         #[test]
-        fn ptwc_tablo2() {
+        fn ptwc_table2() {
             use Assessment::*;
             assert_eq!(assess(6.4, 10.0, true), None);
             assert_eq!(assess(6.8, 10.0, true), Information(Reason::TooSmall));
@@ -526,7 +526,7 @@ pub mod trigger {
         /// NEAMTWS Mediterranean table (IOC M&G 57, Table 4.3), every row, in
         /// the Aegean (Samos 2020 epicentre).
         #[test]
-        fn neamtws_akdeniz_tablo_4_3() {
+        fn neamtws_mediterranean_table_4_3() {
             use Assessment::*;
             let ege = (26.78, 37.90);
             let a = |mw, d, sea| super::assess(mw, d, sea, ege);
@@ -558,7 +558,7 @@ pub mod trigger {
         }
 
         #[test]
-        fn akdeniz_alani() {
+        fn mediterranean_area() {
             for (ad, p) in [
                 ("Marmara", (28.5, 40.7)),
                 ("Karadeniz", (34.0, 43.5)),
@@ -765,7 +765,7 @@ pub mod travel {
         use super::*;
 
         #[test]
-        fn sabit_derinlik_analitik() {
+        fn constant_depth_analytic() {
             // 601 × 601 grid with 0.02° cells on the equator, 4000 m depth,
             // point source in the centre.
             let (w, h) = (601usize, 601usize);
@@ -804,7 +804,7 @@ pub mod travel {
         }
 
         #[test]
-        fn kara_engeli_ve_sarmal() {
+        fn land_barrier_and_wrapping() {
             // 10 × 3 grid, a land column in the middle (gap only in the bottom
             // row), wrap-around on: source on the left, the shortest way across
             // is through the wrap.
@@ -887,7 +887,7 @@ pub mod runup {
         use super::*;
 
         #[test]
-        fn esitlik_3_ve_lorentz() {
+        fn equation_3_and_lorentz() {
             // By hand: 2.831 · 2 · (5e-4)^¼ · (1.0005)^¼ / √0.0027 = 16.2961 m.
             let r = max_runup(2.0, 4000.0, 0.0027);
             assert!((r - 16.296_14).abs() < 1e-4, "{r}");
@@ -1107,7 +1107,7 @@ pub mod source {
         }
 
         #[test]
-        fn ters_fay_tavan_blogu_yukselir() {
+        fn reverse_fault_hanging_wall_rises() {
             let q = thrust();
             let f = Rupture::from_quake(&q);
             let up = uplift(&q, &f, 0.05, 100.0);
@@ -1579,7 +1579,7 @@ pub mod forecast {
         /// Blaser et al. (2010) in the form given by Riquelme et al. (2015): Mw
         /// 9.1 → L ≈ 679 km, W ≈ 202 km; Mw 8.0 → L ≈ 141 km, W ≈ 65 km.
         #[test]
-        fn blaser_boyutlari() {
+        fn blaser_dimensions() {
             assert!((blaser_length_km(9.1) - 679.2).abs() < 1.0);
             assert!((blaser_width_km(9.1) - 201.8).abs() < 0.5);
             assert!((blaser_length_km(8.0) - 141.3).abs() < 0.5);
@@ -1618,7 +1618,7 @@ pub mod forecast {
         /// peninsula; the wave goes around): NOT sheltered. Land outside the
         /// window does not count.
         #[test]
-        fn korunakli_kiyi() {
+        fn sheltered_coast() {
             let wide = grid(0.4);
             assert!(sheltered(&depth(&wide), (0.5, 0.5), (2.5, 0.5)));
             let narrow = grid(0.1);
@@ -1634,7 +1634,7 @@ pub mod forecast {
         /// and southern window edges) is large; the sea cell on the island's
         /// shore is a "small island coast".
         #[test]
-        fn kucuk_ada() {
+        fn tiny_island() {
             let mut v = grid(0.0);
             // 0.1° × 0.1° island (2.0–2.1°E, 0.45–0.55°N).
             for r in 0..60 {

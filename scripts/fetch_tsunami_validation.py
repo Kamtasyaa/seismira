@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Faz 8 adım 7: tsunami doğrulama gözlemlerini indirir.
+"""Phase 8 step 7: downloads the tsunami validation observations.
 
-Kullanım (depo kökünden): python3 scripts/fetch_tsunami_validation.py
+Usage (from the repository root): python3 scripts/fetch_tsunami_validation.py
 
-Kaynak: NOAA NCEI / WDS Global Historical Tsunami Database, HazEL API
+Source: NOAA NCEI / WDS Global Historical Tsunami Database, HazEL API
 (https://www.ngdc.noaa.gov/hazel/hazard-service/api/v1/tsunamis/runups),
-doi:10.7289/V5PN93H7. Olaylar: 5413 Tōhoku 2011, 5907 Noto 2024, 4682
-Maule 2010, 5757 Sisam (Ege) 2020. Çıktı data/raw/validation/tsunami/ncei_runups_<id>.json (depoda
-değil). Kayıtlar: konum, varış (arrHour/arrMin, travHours/travMins),
-ölçülen su yüksekliği (runupHt), ölçüm türü (typeMeasurementId).
+doi:10.7289/V5PN93H7. Events: 5413 Tōhoku 2011, 5907 Noto 2024, 4682
+Maule 2010, 5757 Samos (Aegean) 2020. Output
+data/raw/validation/tsunami/ncei_runups_<id>.json (not in the repository).
+Records: position, arrival (arrHour/arrMin, travHours/travMins), measured water
+height (runupHt), measurement type (typeMeasurementId).
 """
 
 import json

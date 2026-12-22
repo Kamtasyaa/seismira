@@ -1,6 +1,6 @@
-# Abrahamson, Silva & Kamai (2014) katsayıları. Kaynak: USGS nshmp-lib (CC0 / ABD kamu malı),
-# src/main/resources/gmm/coeffs/ASK14.csv, main dalı, 2026-11-24'te alındı (SHA256 01fae02a…). '#6' satırı kaynakta yorum.
-# Değiştirilmedi. pygmm 0.9.1 (makale tablosu) ile karşılaştırması: data/test/ask14_ref.csv
+# Abrahamson, Silva & Kamai (2014) coefficients. Source: USGS nshmp-lib (CC0 / US public domain),
+# src/main/resources/gmm/coeffs/ASK14.csv, main branch, retrieved 2026-11-24 (SHA256 01fae02a…). The '#6' row is a comment in the source.
+# Not modified. pygmm 0.9.1 (paper table) comparison: data/test/ask14_ref.csv
 T,    Vlin,      b,   n,    M1,    c,  c4,     a1,     a2,    a3,   a4,    a5,     a6, a7,     a8,    a10, a11,  a12,  a13,   a14,   a15, a16,     a17,  a43,   a44,  a45, a44cy, a45cy,   a46,     a25,    a28,     a29,     a31,    a36,    a37,    a38, a39,   a40,    a41,    a42,   s1e,   s2e,   s3,   s4,   s1m,   s2m,   s5,   s6
 0.01,  660, -1.470, 1.5, 6.750,  2.4, 4.5,  0.587, -0.790, 0.275, -0.1, -0.41, 2.1541,  0, -0.015,  1.735,   0, -0.1, 0.60, -0.30,  1.10,   0, -0.0072, 0.10, 0.050, 0.00, 0.050, 0.000, -0.05, -0.0015, 0.0025, -0.0034, -0.1503,  0.265,  0.337,  0.188,   0, 0.088, -0.196,  0.044, 0.754, 0.520, 0.47, 0.36, 0.741, 0.501, 0.54, 0.63
 0.02,  680, -1.459, 1.5, 6.750,  2.4, 4.5,  0.598, -0.790, 0.275, -0.1, -0.41, 2.1461,  0, -0.015,  1.718,   0, -0.1, 0.60, -0.30,  1.10,   0, -0.0073, 0.10, 0.050, 0.00, 0.050, 0.000, -0.05, -0.0015, 0.0024, -0.0033, -0.1479,  0.255,  0.328,  0.184,   0, 0.088, -0.194,  0.061, 0.760, 0.520, 0.47, 0.36, 0.747, 0.501, 0.54, 0.63

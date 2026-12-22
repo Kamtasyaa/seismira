@@ -204,7 +204,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pygmm_ile_ayni() {
+    fn matches_pygmm() {
         let csv = include_str!("../../../data/test/as16_ref.csv");
         let mut n = 0;
         for line in csv.lines().skip(1) {
@@ -232,7 +232,7 @@ mod tests {
     /// `scripts/gen_duration_sub_ref.py`): interface and intraslab (RS/SS/NS),
     /// M 4–9, Rrup 5–500 km, Vs30 150–1200.
     #[test]
-    fn bahrampouri_openquake_ile_ayni() {
+    fn bahrampouri_matches_openquake() {
         use crate::gmpe::psbah20::EventType;
         let csv = include_str!("../../../data/test/duration_sub_ref.csv");
         let mut n = 0;
@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn dalma_batma_suresi_kabuktan_uzun_ve_m9_gercekci() {
+    fn subduction_duration_longer_than_crustal_and_m9_realistic() {
         use crate::gmpe::psbah20::EventType;
         let rs = FaultType::Reverse;
         // Main finding of the paper: at the same M and distance, subduction
@@ -284,7 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn buyukluk_ve_mesafeyle_artar() {
+    fn increases_with_magnitude_and_distance() {
         let ss = FaultType::StrikeSlip;
         let small = d595(5.5, 20.0, 400.0, ss).0;
         let big = d595(7.5, 20.0, 400.0, ss).0;

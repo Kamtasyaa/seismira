@@ -593,14 +593,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ad_normallesir() {
+    fn name_is_normalized() {
         assert_eq!(norm("Ciudad de México"), "ciudaddemexico");
         assert_eq!(norm("Khorāsān-e Raẕavī"), "khorasanerazavi");
         assert_eq!(norm("Talo'fo'fo"), "talofofo");
     }
 
     #[test]
-    fn bina_egrisi_agirlikli_toplam() {
+    fn building_curve_weighted_sum() {
         let s = VulnFunction {
             name: "X/H:1/RES".into(),
             imt: FragImt::Pga,
@@ -631,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn zafiyet_xml_okunur() {
+    fn vulnerability_xml_is_read() {
         let xml = r#"<vulnerabilityModel>
 <vulnerabilityFunction id="A/B/H:1" dist="BT">
 <imls imt="SA(0.3)" > 0.05 0.1 0.2 </imls>
@@ -653,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn ulke_kodu() {
+    fn country_code_check() {
         assert_eq!(country_code("JP-23"), Some(*b"JP"));
         assert_eq!(country_code("XKX"), None);
     }

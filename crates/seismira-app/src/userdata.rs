@@ -439,7 +439,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn geojson_fay_izi() {
+    fn geojson_fault_trace() {
         let fc = r#"{"type":"FeatureCollection","features":[
           {"type":"Feature","geometry":{"type":"LineString","coordinates":[[36.0,36.5],[36.5,37.0]]}},
           {"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[
@@ -461,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn cok_noktali_iz_indirgenir() {
+    fn many_point_trace_is_reduced() {
         // Slightly curved line with 100 points → 32 points, the ends are kept.
         let pts: Vec<(f64, f64)> = (0..100)
             .map(|i| {
@@ -476,7 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn envanter_csv() {
+    fn inventory_csv() {
         let csv =
             "lon,lat,buildings,name\n36.2,36.2,120,Okul\n36.3,36.3,x,Bozuk\n\n36.4,36.4,80,\n";
         let inv = parse_inventory(csv).unwrap();
@@ -499,7 +499,7 @@ mod tests {
     /// `SEISMIRA_TEST_VS30=<path>` is given it is read and its summary is
     /// printed.
     #[test]
-    fn dis_geotiff_ortam_degiskeniyle() {
+    fn external_geotiff_from_environment_variable() {
         let Some(p) = std::env::var_os("SEISMIRA_TEST_VS30") else {
             return;
         };
@@ -517,7 +517,7 @@ mod tests {
     /// Reading a small hand-written GeoTIFF (with the writer in
     /// [`crate::export`]).
     #[test]
-    fn geotiff_vs30_okunur() {
+    fn geotiff_vs30_is_read() {
         let dir = std::env::temp_dir().join(format!("seismira-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vs30.tif");

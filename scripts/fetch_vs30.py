@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""USGS Küresel Vs30 Mozaiği (2026) ham dosyalarını SHA256 ile doğrular.
+"""Verifies the raw files of the USGS Global Vs30 Mosaic (2026) with SHA256.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     python3 scripts/fetch_vs30.py
 
-ScienceBase betik indirmelerini engelliyor (HTTP 403, 2026-11-14), bu
-yüzden dosyalar bir kez tarayıcıdan indirilir. Eksik ya da farklıysa bu
-betik ne yapılacağını yazar ve hata koduyla çıkar.
-Lisans: CC0 1.0 (doi:10.5066/P1NV6UNM, 2026-11-14 kontrol edildi).
+ScienceBase blocks downloads by scripts (HTTP 403, 2026-11-14), so the files are
+downloaded once with a browser. If they are missing or different this script
+prints what to do and exits with an error code.
+Licence: CC0 1.0 (doi:10.5066/P1NV6UNM, checked 2026-11-14).
 """
 
 import hashlib

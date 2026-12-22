@@ -669,7 +669,7 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   kararı yukarıda. Atıf pencerede (real-credit-kandilli).
 - Büyüklük: Mw, yoksa ML, yoksa MD (tür listede gösterilir; Mw değilse
   "yaklaşık Mw" uyarısı). Moment tensörü yok: fay düzlemi varsayılan.
-- Denendi: 500 deprem okundu (`realquakes::kandilli_canli`, ağ ister).
+- Denendi: 500 deprem okundu (`realquakes::kandilli_live`, ağ ister).
 
 ## Gerçek depremler: Kandilli tarihsel katalog (2026-12-03)
 
@@ -689,8 +689,8 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   M ≥ 4,5 ~39 s (4609 deprem, 580 kB). Zaman aşımı 150 s; en çok 5000
   deprem listelenir (en yeniler), liste yalnız görünen satırları çizer.
 - Katalog 2–3 ay gecikmeli; son depremler için "Kandilli" (lst0.asp).
-- Testler: `kandilli_katalog_satirlari` (gerçek satırlar, 1939 Erzincan
-  Ms, 1999 İzmit Mw, MD yedeği), `kandilli_katalog_canli` (ağ, elle).
+- Testler: `kandilli_catalog_rows` (gerçek satırlar, 1939 Erzincan
+  Ms, 1999 İzmit Mw, MD yedeği), `kandilli_catalog_live` (ağ, elle).
 - Önbellek ve bekleme göstergesi (2026-12-04): yanıt (UTF-8 HTML) uygulama
   durum klasörüne `cache/kandilli/m<10×M>_<yıl>_<yıl>.html` adıyla yazılır
   (Linux ~/.local/share/seismira). Yeni arama, onu kapsayan (eşik ≤, yıl
@@ -700,4 +700,4 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   eskisi 30 gün; süresi geçen dosya silinir. Pencerede "Önbellekten (…
   alındı)" + "Yeniden getir"; beklerken geçen saniye + "İptal" (istek
   kesilmez, yanıt yok sayılır). Canlı deneme: sunucu 36,9 s, önbellek
-  < 1 ms (`kandilli_katalog_canli`); kurallar `katalog_onbellegi_*`.
+  < 1 ms (`kandilli_catalog_live`); kurallar `catalog_cache_*`.

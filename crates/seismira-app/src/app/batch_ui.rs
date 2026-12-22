@@ -536,7 +536,7 @@ mod tests {
     /// is blocked by the validity check (2026-11-27: a vertex near the end
     /// produced a segment shorter than 1 km and dropped Mw 6.5 and 6.75).
     #[test]
-    fn hazir_senaryolarda_uye_engellenmez() {
+    fn no_member_blocked_in_built_in_scenarios() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/scenarios/scenarios.json"

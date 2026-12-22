@@ -238,7 +238,7 @@ mod tests {
     /// In the light theme text and weak text are AA (≥ 4.5:1) on the panel /
     /// window; the darkened warning colours are ≥ 4.5:1 on the panel.
     #[test]
-    fn acik_tema_kontrast() {
+    fn light_theme_contrast() {
         let panel = Color32::from_rgb(0xF4, 0xF5, 0xF7);
         let window = Color32::from_rgb(0xFB, 0xFB, 0xFC);
         for bg in [panel, window] {

@@ -63,7 +63,7 @@ formülüyle hesaplandı, egui 0.37 koyu tema değerleri kaynağından).
   gerekmez); menüler egui + AccessKit (eframe `accesskit` özelliği açık).
   Harita gezinmesi fare / dokunmatik ister (bilinen sınır).
 - Yazı boyutu: eframe Ctrl + / Ctrl − ile yakınlaştırma (varsayılan açık).
-- Test: `shindo_style::tests::kutu_yazilari_okunur` (tüm Shindo ve MMI
+- Test: `shindo_style::tests::box_text_is_readable` (tüm Shindo ve MMI
   kutularında ≥ 4,5:1).
 - Ekran görüntüsüyle kontrol: YAPILMADI (ekran kilitliydi), sonra.
 
@@ -778,8 +778,8 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   değiştirmez) ve menüyü açar. Haritada (arka plan katmanı) sağ tık
   haritaya aittir; harita üstündeki kart ve pencereler hariç tutulmaz.
   Seçim yokken sağ tık eskisi gibi (yalnızca girdi kutularında menü).
-  kittest `etiket_secimi_sag_tik` (tıklanabilir bildirim satırı içinde).
-- Doğrulama (2026-11-27): kittest `kopyala_menuden` / `yapistir_menuden`
+  kittest `label_selection_right_click` (tıklanabilir bildirim satırı içinde).
+- Doğrulama (2026-11-27): kittest `copy_from_menu` / `paste_from_menu`
   (menü → Copy / Paste olayı → pano / değer); gerçek Wayland oturumunda
   `SEISMIRA_CLIPTEST=1` panoya yazıp RequestPaste ile geri okudu
   (smithay; arboard GNOME'da data-control olmadığı için X11'e düşüyor,
@@ -817,7 +817,7 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   (`map_ink`: fay, iz, uyarı sınırı; koyuda beyaz, açıkta koyu gri),
   sınır hâlesi, model sınırı, panelde renkli metin (`readable` / `on_panel`:
   açıkta ×0,55 koyulaştırma; uyarı, engel, bildirim renkleri).
-- Erişilebilirlik (WCAG 2.2 AA, test `acik_tema_kontrast`): açıkta metin gri
+- Erişilebilirlik (WCAG 2.2 AA, test `light_theme_contrast`): açıkta metin gri
   30, soluk metin gri 90 panel / pencerede ≥ 4,5:1; koyulaştırılmış uyarı
   renkleri panelde ≥ 4,5:1. Shindo kutu kenarı kara rengine göre seçilir
   (açık temada Shindo 1 kutusu da kenarlı).

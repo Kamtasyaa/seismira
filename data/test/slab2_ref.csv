@@ -1,4 +1,4 @@
-# Slab2 ham düğüm değerleri (scripts/gen_slab2.py): zon, boylam, enlem, derinlik km, eğim, doğrultu
+# Slab2 raw node values (scripts/gen_slab2.py): zone, longitude, latitude, depth km, dip, strike
 zone,lon,lat,depth_km,dip,strike
 alu,211.7500,58.6000,15.3075,3.0389,219.8789
 alu,178.0500,51.6000,47.4066,38.9046,284.3513

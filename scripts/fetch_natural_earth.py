@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Natural Earth v5.1.2 vektör katmanlarını indirir ve SHA256 ile doğrular.
+"""Downloads the Natural Earth v5.1.2 vector layers and verifies them with SHA256.
 
-Kullanım (depo kökünden):
-    python3 scripts/fetch_natural_earth.py           # eksikleri indir, doğrula
-    python3 scripts/fetch_natural_earth.py --check   # yalnızca doğrula
+Usage (from the repository root):
+    python3 scripts/fetch_natural_earth.py           # download the missing ones, verify
+    python3 scripts/fetch_natural_earth.py --check   # verify only
 
-Ham veri depoya girmez (data/raw/ .gitignore'da). İşlenmiş harita dosyaları
-seismira-data aracıyla üretilir (bkz. docs/veri.md).
-Lisans: kamu malı (https://www.naturalearthdata.com/about/terms-of-use/,
-2026-11-14 kontrol edildi).
+The raw data does not go into the repository (data/raw/ is in .gitignore). The
+processed map files are produced with the seismira-data tool (see docs/veri.md).
+Licence: public domain (https://www.naturalearthdata.com/about/terms-of-use/,
+checked 2026-11-14).
 """
 
 import hashlib
@@ -20,7 +20,7 @@ VERSION = "v5.1.2"
 BASE = f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/{VERSION}"
 DEST = pathlib.Path(__file__).resolve().parent.parent / "data" / "raw" / "natural-earth" / VERSION
 
-# (dosya adı, depodaki yol, sha256)
+# (file name, path in the repository, sha256)
 FILES = [
     ("ne_10m_admin_0_boundary_lines_land.dbf", "10m_physical/ne_10m_admin_0_boundary_lines_land.dbf", "103d9b00b684b0380d8ded830d24a1406ed28cbb6c1f4dc3df21c50cac615403"),
     ("ne_10m_admin_0_boundary_lines_land.prj", "10m_physical/ne_10m_admin_0_boundary_lines_land.prj", "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4"),

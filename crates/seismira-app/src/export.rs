@@ -144,7 +144,7 @@ mod tests {
 
     /// Read back with the `tiff` crate; the position tags are correct.
     #[test]
-    fn geotiff_geri_okunur() {
+    fn geotiff_reads_back() {
         use tiff::decoder::{Decoder, DecodingResult};
         use tiff::tags::Tag;
         let dir = std::env::temp_dir().join(format!("seismira-exp-{}", std::process::id()));
@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn csv_tirnak() {
+    fn csv_quoting() {
         assert_eq!(csv_field("Adana"), "Adana");
         assert_eq!(csv_field("Kafr Lāhā, Hama"), "\"Kafr Lāhā, Hama\"");
         assert_eq!(csv_field("a\"b"), "\"a\"\"b\"");

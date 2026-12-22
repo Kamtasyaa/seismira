@@ -825,7 +825,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn zaman_damgasi_bicimi() {
+    fn timestamp_format() {
         let s = timestamp();
         assert_eq!(s.len(), 15, "{s}");
         assert!(s.starts_with("20"), "{s}");

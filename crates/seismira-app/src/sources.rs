@@ -107,7 +107,7 @@ mod tests {
     /// The SOURCES.toml in the repository is read; the ids are unique,
     /// validation records are filtered out, the URLs are http(s).
     #[test]
-    fn depodaki_kaynaklar_okunur() {
+    fn repository_sources_are_read() {
         let path = std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/SOURCES.toml"

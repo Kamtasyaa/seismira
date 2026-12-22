@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
-"""GLiM (Hartmann & Moosdorf 2012) litoloji vektörü → Vs30 ızgarası (30″).
+"""GLiM (Hartmann & Moosdorf 2012) lithology vector → Vs30 grid (30″).
 
-Kullanım (depo kökünden; .venv'de pyogrio, shapely, pyproj, rasterio):
+Usage (from the repository root; pyogrio, shapely, pyproj, rasterio in .venv):
     .venv/bin/python -I scripts/gen_glim.py
 
-Girdi: data/raw/glim/LiMW_GIS_2015.gdb.zip (Hamburg Üniversitesi GLiM
-sayfasındaki Dropbox bağlantısı, "LiMW_GIS 2015.gdb.zip", 1 138 691 332 B,
-SHA256 aşağıda), açılmış hali data/raw/glim/unz/. Katman GLiM_export,
-1 235 259 çokgen, World Eckert IV. `xx` alanı üst sınıf (16 sınıf; Jessee
-2018'in kullandığı düzey).
+Input: data/raw/glim/LiMW_GIS_2015.gdb.zip (the Dropbox link on the GLiM page of
+the University of Hamburg, "LiMW_GIS 2015.gdb.zip", 1,138,691,332 B, SHA256
+below), extracted to data/raw/glim/unz/. Layer GLiM_export, 1,235,259 polygons,
+World Eckert IV. The `xx` field is the top-level class (16 classes; the level
+used by Jessee 2018).
 
-LİSANS: vektör sürümün lisans metni BULUNAMADI (docs/veri.md); izin
-istendi. Çıktı yalnızca yerelde geliştirme/doğrulama içindir, pakete ve
-depoya girmez.
+LICENCE: the licence text of the vector version was NOT FOUND (docs/veri.md);
+permission was requested. The output is only for local development/validation and
+does not go into the package or the repository.
 
-Rasterleme: hücre MERKEZİ çokgenin içindeyse o sınıf (rasterio
-all_touched=False; USGS'in kategorik katmanlar için kullandığı en yakın
-komşu örneklemesine karşılık gelir). Izgara: 180°B, 84°K köşeli,
-43200 × 16800, 30″ (Vs30 ızgarası).
+Rasterization: a cell takes the class whose polygon contains its CENTRE (rasterio
+all_touched=False; corresponds to the nearest neighbour sampling USGS uses for
+categorical layers). Grid: corner at 180°W, 84°N, 43200 × 16800, 30″ (the Vs30
+grid).
 
-Çıktı: data/raw/glim/glim_vs30grid.u8, ham u8, satırlar kuzeyden güneye.
-Kod = seismira-core `jessee2018::GLIM_CLASSES` sırası (1 ev … 16 wb),
-0 = çokgen yok.
+Output: data/raw/glim/glim_vs30grid.u8, raw u8, rows from north to south.
+Code = the order of `jessee2018::GLIM_CLASSES` in seismira-core (1 ev … 16 wb),
+0 = no polygon.
 """
 
 import hashlib
@@ -46,7 +46,7 @@ CLASSES = ["ev", "ig", "mt", "nd", "pa", "pb", "pi", "py", "sc", "sm", "ss",
            "su", "va", "vb", "vi", "wb"]
 WEST, NORTH, CELL, W, H = -180.0, 84.0, 1.0 / 120.0, 43200, 16800
 LAYER = "GLiM_export"
-BATCH = 50_000  # çokgen/parça; tepe bellek ~2–3 GB
+BATCH = 50_000  # polygons/chunk; peak memory ~2–3 GB
 
 
 def sha256(p):
@@ -67,9 +67,9 @@ def main():
     tr = pyproj.Transformer.from_crs(info["crs"], "EPSG:4326", always_xy=True)
     out = np.zeros((H, W), dtype=np.uint8)
     unknown = 0
-    # Bellek: 1,2 milyon çokgen tek seferde okunursa 16 GB RAM yetmiyor
-    # (2026-11-22 OOM). Parça parça okunur, her parça doğrudan `out`a yakılır.
-    # Çokgenler örtüşmediği için sıra sonucu değiştirmez.
+    # Memory: reading 1.2 million polygons at once does not fit in 16 GB of RAM
+    # (2026-11-22 OOM). Read in chunks, each burned directly into `out`. Since the
+    # polygons do not overlap the order does not change the result.
     for k0 in range(0, n, BATCH):
         _, _, geom, (xx,) = pyogrio.raw.read(
             str(GDB), layer=LAYER, columns=["xx"], skip_features=k0, max_features=BATCH

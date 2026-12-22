@@ -1555,7 +1555,7 @@ mod tests {
     /// (regions, ESRM20, ak135); the USGS Vs30 map is not used (it is not in
     /// the repository).
     #[test]
-    fn kullanici_verisi_hesaba_girer() {
+    fn user_data_enters_computation() {
         use crate::userdata::{Inventory, InventoryPoint, UserVs30};
         let data = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
         let tt = Arc::new(TravelTimes::load(&data.join("traveltime/ak135.ttt")).unwrap());
@@ -1689,7 +1689,7 @@ mod tests {
     }
 
     #[test]
-    fn bolge_toplami_yerlesim_hucrelerini_sayar() {
+    fn region_total_counts_built_up_cells() {
         let (g, d, ids) = fixture();
         let cov = vec![0.5_f32; 4];
         let r = ground_by_region([&cov, &cov, &cov], 0.01, &g, &d, 1, &ids);
@@ -1706,7 +1706,7 @@ mod tests {
     }
 
     #[test]
-    fn kutu_bolgesi_yerlesim_bitini_tasimaz() {
+    fn box_region_drops_built_up_bit() {
         let (g, d, ids) = fixture();
         let mut cov = vec![0.1_f32; 4];
         cov[0] = 0.9; // highest coverage in the built-up cell

@@ -1,6 +1,6 @@
-# Campbell & Bozorgnia (2014) katsayıları. Kaynak: USGS nshmp-lib (CC0 / ABD kamu malı),
-# src/main/resources/gmm/coeffs/CB14.csv, main dalı, 2026-11-24'te alındı (SHA256 4d7ee5c1…).
-# Değiştirilmedi. pygmm 0.9.1 (makale tablosu) ile karşılaştırması: data/test/cb14_ref.csv
+# Campbell & Bozorgnia (2014) coefficients. Source: USGS nshmp-lib (CC0 / US public domain),
+# src/main/resources/gmm/coeffs/CB14.csv, main branch, retrieved 2026-11-24 (SHA256 4d7ee5c1…).
+# Not modified. pygmm 0.9.1 (paper table) comparison: data/test/cb14_ref.csv
 T,         c0,    c1,     c2,     c3,     c4,     c5,    c6,    c7, c8,     c9,   c10,    c11,    c12,   c13,     c14,    c15,   c16,     c17,    c18,     c19,     c20, Dc20_CA, Dc20_JP, Dc20_CH,    a2,    h1,    h2,     h3, h4,     h5,     h6,   k1,     k2,    k3,    c,    n,  phi1,  phi2,  tau1,  tau2, phi_lnaf,  phiC,   rho, slope_cy
 0.01,  -4.365, 0.977,  0.533, -1.485, -0.499, -2.773, 0.248, 6.753,  0, -0.214, 0.720,  1.094,  2.191, 1.416, -0.0070, -0.207, 0.390,  0.0981, 0.0334, 0.00755, -0.0055,       0, -0.0035,  0.0036, 0.168, 0.242, 1.471, -0.714,  1, -0.336, -0.270,  865, -1.186, 1.839, 1.88, 1.18, 0.734, 0.492, 0.404, 0.325,      0.3, 0.166, 1.000,    0.390
 0.02,  -4.348, 0.976,  0.549, -1.488, -0.501, -2.772, 0.247, 6.502,  0, -0.208, 0.730,  1.149,  2.189, 1.453, -0.0167, -0.199, 0.387,  0.1009, 0.0327, 0.00759, -0.0055,       0, -0.0035,  0.0036, 0.166, 0.244, 1.467, -0.711,  1, -0.339, -0.263,  865, -1.219, 1.840, 1.88, 1.18, 0.738, 0.496, 0.417, 0.326,      0.3, 0.166, 0.998,    0.387

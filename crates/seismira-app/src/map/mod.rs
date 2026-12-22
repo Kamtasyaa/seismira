@@ -927,7 +927,7 @@ mod shader_tests {
     /// etc. should be caught without a GPU, in CI; on 2026-11-30 the field name
     /// `smooth` only panicked at run time).
     #[test]
-    fn wgsl_gecerli() {
+    fn wgsl_is_valid() {
         for (name, src) in [
             ("map.wgsl", include_str!("map.wgsl")),
             ("grid.wgsl", include_str!("grid.wgsl")),

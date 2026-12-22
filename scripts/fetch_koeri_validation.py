@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
-"""Kandilli (KOERI) ivme kayıtlarından istasyon PGV'si (doğrulama için).
+"""Station PGV from Kandilli (KOERI) acceleration records (for validation).
 
-Kaynak: Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma
-Enstitüsü (KOERI), KO ağı; KOERI-EIDA FDSN web servisleri
-(http://eida.koeri.boun.edu.tr/fdsnws/, kimlik gerektirmez). Kullanım
-koşulu: "verilerimiz tüm kullanıcılara açıktır, üniversitemizi referans
-vererek kullanabilirsiniz" (e-posta yanıtı 2026-11-30, docs/veri.md).
+Source: Boğaziçi University Kandilli Observatory and Earthquake Research
+Institute (KOERI), KO network; KOERI-EIDA FDSN web services
+(http://eida.koeri.boun.edu.tr/fdsnws/, no credentials needed). Terms of use:
+"verilerimiz tüm kullanıcılara açıktır, üniversitemizi referans vererek
+kullanabilirsiniz" (the data is open to all users with a reference to the
+university; e-mail reply 2026-11-30, docs/veri.md).
 
-Hazır senaryonun zamanı ve merkez üssü data/scenarios/scenarios.json'dan
-okunur. Merkez üssüne en çok --radius-km uzaklıktaki, ivmeölçer kanalı
-(HN?) olan KO istasyonlarının kaydı indirilir (deprem − 30 s … + 300 s),
-alet tepkisi çıkarılır (hıza, ön süzgeç 0,05–0,1 / 40–45 Hz), her yatay
-bileşenin tepe değeri (PGV, cm/s; PGA, cm/s²) alınır.
+The time and epicentre of the built-in scenario are read from
+data/scenarios/scenarios.json. The records of the KO stations with an
+accelerometer channel (HN?) at most --radius-km from the epicentre are
+downloaded (origin time − 30 s … + 300 s), the instrument response is removed
+(to velocity, prefilter 0.05–0.1 / 40–45 Hz) and the peak of each horizontal
+component is taken (PGV, cm/s; PGA, cm/s²).
 
-Çıktılar:
-- data/raw/validation/koeri/<id>/*.mseed, stations.xml (ham, depoya girmez)
-- data/validation/<id>/koeri_stationlist.json: ShakeMap stationlist
-  biçiminde (yalnızca seismira-data validate-shakemap'in okuduğu alanlar;
-  Vs30 ve ShakeMap mesafeleri YOK → A yok, B = C, --vs30 gerekir)
-- data/validation/<id>/koeri_pgv.csv: istasyon başına değerler
+Outputs:
+- data/raw/validation/koeri/<id>/*.mseed, stations.xml (raw, not in the repository)
+- data/validation/<id>/koeri_stationlist.json: in the ShakeMap stationlist
+  format (only the fields read by seismira-data validate-shakemap; NO Vs30 and
+  ShakeMap distances → no A, B = C, --vs30 is required)
+- data/validation/<id>/koeri_pgv.csv: values per station
 
-Elenenler (çıktıda sayılır): iki yatay bileşeni olmayan, pencereyi tam
-kapsamayan (boşluklu) kayıtlar, tepkisi bulunamayanlar.
+Excluded (counted in the output): records without two horizontal components,
+records that do not cover the window completely (gaps), records without a
+response.
 
-Kullanım (depo kökünden):
+Usage (from the repository root):
     .venv/bin/python -I scripts/fetch_koeri_validation.py kahramanmaras2023
     .venv/bin/python -I scripts/fetch_koeri_validation.py <id> --radius-km 300
 """
@@ -94,13 +97,13 @@ def main() -> int:
         if not path.exists():
             try:
                 st = client.get_waveforms(net, sta.code, "*", "HN?", t0 - BEFORE_S, t0 + AFTER_S)
-            except Exception as e:  # FDSN 204 (veri yok) dahil
+            except Exception as e:  # including FDSN 204 (no data)
                 print(f"  {sta.code}: indirilemedi ({type(e).__name__})")
                 dropped["indirilemedi"] += 1
                 continue
             st.write(str(path), format="MSEED")
         st = read(str(path))
-        # Birden çok konum kodu varsa ilk tam üçlü (ya da yatay ikili).
+        # If there are several location codes, the first complete triplet (or horizontal pair).
         st.merge(method=0)
         locs = sorted({tr.stats.location for tr in st})
         chosen = None

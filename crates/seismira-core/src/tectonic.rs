@@ -71,7 +71,7 @@ mod tests {
     }
 
     #[test]
-    fn icerde_disarda_delik() {
+    fn inside_outside_hole() {
         let s = StableRegions::new(vec![
             square(0.0, 0.0, 10.0, 10.0, false),
             square(4.0, 4.0, 6.0, 6.0, true),
@@ -84,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn yalnizca_sig_kabukta_uyarir() {
+    fn warns_only_in_shallow_crust() {
         let s = StableRegions::new(vec![square(0.0, 0.0, 10.0, 10.0, false)]);
         let mut q = Quake::new((2.0, 2.0));
         let mut out = Vec::new();
@@ -104,7 +104,7 @@ mod tests {
     /// The file in the repository (data/regions/stable.sout, STREC): known
     /// stable continental earthquakes are inside, active regions outside.
     #[test]
-    fn strec_dosyasi() {
+    fn strec_file() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/regions/stable.sout"

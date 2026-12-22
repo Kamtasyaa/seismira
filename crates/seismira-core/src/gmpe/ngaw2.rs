@@ -272,7 +272,7 @@ mod tests {
     /// The average is the ln mean of the individual model predictions; σ cannot
     /// be smaller than the smallest model σ.
     #[test]
-    fn esit_agirlikli_ortalama() {
+    fn equal_weight_mean() {
         let i = input();
         for imt in [Imt::Pga, Imt::Pgv, Imt::Sa(0.3), Imt::Sa(1.0)] {
             let each: Vec<LnMotion> = MODELS[..4]
@@ -292,7 +292,7 @@ mod tests {
     /// (≤ 7) is absent and CB14 (≤ 7.5) is present; with the hypocentre at 25
     /// km CB14 is absent.
     #[test]
-    fn aralik_disi_model_duser() {
+    fn out_of_range_model_is_dropped() {
         let i = Input {
             mw: 7.5,
             fault: FaultType::Normal,
@@ -324,7 +324,7 @@ mod tests {
 
     /// At Vs30 1500, ASK14 takes part clamped to 1000.
     #[test]
-    fn ask14_vs30_cekilir() {
+    fn ask14_vs30_is_clamped() {
         let i = Input {
             vs30: 1400.0,
             ..input()
@@ -335,7 +335,7 @@ mod tests {
     /// Weights: full weight on one model gives that model; adding ASB14 shifts
     /// the average by its weight; beyond 200 km ASB14 drops out.
     #[test]
-    fn agirliklar() {
+    fn weights_check() {
         let base = input();
         let only = |m: Model| {
             let mut w = Weights([0.0; 5]);

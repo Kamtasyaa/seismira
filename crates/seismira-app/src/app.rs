@@ -2946,7 +2946,7 @@ mod tests {
     use egui_kittest::Harness;
 
     #[test]
-    fn bolge_gorseli_en_az_bir_saniye_kalir() {
+    fn region_visual_stays_at_least_one_second() {
         let at = |stage, since| Shown { stage, since };
         // Quiet goes to the warning at once (the quiet phase does not wait).
         let s = advance_shown(at(0, 10.0), 3, true, 10.0, true);
@@ -2975,7 +2975,7 @@ mod tests {
     /// CI.
     #[test]
     #[ignore]
-    fn ekran_goruntusu() {
+    fn screenshot_images() {
         let out = PathBuf::from(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../target/screenshots"
@@ -3045,7 +3045,7 @@ mod damage_fmt_tests {
     use super::*;
 
     #[test]
-    fn sayi_ve_yuzde_bicimi() {
+    fn number_and_percent_format() {
         assert_eq!(fmt_count(Lang::Tr, 12_345.0), "12.000");
         assert_eq!(fmt_count(Lang::En, 1_234_567.0), "1,200,000");
         assert_eq!(fmt_count(Lang::Tr, 87.4), "87");

@@ -223,7 +223,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ic_nokta() {
+    fn inner_point() {
         // Concave "U": the centroid falls in the gap, the sample grid finds a
         // point inside.
         let u = [
