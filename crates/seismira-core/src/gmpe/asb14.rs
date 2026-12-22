@@ -1,75 +1,77 @@
-//! Akkar, Sandıkkaya & Bommer (2014) Avrupa ve Orta Doğu sığ kabuk modeli
-//! (ASB14), Rjb sürümü.
+//! Akkar, Sandıkkaya & Bommer (2014) shallow crustal model for Europe and the
+//! Middle East (ASB14), Rjb version.
 //!
-//! Künye: Akkar, S., Sandıkkaya, M.A. & Bommer, J.J. (2014). Empirical
+//! Reference: Akkar, S., Sandıkkaya, M.A. & Bommer, J.J. (2014). Empirical
 //! ground-motion models for point- and extended-source crustal earthquake
-//! scenarios in Europe and the Middle East. Bulletin of Earthquake
-//! Engineering 12(1), 359–387. doi:10.1007/s10518-013-9461-4
+//! scenarios in Europe and the Middle East. Bulletin of Earthquake Engineering
+//! 12(1), 359–387. doi:10.1007/s10518-013-9461-4
 //!
-//! Denklemler: Eş. (1)–(3), kabul edilmiş metin (Imperial College Spiral
-//! deposu, sha256 9a2fe3a4…; `data/raw/refs/asb14/`):
+//! Equations: Eqs. (1)–(3), accepted manuscript (Imperial College Spiral
+//! repository, sha256 9a2fe3a4…; `data/raw/refs/asb14/`):
 //!
 //! ```text
 //! ln Y    = ln Y_ref(Mw, Rjb, SoF) + ln S(Vs30, PGA_ref)
 //! ln Y_ref = a1 + a2·(Mw − c1) + a3·(8.5 − Mw)² + [a4 + a5·(Mw − c1)]·ln√(Rjb² + a6²)
 //!            + a8·F_N + a9·F_R                                   (Mw ≤ c1)
-//!          (Mw > c1 ise a2 yerine a7)
+//!          (a7 instead of a2 if Mw > c1)
 //! ln S = b1·ln(Vs30/Vref) + b2·ln[(PGA_ref + c·(Vs30/Vref)ⁿ) / ((PGA_ref + c)·(Vs30/Vref)ⁿ)]
 //!                                                                 (Vs30 ≤ Vref)
 //!      = b1·ln(min(Vs30, Vcon)/Vref)                              (Vs30 > Vref)
 //! ```
-//! Vref = 750 m/s, Vcon = 1000 m/s; PGA_ref (g), Eş. (2)'nin PGA satırıyla.
+//! Vref = 750 m/s, Vcon = 1000 m/s; PGA_ref (g) from the PGA row of Eq. (2).
 //!
-//! Katsayılar: yazarların elektronik eki (62 periyot, 0,01–4 s), pygmm 0.9.1
-//! veri dosyası üzerinden; makalenin Tablo 3 ve Tablo 4.a'sıyla ortak 20
-//! satırda birebir aynı (`scripts/gen_asb14.py` denetler). Düzeltme notu
-//! (Erratum, BEE 12, 389–390, doi:10.1007/s10518-013-9508-6; okundu
-//! 2026-11-27, `data/raw/refs/asb14/erratum.pdf`): yalnızca basılı Eş. (2)'deki
-//! fazladan "+S" terimi silinmeli; "elektronik ekteki Excel ve Matlab
-//! araçlarında bu hata yok". Buradaki Eş. (2) düzeltilmiş hal; katsayı
-//! düzeltmesi yok.
+//! Coefficients: the authors' electronic supplement (62 periods, 0.01–4 s), via
+//! the pygmm 0.9.1 data file; identical to Table 3 and Table 4.a of the paper
+//! in the 20 rows they share (checked by `scripts/gen_asb14.py`). Erratum (BEE
+//! 12, 389–390, doi:10.1007/s10518-013-9508-6; read 2026-11-27,
+//! `data/raw/refs/asb14/erratum.pdf`): only the extra "+S" term in the printed
+//! Eq. (2) must be deleted; the Excel and Matlab tools in the electronic
+//! supplement do not have this error. Eq. (2) here is the corrected form; there
+//! is no coefficient correction.
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: makale geometrik ortalama (GM_AR, kaydedildiği yönde) verir.
-//!   Diğer modellerle aynı tanıma getirmek için Boore & Kishida (2017)
-//!   ln(RotD50/GM_AR) oranı eklenir (ShakeMap'in "smooth" katsayıları,
-//!   USGS kamu malı; PGA'da ≈ +%1, PGV'de ≈ +%2). Oranın σ'sı GMPE σ'sıyla
-//!   karesel toplanır (ShakeMap `convertSigmasOnce` kuralı, component.rs).
-//! - Standart sapma büyüklükten ve mesafeden bağımsızdır (Tablo 4.a).
-//! - Geçerlilik (makale "Discussion and Conclusions"): Mw 4–8, odak
-//!   derinliği ≤ 30 km, Rjb ≤ 200 km ("dikkatle ötesine uzatılabilir";
-//!   biz uzatmıyoruz), Vs30 150–1200 m/s. SA periyodu 0,01–4 s. Sınır
-//!   dışı `None`.
-//! - Yönelim ve tavan bloğu terimi yoktur.
+//! Scope and choices:
+//! - Component: the paper gives the geometric mean (GM_AR, as recorded). To
+//!   bring it to the same definition as the other models, the Boore & Kishida
+//!   (2017) ratio ln(RotD50/GM_AR) is added (ShakeMap's "smooth" coefficients,
+//!   USGS public domain; ≈ +1% for PGA, ≈ +2% for PGV). The σ of the ratio is
+//!   added to the GMPE σ in quadrature (ShakeMap's `convertSigmasOnce` rule,
+//!   component.rs).
+//! - The standard deviation does not depend on magnitude or distance (Table
+//!   4.a).
+//! - Validity (paper, "Discussion and Conclusions"): Mw 4–8, hypocentre depth ≤
+//!   30 km, Rjb ≤ 200 km (the paper allows careful extension beyond; we do not
+//!   extend), Vs30 150–1200 m/s. SA period 0.01–4 s. Outside the limits `None`.
+//! - There is no directivity or hanging wall term.
 
 use super::{Imt, LnMotion};
 use crate::quake::FaultType;
 use std::sync::LazyLock;
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fayın yüzey izdüşümüne en kısa yatay mesafe (km).
+    /// Shortest horizontal distance to the surface projection of the fault
+    /// (km).
     pub rjb: f64,
-    /// Kırılmaya en kısa mesafe (km); yalnızca bileşen oranı için.
+    /// Shortest distance to the rupture (km); only for the component ratio.
     pub rrup: f64,
-    /// Odak derinliği (km).
+    /// Hypocentre depth (km).
     pub zhyp: f64,
     pub fault: FaultType,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
 }
 
-/// Modelin mesafe sınırı (km, Rjb).
+/// Distance limit of the model (km, Rjb).
 pub const MAX_RJB_KM: f64 = 200.0;
-/// Odak derinliği sınırı (km).
+/// Hypocentre depth limit (km).
 pub const MAX_ZHYP_KM: f64 = 30.0;
-/// Vs30 geçerlilik aralığı (m/s), uçlar dahil.
+/// Vs30 validity range (m/s), ends included.
 pub const VS30_MIN: f64 = 150.0;
 pub const VS30_MAX: f64 = 1200.0;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi?
+/// Is it within the published validity range of the model?
 pub fn in_range(i: &Input) -> bool {
     (4.0..=8.0).contains(&i.mw)
         && (0.0..=MAX_RJB_KM).contains(&i.rjb)
@@ -96,11 +98,11 @@ struct Coeffs {
     n: f64,
     b1: f64,
     b2: f64,
-    #[cfg_attr(not(test), allow(dead_code))] // yalnızca tablo testi
+    #[cfg_attr(not(test), allow(dead_code))] // table test only
     phi: f64,
     tau: f64,
     sigma: f64,
-    /// Boore & Kishida (2017) ln(RotD50/GM_AR) katsayıları.
+    /// Boore & Kishida (2017) ln(RotD50/GM_AR) coefficients.
     bk_c0: f64,
     bk_r1: f64,
     bk_m1: f64,
@@ -111,7 +113,7 @@ struct Coeffs {
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
@@ -208,7 +210,7 @@ fn parse(csv: &str) -> Table {
     }
 }
 
-/// Referans kaya (Vs30 = 750 m/s) tahmini, Eş. (2).
+/// Prediction for reference rock (Vs30 = 750 m/s), Eq. (2).
 fn ln_ref(c: &Coeffs, i: &Input) -> f64 {
     let m = i.mw;
     let lin = if m <= c.c1 { c.a2 } else { c.a7 };
@@ -224,7 +226,7 @@ fn ln_ref(c: &Coeffs, i: &Input) -> f64 {
         + c.a9 * f_r
 }
 
-/// Zemin terimi, Eş. (3). `pga_ref`: referans kaya PGA'sı (g).
+/// Site term, Eq. (3). `pga_ref`: reference rock PGA (g).
 fn ln_site(c: &Coeffs, vs30: f64, pga_ref: f64) -> f64 {
     if vs30 <= c.vref {
         let x = vs30 / c.vref;
@@ -235,7 +237,7 @@ fn ln_site(c: &Coeffs, vs30: f64, pga_ref: f64) -> f64 {
     }
 }
 
-/// Makalenin tanımıyla (GM_AR) tahmin; bileşen dönüşümü yok.
+/// Prediction in the paper's definition (GM_AR); no component conversion.
 fn compute_gmar(c: &Coeffs, i: &Input, pga_ref: f64) -> LnMotion {
     LnMotion {
         mean: ln_ref(c, i) + ln_site(c, i.vs30, pga_ref),
@@ -244,8 +246,8 @@ fn compute_gmar(c: &Coeffs, i: &Input, pga_ref: f64) -> LnMotion {
     }
 }
 
-/// ln(RotD50/GM_AR), Boore & Kishida (2017); Rrup 0,01–400 km ve M 2–9
-/// aralığına çekilir (component.rs ile aynı biçim).
+/// ln(RotD50/GM_AR), Boore & Kishida (2017); clamped to Rrup 0.01–400 km and M
+/// 2–9 (same form as component.rs).
 fn ln_rotd50_per_gmar(c: &Coeffs, mw: f64, rrup: f64) -> f64 {
     let r = rrup.clamp(1e-2, 400.0);
     let m = mw.clamp(2.0, 9.0) - 5.5;
@@ -281,9 +283,9 @@ fn dispatch(imt: Imt, input: &Input, f: fn(&Coeffs, &Input, f64) -> LnMotion) ->
     }
 }
 
-/// ASB14 tahmini, RotD50'ye çevrilmiş (modül notu). Model aralığı dışında
-/// `None` (sessiz ekstrapolasyon yok). Tabloda olmayan SA periyodu log-log
-/// ara değerle (Bölüm 7.4); 4 s ötesi `None`.
+/// ASB14 prediction, converted to RotD50 (module notes). `None` outside the
+/// model range (no silent extrapolation). An SA period not in the table is
+/// interpolated log-log (Section 7.4); `None` beyond 4 s.
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     dispatch(imt, input, compute)
 }
@@ -303,8 +305,8 @@ mod tests {
         }
     }
 
-    /// Makaledeki Tablo 3 ve Tablo 4.a değerleri (kabul edilmiş metin,
-    /// s. 22) gömülü tabloyla aynı.
+    /// Table 3 and Table 4.a values of the paper (accepted manuscript, p. 22)
+    /// are the same as the embedded table.
     #[test]
     fn makale_tablolari() {
         let t = &*TABLE;
@@ -353,9 +355,10 @@ mod tests {
         }
     }
 
-    /// Eş. (2)'nin elle hesabı: Mw 6,5 ≤ c1, Rjb 10 km, doğrultu atımlı,
-    /// Vs30 = 750 (zemin terimi sıfır):
-    /// ln PGA = 1,85329 + 0,0029·(−0,25) − 0,02807·4 + (−1,23452 + 0,2529·(−0,25))·ln 12,5
+    /// Eq. (2) by hand: Mw 6.5 ≤ c1, Rjb 10 km, strike-slip, Vs30 = 750 (site
+    /// term zero):
+    /// ln PGA = 1.85329 + 0.0029·(−0.25) − 0.02807·4 + (−1.23452 +
+    /// 0.2529·(−0.25))·ln 12.5
     #[test]
     fn elle_hesap_pga() {
         let ln12_5 = 12.5f64.ln();
@@ -365,7 +368,7 @@ mod tests {
         assert!((g.mean - expect).abs() < 1e-12, "{} {expect}", g.mean);
         // ≈ 0,21 g.
         assert!((0.2..0.3).contains(&g.mean.exp()), "{}", g.mean.exp());
-        // Ters fay a9 kadar yüksek, normal fay a8 kadar düşük.
+        // A reverse fault is higher by a9, a normal fault lower by a8.
         let r = dispatch(
             Imt::Pga,
             &Input {
@@ -378,7 +381,7 @@ mod tests {
         assert!((r.mean - g.mean - 0.0937).abs() < 1e-12);
     }
 
-    /// Mw > c1'de a7 kolu; iki kol c1'de sürekli.
+    /// a7 branch for Mw > c1; the two branches are continuous at c1.
     #[test]
     fn mentese_buyuklugu_surekli() {
         let at = |mw: f64| {
@@ -387,13 +390,13 @@ mod tests {
                 .mean
         };
         assert!((at(6.75 - 1e-9) - at(6.75 + 1e-9)).abs() < 1e-6);
-        // Büyük depremde büyüklükle artış yavaşlar (a7 < 0 ölçekleme
-        // a3'ün azalan katkısını dengeler).
+        // In large earthquakes the growth with magnitude slows down (the a7 < 0
+        // scaling balances the decreasing contribution of a3).
         assert!(at(7.5) - at(7.0) < at(6.5) - at(6.0));
     }
 
-    /// Zemin terimi: Vs30 = Vref'te sıfır, Vcon üstünde sabit, yumuşak
-    /// zeminde büyütme var ve güçlü sarsıntıda azalır (doğrusal olmama).
+    /// Site term: zero at Vs30 = Vref, constant above Vcon; amplification on
+    /// soft soil that decreases in strong shaking (nonlinearity).
     #[test]
     fn zemin_terimi() {
         let c = &TABLE.pga;
@@ -404,7 +407,7 @@ mod tests {
         assert!(weak > 0.0 && strong < weak, "{weak} {strong}");
     }
 
-    /// RotD50 dönüşümü küçük ve pozitif; σ biraz büyür.
+    /// The RotD50 conversion is small and positive; σ grows slightly.
     #[test]
     fn bilesen_donusumu() {
         for imt in [Imt::Pga, Imt::Pgv, Imt::Sa(1.0)] {
@@ -438,8 +441,8 @@ mod tests {
         assert!(predict(Imt::Sa(5.0), &input()).is_none());
     }
 
-    /// pygmm 0.9.1 ile karşılaştırma (scripts/gen_gmpe_ref.py asb14):
-    /// GM_AR tanımında, ln biriminde 0,01 içinde.
+    /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py asb14): in the
+    /// GM_AR definition, within 0.01 in ln units.
     #[test]
     fn pygmm_ile_ayni() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/asb14_ref.csv");

@@ -1,57 +1,58 @@
-//! Gözlenen istasyon kayıtlarıyla karşılaştırma (README "Gerçek depremler
-//! için devamı"): her istasyonda gözlenen PGV ile uygulamanın tahmini.
+//! Comparison with observed station records (README on real earthquakes):
+//! observed PGV against the application's estimate at each station.
 //!
-//! Yöntem `seismira-data validate-shakemap`'in "C" karşılaştırmasıyla aynı
-//! (docs/dogrulama.md): tahmin uygulamanın tam zinciriyle ([`Scenario::site`]:
-//! fay geometrisi, Vs30 haritası, model ortalaması); gözlem iki yatay kanalın
-//! geometrik ortalaması, RotD50 yerine kullanılır (Boore 2010: ikisi pratikte
-//! çok yakın). İkisi de aynı dönüşümle JMA aletsel şiddetine çevrilir
-//! ([`intensity::jma_from_pgv_rotd50`]); fark ΔI = I_göz − I_tah, yani
-//! 1,82 · log10(PGV_göz / PGV_tah). ΔI > 0: model az tahmin ediyor.
+//! The method is the same as comparison "C" of `seismira-data
+//! validate-shakemap` (docs/dogrulama.md): the estimate uses the application's
+//! full chain ([`Scenario::site`]: fault geometry, Vs30 map, model average);
+//! the observation is the geometric mean of the two horizontal channels, used
+//! in place of RotD50 (Boore 2010: the two are very close in practice). Both
+//! are converted to JMA instrumental intensity with the same relation
+//! ([`intensity::jma_from_pgv_rotd50`]); the difference is ΔI = I_obs − I_est,
+//! i.e. 1.82 · log10(PGV_obs / PGV_est). ΔI > 0: the model underestimates.
 
 use crate::intensity;
 use crate::shaking::Scenario;
 use crate::site::Site;
 
-/// Bir istasyonun gözlemi.
+/// Observation at a station.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Station {
-    /// Ağ ve istasyon kodu (ör. "TK.4614").
+    /// Network and station code (e.g. "TK.4614").
     pub code: String,
-    /// (boylam, enlem), derece.
+    /// (longitude, latitude), degrees.
     pub lonlat: (f64, f64),
-    /// Gözlenen PGV (cm/s), iki yatay kanalın geometrik ortalaması.
+    /// Observed PGV (cm/s), geometric mean of the two horizontal channels.
     pub pgv_cm_s: f64,
 }
 
-/// Bir istasyonda karşılaştırma.
+/// Comparison at a station.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Residual {
     pub code: String,
     pub lonlat: (f64, f64),
-    /// Kırılmaya en kısa mesafe (km).
+    /// Shortest distance to the rupture (km).
     pub rrup: f64,
     pub obs_pgv: f64,
-    /// Tahmin edilen medyan PGV (cm/s, RotD50).
+    /// Estimated median PGV (cm/s, RotD50).
     pub pred_pgv: f64,
-    /// Gözlenen ve tahmin edilen JMA aletsel şiddeti.
+    /// Observed and estimated JMA instrumental intensity.
     pub obs_jma: f64,
     pub pred_jma: f64,
 }
 
 impl Residual {
-    /// ΔI = I_göz − I_tah (JMA birimi).
+    /// ΔI = I_obs − I_est (JMA units).
     pub fn delta(&self) -> f64 {
         self.obs_jma - self.pred_jma
     }
 
-    /// ln(PGV_göz / PGV_tah).
+    /// ln(PGV_obs / PGV_est).
     pub fn ln_ratio(&self) -> f64 {
         (self.obs_pgv / self.pred_pgv).ln()
     }
 }
 
-/// Mesafe dilimi (km): `validate-shakemap` ile aynı sınırlar.
+/// Distance bin (km): the same limits as `validate-shakemap`.
 pub const BINS_KM: [(f64, f64); 6] = [
     (0.0, 25.0),
     (25.0, 50.0),
@@ -66,26 +67,27 @@ pub struct Bin {
     pub lo_km: f64,
     pub hi_km: f64,
     pub n: usize,
-    /// Dilimde ortalama ΔI; boşsa `None`.
+    /// Mean ΔI in the bin; `None` if empty.
     pub mean_delta: Option<f64>,
 }
 
-/// Özet.
+/// Summary.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Summary {
     pub n: usize,
     pub mean_delta: f64,
     pub mean_ln: f64,
-    /// ln(göz/tah) standart sapması (n − 1 ile).
+    /// Standard deviation of ln(obs/est) (with n − 1).
     pub std_ln: f64,
-    /// |ΔI| < 1 olan istasyonların oranı (0–1).
+    /// Fraction of stations with |ΔI| < 1 (0–1).
     pub within_one: f64,
     pub bins: Vec<Bin>,
 }
 
-/// Her istasyon için tahmin. `site` istasyonun zeminini verir (uygulamada
-/// kullanıcı Vs30 → Vs30 haritası → referans). Model dışı (mesafe, ortam)
-/// istasyonlar atlanır; gözlemi sıfır ya da geçersiz olanlar da.
+/// Estimate for each station. `site` gives the station's ground (in the
+/// application user Vs30 → Vs30 map → reference). Stations outside the model
+/// (distance, setting) are skipped, and so are those with a zero or invalid
+/// observation.
 pub fn compare(
     sc: &Scenario,
     stations: &[Station],
@@ -112,7 +114,7 @@ pub fn compare(
         .collect()
 }
 
-/// Özet istatistikler; boş girdide `None`.
+/// Summary statistics; `None` for empty input.
 pub fn summarize(rows: &[Residual]) -> Option<Summary> {
     if rows.is_empty() {
         return None;
@@ -172,8 +174,8 @@ mod tests {
         TravelTimes::load(std::path::Path::new(path)).expect("seyahat süresi tablosu")
     }
 
-    /// Gözlem tahminin tam kendisiyse ΔI = 0; iki katıysa
-    /// ΔI = 1,82 · log10 2 ≈ 0,548 (Midorikawa vd. 1999 eğimi).
+    /// If the observation equals the estimate, ΔI = 0; if it is twice as large,
+    /// ΔI = 1.82 · log10 2 ≈ 0.548 (slope of Midorikawa et al. 1999).
     #[test]
     fn fark_tanimi() {
         let tt = tt();
@@ -203,8 +205,8 @@ mod tests {
         }
     }
 
-    /// Model dışı (Rrup > 300 km) ve geçersiz gözlemler atlanır; özet
-    /// dilimleri doğru sayar.
+    /// Outside the model (Rrup > 300 km) and invalid observations are skipped;
+    /// the summary counts the bins correctly.
     #[test]
     fn atlama_ve_ozet() {
         let tt = tt();

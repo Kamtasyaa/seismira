@@ -1,15 +1,14 @@
-//! Birinci düzey idari bölgeler (il / eyalet / prefektörlük): kimlik
-//! rasterı ve bölge bilgileri (CLAUDE.md Bölüm 9).
+//! First-level administrative regions (province / state / prefecture): identity
+//! raster and region information (CLAUDE.md Section 9).
 //!
-//! - Kimlik rasterı: Vs30 haritasıyla aynı ızgarada (30″) u16 bölge
-//!   kimliği; `.sras` içinde iki bayt katmanı (`region_lo`, `region_hi`)
-//!   olarak saklanır (kodlar ham bayttır, değer eşlemesi kullanılmaz).
-//!   0 = bölge yok (deniz). En üst bit ([`BUILT_BIT`]) hücrenin yerleşim
-//!   olduğunu gösterir (GHSL yapılaşma alanı ≥ hücrenin %1'i); kimlik alt
-//!   15 bittir.
-//! - Bölge bilgileri (`.sreg`): kimlik `i` için `regions[i - 1]`.
+//! - Identity raster: u16 region id on the same grid as the Vs30 map (30″);
+//!   stored in the `.sras` as two byte layers (`region_lo`, `region_hi`) (the
+//!   codes are raw bytes, no value mapping is used). 0 = no region (sea). The
+//!   top bit ([`BUILT_BIT`]) marks the cell as built-up (GHSL built-up area ≥
+//!   1% of the cell); the id is the lower 15 bits.
+//! - Region information (`.sreg`): `regions[i - 1]` for id `i`.
 //!
-//! Kaynak: Natural Earth 1:10m Admin-1 (kamu malı). Üretim:
+//! Source: Natural Earth 1:10m Admin-1 (public domain). Production:
 //! `seismira-data regions`.
 
 use crate::grid::{Domain, NO_DATA, ShakeGrid};
@@ -17,19 +16,20 @@ use crate::intensity::Shindo;
 use crate::raster::Raster;
 use std::io::{self, Read, Write};
 
-/// Bölge kimliği; 0 = yok.
+/// Region id; 0 = none.
 pub type RegionId = u16;
 
-/// Raster değerinde "yerleşim hücresi" biti.
+/// "Built-up cell" bit in the raster value.
 pub const BUILT_BIT: u16 = 0x8000;
-/// Raster değerinden kimlik.
+/// Id from a raster value.
 pub const ID_MASK: u16 = 0x7FFF;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionInfo {
-    /// ISO 3166-1 alfa-2 (Natural Earth `iso_a2`; bazı bölgelerde "-9" → boş).
+    /// ISO 3166-1 alpha-2 (Natural Earth `iso_a2`; "-9" for some regions →
+    /// empty).
     pub country: [u8; 2],
-    /// ISO 3166-2 (ör. "TR-41").
+    /// ISO 3166-2 (e.g. "TR-41").
     pub iso: String,
     pub name_en: String,
     pub name_tr: String,
@@ -86,10 +86,11 @@ pub fn read_infos(r: &mut impl Read) -> io::Result<Vec<RegionInfo>> {
     Ok(out)
 }
 
-/// Noktanın ülkesi (ISO 3166-1 alfa-2, bölge kodunun ilk iki harfi); nokta
-/// denizdeyse en yakın karanın ülkesi, `max_km` içinde 5 km'lik halkalarla
-/// (24 yön) aranır. Bulunamazsa `None`. Kabuk depremlerinin bölgesel yer
-/// hareketi düzeltmeleri için ([`crate::gmpe::CrustRegion`]).
+/// Country of the point (ISO 3166-1 alpha-2, first two letters of the region
+/// code); if the point is at sea, the country of the nearest land, searched
+/// within `max_km` in 5 km rings (24 directions). `None` if not found. Used for
+/// the regional ground motion adjustments of crustal earthquakes
+/// ([`crate::gmpe::CrustRegion`]).
 pub fn country_near<B: AsRef<[u8]>>(
     map: &RegionMap<B>,
     infos: &[RegionInfo],
@@ -119,11 +120,11 @@ pub fn country_near<B: AsRef<[u8]>>(
     None
 }
 
-/// Noktadan en yakın karaya (bölge kimliği ≠ 0) uzaklık (km), `max_km`
-/// içinde; nokta karadaysa 0. 2 km'lik halkalarda 5°'lik yönlerle aranır
-/// (halka üzerinde nokta aralığı 100 km'de ~9 km: küçük adacıklar
-/// kaçabilir). Bulunamazsa `None`. Erken uyarıda açık deniz depremlerinin
-/// ilk istasyonu için ([`crate::warning::first_station_km`]).
+/// Distance (km) from the point to the nearest land (region id ≠ 0), within
+/// `max_km`; 0 if the point is on land. Searched in 2 km rings at 5° directions
+/// (point spacing on the ring is ~9 km at 100 km: small islets may be missed).
+/// `None` if not found. Used in early warning for the first station of offshore
+/// earthquakes ([`crate::warning::first_station_km`]).
 pub fn nearest_land_km<B: AsRef<[u8]>>(
     map: &RegionMap<B>,
     lonlat: (f64, f64),
@@ -145,7 +146,7 @@ pub fn nearest_land_km<B: AsRef<[u8]>>(
     None
 }
 
-/// Kimlik rasterı okuyucu.
+/// Reader of the identity raster.
 pub struct RegionMap<B> {
     raster: Raster<B>,
     lo: usize,
@@ -168,15 +169,15 @@ impl<B: AsRef<[u8]>> RegionMap<B> {
         self.raster.grid
     }
 
-    /// Noktadaki bölge (0: yok).
+    /// Region at a point (0: none).
     pub fn id_at(&self, lon: f64, lat: f64) -> io::Result<RegionId> {
         let lo = self.raster.code_at(self.lo, lon, lat)?.unwrap_or(0);
         let hi = self.raster.code_at(self.hi, lon, lat)?.unwrap_or(0);
         Ok((u16::from(lo) | (u16::from(hi) << 8)) & ID_MASK)
     }
 
-    /// Dikdörtgen pencere (bkz. [`Raster::window`]); dışı 0. Ham değer:
-    /// kimlik için `& ID_MASK`, yerleşim için `& BUILT_BIT`.
+    /// Rectangular window (see [`Raster::window`]); 0 outside. Raw value: `&
+    /// ID_MASK` for the id, `& BUILT_BIT` for built-up.
     pub fn window(&self, col0: i64, row0: i64, w: u32, h: u32) -> io::Result<Vec<RegionId>> {
         let lo = self.raster.window(self.lo, col0, row0, w, h, 0)?;
         let hi = self.raster.window(self.hi, col0, row0, w, h, 0)?;
@@ -188,73 +189,78 @@ impl<B: AsRef<[u8]>> RegionMap<B> {
     }
 }
 
-/// Bir bölgenin ızgaradan toplanan özeti (zamandan bağımsız; görünüm
-/// zamanın saf fonksiyonu olarak bunlardan türetilir).
+/// Summary of a region gathered from the grid (time-independent; the appearance
+/// is derived from it as a pure function of time).
 ///
-/// En yüksek Shindo (ve tepe anı, konum) YERLEŞİM hücrelerinden alınır;
-/// bölgede alan içinde yerleşim hücresi yoksa tüm hücrelerden. Gerekçe:
-/// JMA'nın bölge değeri istasyonlardan gelir ve istasyonlar yerleşim
-/// yerlerindedir; boş dağ / tarla hücrelerindeki birkaç yumuşak zemin
-/// hücresi bütün ili yükseltmesin (ölçüm ve karar: docs/arayuz.md).
-/// İlk S varışı tüm hücrelerden (sarsıntı bölgede başladı).
+/// The maximum Shindo (with its peak time and position) is taken from BUILT-UP
+/// cells; if the region has no built-up cell in the domain, from all cells.
+/// Rationale: JMA's regional value comes from stations, and stations are in
+/// settlements; a few soft-soil cells in empty mountains / fields should not
+/// raise a whole province (measurement and decision: docs/arayuz.md). The first
+/// S arrival is over all cells (shaking has started in the region).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegionSummary {
     pub id: RegionId,
-    /// Bölgedeki en yüksek son Shindo.
+    /// Highest final Shindo in the region.
     pub max: Shindo,
-    /// Bölgedeki ilk P varışı (s).
+    /// First P arrival in the region (s).
     pub t_first_p: f64,
-    /// Bölgedeki ilk S varışı (s).
+    /// First S arrival in the region (s).
     pub t_first_s: f64,
-    /// En yüksek Shindo'ya ilk ulaşılan an (kademeli yükselişle): en
-    /// yüksek sınıftaki hücrelerin en erken `t_peak`'i.
+    /// Moment when the maximum Shindo is first reached (with the stepped rise):
+    /// the earliest `t_peak` among the cells of the highest class.
     pub t_peak: f64,
-    /// Veri olan hücre sayısı.
+    /// Number of cells with data.
     pub cells: u32,
-    /// Veri olan yerleşim hücresi sayısı (0 ise değerler tüm hücrelerden).
+    /// Number of built-up cells with data (if 0, the values come from all
+    /// cells).
     pub built_cells: u32,
-    /// En yüksek Shindo'ya ilk ulaşan hücrenin merkezi (boylam, enlem).
+    /// Centre of the cell that first reaches the maximum Shindo (longitude,
+    /// latitude).
     pub at: (f64, f64),
-    /// Bölgede (seçilen hücrelerde) sarsıntının bittiği en geç an.
+    /// Latest moment at which shaking ends in the region (in the selected
+    /// cells).
     pub t_end: f64,
-    /// Yaygın Shindo: seçilen hücrelerin en az [`TYPICAL_FRACTION`]'ının
-    /// ulaştığı en yüksek sınıf. Bölge dolgusu ve sınırı bununla boyanır
-    /// (bildirim en yüksek değeri yazar; kullanıcı kararı 2026-11-15).
+    /// Widespread Shindo: the highest class reached by at least
+    /// [`TYPICAL_FRACTION`] of the selected cells. The region's fill and border
+    /// are coloured with it (the notification states the maximum; user decision
+    /// 2026-11-15).
     pub typical: Shindo,
-    /// `typical_times[k]`: yaygın Shindo'nun k'ya ulaştığı an (kademeli
-    /// yükselişle; seçilen hücrelerin %10'u k'ya ulaştığında).
+    /// `typical_times[k]`: moment when the widespread Shindo reaches k (with
+    /// the stepped rise; when 10% of the selected cells have reached k).
     pub typical_times: [f64; 10],
-    /// `class_times[k]`: bölgede gösterilen en yüksek Shindo'nun k'ya
-    /// ulaştığı an (kademeli yükselişle; hiç ulaşmazsa sonsuz).
+    /// `class_times[k]`: moment when the maximum Shindo displayed in the region
+    /// reaches k (with the stepped rise; infinite if it never does).
     pub class_times: [f64; 10],
-    /// Seçilen hücrelerdeki en yüksek medyan PGV (cm/s, büyük bileşen;
-    /// [`ShakeGrid::pgv`]). Arayüz, MMI ölçeğinde bölgenin en yüksek
-    /// değerini bundan hesaplar (Shindo ve MMI ikisi de PGV'den).
+    /// Highest median PGV in the selected cells (cm/s, larger component;
+    /// [`ShakeGrid::pgv`]). On the MMI scale the interface derives the region's
+    /// maximum from it (Shindo and MMI both come from PGV).
     pub pgv_max: f32,
-    /// Yaygın PGV: seçilen hücrelerin en az [`TYPICAL_FRACTION`]'ının
-    /// ulaştığı en yüksek PGV (cm/s); `typical`'ın MMI karşılığı için.
+    /// Widespread PGV: the highest PGV (cm/s) reached by at least
+    /// [`TYPICAL_FRACTION`] of the selected cells; the MMI counterpart of
+    /// `typical`.
     pub pgv_typical: f32,
 }
 
-/// Yaygın Shindo eşiği: bölgedeki seçilen (yerleşim) hücrelerinin oranı.
-/// Seçim (görsel): birkaç hücrelik yerel uç değer bütün ili boyamasın,
-/// ama ilin onda birini kaplayan güçlü sarsıntı görünsün.
+/// Widespread Shindo threshold: fraction of the region's selected (built-up)
+/// cells. Choice (visual): a local extreme of a few cells should not colour a
+/// whole province, but strong shaking covering a tenth of it should be visible.
 pub const TYPICAL_FRACTION: f64 = 0.10;
 
-/// Bölgenin görünür durumu (Bölüm 9); simülasyon zamanının saf fonksiyonu.
+/// Visible state of the region (Section 9); a pure function of simulation time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegionState {
     Quiet,
-    /// Uyarı yayımlandı, P bölgeye ulaştı, S henüz ulaşmadı.
+    /// The warning was issued, P has reached the region, S has not yet.
     Warning,
-    /// Sarsıntı sürüyor; o ana kadar ulaşılan YAYGIN Shindo (en az 1).
+    /// Shaking in progress; the WIDESPREAD Shindo reached so far (at least 1).
     Shaking(Shindo),
-    /// Sarsıntı bitti; nihai yaygın Shindo.
+    /// Shaking is over; the final widespread Shindo.
     Settled(Shindo),
 }
 
 impl RegionSummary {
-    /// `t` anında bölgede gösterilen en yüksek Shindo (1 ve üstü).
+    /// Highest Shindo displayed in the region at time `t` (1 and above).
     pub fn shindo_at(&self, t: f64) -> Option<Shindo> {
         (1..10)
             .rev()
@@ -262,7 +268,7 @@ impl RegionSummary {
             .map(|k| Shindo::ALL[k])
     }
 
-    /// `t` anında bölgenin yaygın Shindo'su (1 ve üstü).
+    /// Widespread Shindo of the region at time `t` (1 and above).
     pub fn typical_at(&self, t: f64) -> Option<Shindo> {
         (1..10)
             .rev()
@@ -270,10 +276,10 @@ impl RegionSummary {
             .map(|k| Shindo::ALL[k])
     }
 
-    /// Bölgenin durumu. Sarsıntı, bölgede herhangi bir hücrede başladığında
-    /// başlar; gösterilen değer yaygın Shindo'dur. `t_alert`: uyarı
-    /// yayımlandıysa ve bölge kapsamdaysa uyarı anı. `t_end`: bölgede
-    /// sarsıntının bittiği an (bilinmiyorsa `None`: sarsıntı sürer).
+    /// State of the region. Shaking starts when it starts in any cell of the
+    /// region; the value shown is the widespread Shindo. `t_alert`: warning
+    /// time, if a warning was issued and covers the region. `t_end`: moment
+    /// when shaking ends in the region (`None` if unknown: shaking continues).
     pub fn state(&self, t: f64, t_alert: Option<f64>, t_end: Option<f64>) -> RegionState {
         if self.shindo_at(t).is_some() {
             return if t_end.is_some_and(|e| t >= e) {
@@ -282,8 +288,9 @@ impl RegionSummary {
                 RegionState::Shaking(self.typical_at(t).unwrap_or(Shindo::S1))
             };
         }
-        // Uyarı yalnızca P dalgası bölgeye ulaştıktan sonra görünür
-        // (kullanıcı kararı 2026-11-15: uzak bölgeler gereksiz yanmasın).
+        // The warning only appears after the P wave has reached the region
+        // (user decision 2026-11-15: distant regions should not light up
+        // needlessly).
         if t_alert.is_some_and(|a| t >= a) && t >= self.t_first_p {
             RegionState::Warning
         } else {
@@ -292,10 +299,10 @@ impl RegionSummary {
     }
 }
 
-/// Izgarayı bölgelere göre toplar. `ids`: alanın taban çözünürlükte
-/// kimlik penceresi (`domain.w × domain.h`); her ızgara hücresi, kapsadığı
-/// taban hücrelerin ortadakinin bölgesine sayılır (ızgaradaki Vs30
-/// seçimiyle aynı kural). Sonuç kimliğe göre sıralı.
+/// Aggregates the grid by region. `ids`: identity window of the domain at base
+/// resolution (`domain.w × domain.h`); each grid cell counts towards the region
+/// of the middle one of the base cells it covers (the same rule as the Vs30
+/// selection in the grid). The result is sorted by id.
 pub fn summarize(
     grid: &ShakeGrid,
     domain: &Domain,
@@ -303,7 +310,7 @@ pub fn summarize(
     ids: &[RegionId],
 ) -> Vec<RegionSummary> {
     use std::collections::HashMap;
-    // Bölge başına: (tüm hücreler, yerleşim hücreleri) özetleri.
+    // Per region: summaries of (all cells, built-up cells).
     let mut acc: HashMap<RegionId, (RegionSummary, Option<RegionSummary>)> = HashMap::new();
     let update = |e: &mut RegionSummary,
                   s: Shindo,
@@ -402,8 +409,8 @@ pub fn summarize(
         .collect();
     out.sort_by_key(|r| r.id);
 
-    // Yaygın Shindo: ikinci geçiş, her bölgenin seçilen hücre kümesinde
-    // (yerleşim hücresi varsa yalnızca onlar) sınıf başına ulaşma anları.
+    // Widespread Shindo: second pass, the times each class is reached in every
+    // region's selected cell set (only the built-up cells if there are any).
     let index: HashMap<RegionId, usize> = out.iter().enumerate().map(|(k, r)| (r.id, k)).collect();
     let mut times: Vec<[Vec<f64>; 10]> = vec![Default::default(); out.len()];
     let mut pgvs: Vec<Vec<f32>> = vec![Vec::new(); out.len()];
@@ -460,29 +467,29 @@ pub fn summarize(
     out
 }
 
-/// Bir sınır halkası (Web Mercator birim karesinde, kapalı).
+/// A border ring (in the Web Mercator unit square, closed).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ring {
-    /// Dış halka değil, delik (ör. Lesotho'yu çevreleyen Güney Afrika
-    /// bölgelerinde).
+    /// Not an outer ring but a hole (e.g. in the South African regions
+    /// surrounding Lesotho).
     pub hole: bool,
     pub points: Vec<[f32; 2]>,
 }
 
-/// Bölge sınır halkaları (`.sout`): bölge `i` için `regions[i - 1]`.
+/// Region border rings (`.sout`): `regions[i - 1]` for region `i`.
 ///
-/// Biçim: `"SOUT" u32 sürüm u32 bölge sayısı`, ardından tek bir zstd
-/// çerçevesi: her bölge için `u32 halka sayısı`, her halka için
-/// `u32 nokta sayısı` (en üst bit: delik) ve `[f32; 2] × n`.
+/// Format: `"SOUT" u32 version u32 region count`, then a single zstd frame:
+/// `u32 ring count` per region, `u32 point count` (top bit: hole) and `[f32; 2]
+/// × n` per ring.
 pub type Outlines = Vec<Vec<Ring>>;
 
 const OUT_MAGIC: &[u8; 4] = b"SOUT";
 const OUT_VERSION: u32 = 2;
 const HOLE_FLAG: u32 = 1 << 31;
 
-/// Bölge dolgusu için üçgen ağı: halkalar dış halka + içindeki delikler
-/// olarak gruplanır (delik, ilk noktasını içeren dış halkaya bağlanır) ve
-/// earcut ile üçgenlenir. Dönen: köşeler ve üçgen indeksleri.
+/// Triangle mesh for the region fill: rings are grouped into an outer ring +
+/// the holes inside it (a hole belongs to the outer ring containing its first
+/// point) and triangulated with earcut. Returns: vertices and triangle indices.
 pub fn fill_mesh(rings: &[Ring]) -> (Vec<[f32; 2]>, Vec<u32>) {
     let outers: Vec<&Ring> = rings
         .iter()
@@ -506,7 +513,7 @@ pub fn fill_mesh(rings: &[Ring]) -> (Vec<[f32; 2]>, Vec<u32>) {
             if k > 0 {
                 holes.push(flat.len() as u32);
             }
-            // Kapalı halkanın tekrar eden son noktası earcut'a verilmez.
+            // The repeated last point of a closed ring is not passed to earcut.
             let pts = match r.points.as_slice() {
                 [first, .., last] if first == last => &r.points[..r.points.len() - 1],
                 all => all,
@@ -521,7 +528,7 @@ pub fn fill_mesh(rings: &[Ring]) -> (Vec<[f32; 2]>, Vec<u32>) {
     (vertices, indices)
 }
 
-/// Çift-tek kuralıyla nokta halka içinde mi?
+/// Is the point inside the ring (even-odd rule)?
 pub(crate) fn point_in_ring(ring: &[[f32; 2]], p: [f32; 2]) -> bool {
     let mut inside = false;
     let mut j = ring.len() - 1;
@@ -640,7 +647,7 @@ mod tests {
 
     #[test]
     fn ozet_en_yuksek_ve_ilk_varis() {
-        // 2×2 ızgara, adım 1: sol sütun bölge 1, sağ sütun bölge 2.
+        // 2×2 grid, step 1: left column region 1, right column region 2.
         let domain = Domain {
             base: Base::GLOBAL_30S,
             col0: 0,
@@ -682,15 +689,15 @@ mod tests {
         assert_eq!(s[0].cells, 2);
         assert_eq!(s[0].t_end, 50.0);
         assert_eq!(s[0].t_first_p, 4.0);
-        // 2 hücre: %10 → 1 hücre yeter; yaygın = en yüksek.
+        // 2 cells: 10% → 1 cell is enough; widespread = maximum.
         assert_eq!(s[0].typical, Shindo::S6Lower);
-        // 6- = S1'den 6 adım: 8 + 6·0,4.
+        // 6- = 6 steps from S1: 8 + 6·0.4.
         assert!((s[0].t_peak - (8.0 + 6.0 * crate::shaking::RISE_STEP_S)).abs() < 1e-6);
         assert_eq!(s[1].max, Shindo::S3);
         assert_eq!(s[1].cells, 1);
 
-        // Yalnızca 5- hücresi yerleşim: bölge 1'in değeri 5- olur (6- boş
-        // hücrede), ilk S varışı yine tüm hücrelerden (8 s).
+        // Only the 5- cell is built-up: the value of region 1 becomes 5- (6- is
+        // in an empty cell), the first S arrival is still over all cells (8 s).
         let ids = vec![1 | BUILT_BIT, 2, 1, 2];
         let s = summarize(&grid, &domain, 1, &ids);
         assert_eq!(s[0].max, Shindo::S5Lower);
@@ -723,7 +730,7 @@ mod tests {
 
     #[test]
     fn delikli_dolgu_agi() {
-        // 4×4 kare, ortasında 2×2 delik: alan 16 − 4 = 12.
+        // 4×4 square with a 2×2 hole in the middle: area 16 − 4 = 12.
         let sq = |x0: f32, y0: f32, s: f32| {
             vec![
                 [x0, y0],
@@ -742,7 +749,7 @@ mod tests {
                 hole: true,
                 points: sq(1.0, 1.0, 2.0),
             },
-            // Başka bir dış halka (ada): alan 1.
+            // Another outer ring (island): area 1.
             Ring {
                 hole: false,
                 points: sq(10.0, 0.0, 1.0),
@@ -761,7 +768,7 @@ mod tests {
 
     #[test]
     fn yaygin_deger_birkac_uc_hucreyi_yok_sayar() {
-        // 1×20 ızgara, hepsi bölge 1 ve yerleşim: 19 hücre 4, 1 hücre 6-.
+        // 1×20 grid, all region 1 and built-up: 19 cells at 4, 1 cell at 6-.
         let n = 20;
         let domain = Domain {
             base: Base::GLOBAL_30S,
@@ -795,10 +802,10 @@ mod tests {
         let r = summarize(&grid, &domain, 1, &ids)[0];
         assert_eq!(r.max, Shindo::S6Lower);
         assert_eq!(r.typical, Shindo::S4);
-        // PGV: en yüksek 100; yaygın = %10'un (2 hücre) ulaştığı 99.
+        // PGV: maximum 100; widespread = 99, reached by 10% (2 cells).
         assert_eq!(r.pgv_max, 100.0);
         assert_eq!(r.pgv_typical, 99.0);
-        // %10 = 2 hücre: 4'e ulaşan 2. hücre (S varışı 11 s) + 3 adım.
+        // 10% = 2 cells: the 2nd cell to reach 4 (S arrival 11 s) + 3 steps.
         let rise = crate::shaking::RISE_STEP_S;
         assert!((r.typical_times[Shindo::S4 as usize] - (11.0 + 3.0 * rise)).abs() < 1e-6);
         assert_eq!(
@@ -836,7 +843,7 @@ mod tests {
             pgv_typical: 0.0,
         };
         assert_eq!(r.state(5.0, Some(8.0), None), RegionState::Quiet);
-        // Uyarı yayımlandı ama P henüz ulaşmadı → sessiz.
+        // The warning was issued but P has not arrived → quiet.
         assert_eq!(r.state(5.5, Some(4.0), None), RegionState::Quiet);
         assert_eq!(r.state(6.0, Some(4.0), None), RegionState::Warning);
         assert_eq!(r.state(9.0, Some(8.0), None), RegionState::Warning);
@@ -859,8 +866,8 @@ mod tests {
         );
     }
 
-    /// Açık deniz: 2011 Tōhoku JMA merkez üssünden en yakın kara (Oshika
-    /// yarımadası / Kinkasan) ~110–125 km; karadaki nokta 0.
+    /// Open sea: from the 2011 Tōhoku JMA epicentre the nearest land (Oshika
+    /// peninsula / Kinkasan) is ~110–125 km away; 0 for a point on land.
     #[test]
     fn en_yakin_kara() {
         let p = concat!(
@@ -873,7 +880,7 @@ mod tests {
         eprintln!("Tōhoku en yakın kara: {d} km ({:?})", t.elapsed());
         assert!((100.0..130.0).contains(&d), "{d}");
         assert_eq!(nearest_land_km(&map, (37.0, 37.2), 300.0), Some(0.0));
-        // Orta Pasifik: 300 km içinde kara yok.
+        // Central Pacific: no land within 300 km.
         assert_eq!(nearest_land_km(&map, (-150.0, 30.0), 300.0), None);
     }
 }

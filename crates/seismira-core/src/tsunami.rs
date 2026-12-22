@@ -1,19 +1,20 @@
-//! Tsunami (Faz 8; docs/bilim.md 7.10).
+//! Tsunami (Phase 8; docs/bilim.md 7.10).
 //!
-//! - [`bathy`]: uygulamanın okuduğu derinlik ızgarası (`data/tsunami/bathy.sras`).
-//! - [`coast`]: kıyı tahmin noktaları (`data/tsunami/coast.bin`).
-//! - [`okada85`]: sonlu dikdörtgen faydan yüzey yer değiştirmesi.
-//! - [`trigger`]: ilk değerlendirme (PTWC ölçütleri).
-//! - [`travel`]: varış süresi haritası (fast marching, √(g·h)).
-//! - [`runup`]: yakın alanda en yüksek tırmanma (Riquelme vd. 2015).
-//! - [`source`]: depremden deniz tabanı düşey yer değiştirmesi (Okada).
-//! - [`forecast`]: hepsini birleştiren senaryo tahmini.
+//! - [`bathy`]: depth grid read by the application (`data/tsunami/bathy.sras`).
+//! - [`coast`]: coastal forecast points (`data/tsunami/coast.bin`).
+//! - [`okada85`]: surface displacement from a finite rectangular fault.
+//! - [`trigger`]: initial evaluation (PTWC criteria).
+//! - [`travel`]: arrival time map (fast marching, √(g·h)).
+//! - [`runup`]: maximum near-field runup (Riquelme et al. 2015).
+//! - [`source`]: vertical seafloor displacement from the earthquake (Okada).
+//! - [`forecast`]: scenario forecast combining all of the above.
 
-/// Deniz derinliği ızgarası: NOAA NCEI ETOPO 2022 (60″, CC0) + Natural Earth
-/// deniz maskesi (scripts/gen_bathy.py, `seismira-data bathy`; docs/veri.md).
+/// Ocean depth grid: NOAA NCEI ETOPO 2022 (60″, CC0) + Natural Earth ocean mask
+/// (scripts/gen_bathy.py, `seismira-data bathy`; docs/veri.md).
 ///
-/// Tek katman `depth_m`: logaritmik 1–11 000 m, 251 kod (göreli adım %3,8;
-/// dalga hızı √(g·h) en çok ±%1 hatalı). [`LAND`] = kara, göl, buz sahanlığı.
+/// Single layer `depth_m`: logarithmic 1–11,000 m, 251 codes (relative step
+/// 3.8%; wave speed √(g·h) off by at most ±1%). [`LAND`] = land, lake, ice
+/// shelf.
 pub mod bathy {
     use crate::raster::{LayerInfo, Scale};
 
@@ -41,7 +42,7 @@ pub mod bathy {
             let l = &layers()[0];
             for d in [1.0f32, 3.0, 50.0, 200.0, 4000.0, 10_752.0] {
                 let back = l.value(l.quantize(d)).unwrap();
-                // Yarım adım: %1,9.
+                // Half a step: 1.9%.
                 assert!((back / d - 1.0).abs() < 0.019, "{d} → {back}");
             }
             assert!(l.value(LAND).is_none());
@@ -49,10 +50,10 @@ pub mod bathy {
     }
 }
 
-/// Kıyı tahmin noktaları (`data/tsunami/coast.bin`, `seismira-data
-/// coast-points`): denize bakan 1′ deniz hücrelerinden ~[`coast::SPACING_KM`]
-/// arayla seçilir; tsunami varış süresi ve yüksekliği bu noktalarda
-/// hesaplanır (docs/bilim.md 7.10).
+/// Coastal forecast points (`data/tsunami/coast.bin`, `seismira-data
+/// coast-points`): picked from the 1′ sea cells facing the ocean,
+/// ~[`coast::SPACING_KM`] apart; tsunami arrival time and height are computed
+/// at these points (docs/bilim.md 7.10).
 pub mod coast {
     use std::io::{self, Read, Write};
 
@@ -61,13 +62,13 @@ pub mod coast {
     const MAGIC: &[u8; 4] = b"SCST";
     const VERSION: u32 = 1;
 
-    /// Bir kıyı noktası. `city`: en yakın şehrin (cities15000.scty) sırası,
-    /// `city_km` uzaklığı.
+    /// A coastal point. `city`: index of the nearest city (cities15000.scty),
+    /// `city_km`: distance to it.
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct CoastPoint {
         pub lon: f32,
         pub lat: f32,
-        /// Noktanın (kıyıdaki 1′ deniz hücresinin) derinliği (m).
+        /// Depth (m) of the point (of the 1′ sea cell on the coast).
         pub depth_m: f32,
         pub city: u32,
         pub city_km: f32,
@@ -152,35 +153,35 @@ pub mod coast {
     }
 }
 
-/// Okada, Y. (1985), "Surface deformation due to shear and tensile faults in
-/// a half-space", BSSA 75(4), 1135–1154 (PDF: NIED, bosai.go.jp). Sonlu
-/// dikdörtgen kaynak, yüzey yer değiştirmesi: Eş. (24)–(30); tekillik
-/// kuralları s. 1148 (i)–(iii). Birim testleri makalenin Tablo 2'si.
+/// Okada, Y. (1985), "Surface deformation due to shear and tensile faults in a
+/// half-space", BSSA 75(4), 1135–1154 (PDF: NIED, bosai.go.jp). Finite
+/// rectangular source, surface displacement: Eqs. (24)–(30); singularity rules
+/// p. 1148 (i)–(iii). The unit tests are Table 2 of the paper.
 ///
-/// Koordinatlar (Şekil 1): x doğrultu boyunca, z yukarı; fay x'te 0…L,
-/// eğim yönünde η' = 0…W (η' arttıkça yukarı: derinlik d − η' sin δ, y
-/// kayması η' cos δ). `d`: η' = 0 kenarının (fayın ALT kenarı) derinliği.
-/// U1 doğrultu atımı, U2 eğim atımı, U3 açılma (Burgers vektörü bileşenleri,
-/// tavan bloğunun taban bloğuna göre hareketi).
+/// Coordinates (Figure 1): x along strike, z up; the fault spans 0…L in x and
+/// η' = 0…W along dip (up as η' grows: depth d − η' sin δ, y offset η' cos δ).
+/// `d`: depth of the η' = 0 edge (the BOTTOM edge of the fault). U1
+/// strike-slip, U2 dip-slip, U3 tensile (components of the Burgers vector,
+/// motion of the hanging wall relative to the footwall).
 pub mod okada85 {
     use std::f64::consts::PI;
 
-    /// Ortam: μ / (λ + μ). Poisson katısı (λ = μ) için 0,5 (Tablo 2 ile
-    /// aynı; kabuk için yaygın varsayım).
+    /// Medium: μ / (λ + μ). 0.5 for a Poisson solid (λ = μ), the same as in
+    /// Table 2; a common assumption for the crust.
     pub const POISSON_SOLID: f64 = 0.5;
 
-    /// Bir kaynak tipinin (ux, uy, uz) katkısı, birim kayma için.
+    /// Contribution (ux, uy, uz) of one source type, for unit slip.
     type Disp = [f64; 3];
 
-    /// Eş. (25)–(30): tek köşe (ξ, η) için [doğrultu, eğim, açılma] ×
-    /// (ux, uy, uz), birim kayma (U = 1).
+    /// Eqs. (25)–(30): [strike, dip, tensile] × (ux, uy, uz) for a single
+    /// corner (ξ, η), unit slip (U = 1).
     fn corner(xi: f64, eta: f64, q: f64, sd: f64, cd: f64, m: f64) -> [Disp; 3] {
         let r = (xi * xi + eta * eta + q * q).sqrt();
         let x = (xi * xi + q * q).sqrt();
         let yt = eta * cd + q * sd;
         let dt = eta * sd - q * cd;
-        // (iii) R + η = 0: paydasında R + η olan terimler 0, ln(R + η) →
-        // −ln(R − η).
+        // (iii) R + η = 0: terms with R + η in the denominator are 0, ln(R + η)
+        // → −ln(R − η).
         let r_eta_zero = (r + eta).abs() < 1e-12;
         let inv_reta = if r_eta_zero { 0.0 } else { 1.0 / (r + eta) };
         let ln_reta = if r_eta_zero {
@@ -199,7 +200,7 @@ pub mod okada85 {
         } else {
             (xi * eta / (q * r)).atan()
         };
-        // Eş. (28) / (29).
+        // Eq. (28) / (29).
         let (i1, i2, i3, i4, i5);
         if cd.abs() > 1e-12 {
             i4 = m / cd * ((r + dt).ln() - sd * ln_reta);
@@ -240,9 +241,9 @@ pub mod okada85 {
         [strike, dip, tensile]
     }
 
-    /// Yüzeydeki (x, y) noktasında yer değiştirme (ux, uy, uz), Chinnery
-    /// gösterimiyle (Eş. 24): f(x, p) − f(x, p − W) − f(x − L, p) +
-    /// f(x − L, p − W). `u`: (U1, U2, U3) kayma; `m`: μ / (λ + μ).
+    /// Displacement (ux, uy, uz) at the surface point (x, y) in Chinnery's
+    /// notation (Eq. 24): f(x, p) − f(x, p − W) − f(x − L, p) + f(x − L, p −
+    /// W). `u`: slip (U1, U2, U3); `m`: μ / (λ + μ).
     #[allow(clippy::too_many_arguments)]
     pub fn displacement(
         x: f64,
@@ -255,7 +256,7 @@ pub mod okada85 {
         m: f64,
     ) -> [f64; 3] {
         let (sd, cd) = dip_deg.to_radians().sin_cos();
-        // cos δ = 0 tam olmalı (90° için sin_cos 6e-17 verir).
+        // cos δ = 0 must be exact (sin_cos gives 6e-17 for 90°).
         let cd = if cd.abs() < 1e-12 { 0.0 } else { cd };
         let p = y * cd + d * sd;
         let q = y * sd - d * cd;
@@ -280,8 +281,8 @@ pub mod okada85 {
     mod tests {
         use super::*;
 
-        /// Tablo 2 değerleri dört anlamlı basamakla verilmiş: göreli 5e-4
-        /// (ya da sıfırlarda mutlak 1e-12).
+        /// Table 2 values are given to four significant digits: relative 5e-4
+        /// (or absolute 1e-12 for the zeros).
         fn check(case: (f64, f64, f64, f64), want: [[f64; 3]; 3]) {
             let (x, y, d, dip) = case;
             for (k, w) in want.iter().enumerate() {
@@ -337,32 +338,32 @@ pub mod okada85 {
     }
 }
 
-/// İlk değerlendirme: PTWC'nin ilk metin ürünü ölçütleri. Kaynak: IOC
-/// Technical Series 135 (2017), "User's Guide for the Pacific Tsunami
-/// Warning Center Enhanced Products for the CARIBE-EWS", Tablo 2
-/// (www.weather.gov/media/ctwp/PDF/Users guide 2017.pdf; data/raw/papers/).
-/// Karayipler dışı ("Atlantic") satırları kullanılır; Karayipler'de bilgi
-/// eşiği 6,0'dır (aynı tablo).
+/// Initial evaluation: criteria of PTWC's first text product. Source: IOC
+/// Technical Series 135 (2017), "User's Guide for the Pacific Tsunami Warning
+/// Center Enhanced Products for the CARIBE-EWS", Table 2
+/// (www.weather.gov/media/ctwp/PDF/Users guide 2017.pdf; data/raw/papers/). The
+/// rows for outside the Caribbean ("Atlantic") are used; in the Caribbean the
+/// information threshold is 6.0 (same table).
 ///
-/// Akdeniz ve bağlı denizler (Marmara, Karadeniz): NEAMTWS karar tablosu.
-/// Kaynak: IOC Manuals and Guides 57 (UNESCO 2011), "Reducing and Managing
-/// the Risk of Tsunamis", Tablo 4.3 "Decision matrix for the
-/// Mediterranean", s. 29 (tablonun kendi kaynağı: ICG/NEAMTWS Interim
-/// Operational Users Guide; güncel işletim kılavuzuyla KARŞILAŞTIRILMADI).
+/// Mediterranean and connected seas (Marmara, Black Sea): NEAMTWS decision
+/// matrix. Source: IOC Manuals and Guides 57 (UNESCO 2011), "Reducing and
+/// Managing the Risk of Tsunamis", Table 4.3 "Decision matrix for the
+/// Mediterranean", p. 29 (the table's own source: ICG/NEAMTWS Interim
+/// Operational Users Guide; NOT COMPARED with the current operational guide).
 /// https://unesdoc.unesco.org/images/0021/002147/214734e.pdf
-/// Neden (2026-12-03): Sisam 2020 (Mw 7,0) PTWC tablosuyla "çok küçük"
-/// çıkıyordu; gerçekte KOERI ve NOA Yunanistan ve Türkiye için "Tsunami
-/// Watch" yayımladı, Sığacık'ı su bastı (docs/dogrulama.md).
+/// Why (2026-12-03): Samos 2020 (Mw 7.0) came out as "too small" with the PTWC
+/// table; in reality KOERI and NOA issued a "Tsunami Watch" for Greece and
+/// Türkiye, and Sığacık was flooded (docs/dogrulama.md).
 pub mod trigger {
-    /// Değerlendirme sonucu.
+    /// Result of the evaluation.
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub enum Assessment {
-        /// Ürün yok (Mw < 6,5).
+        /// No product (Mw < 6.5).
         None,
-        /// Bilgi bildirimi: tsunami tehdidi beklenmez.
+        /// Information statement: no tsunami threat expected.
         Information(Reason),
-        /// Tehdit mesajı: olası tehdit; `radius_km` içindeki kıyılar
-        /// (`None`: Mw ≥ 7,9, varış süresi ≤ 3 saat olan kıyılar).
+        /// Threat message: possible threat; coasts within `radius_km` (`None`:
+        /// Mw ≥ 7.9, coasts with an arrival time ≤ 3 hours).
         Threat { radius_km: Option<f64> },
     }
 
@@ -373,32 +374,33 @@ pub mod trigger {
         Inland,
     }
 
-    /// Mw ≥ 7,9'da tehdit altındaki kıyıların en geç varış süresi (s).
+    /// Latest arrival time (s) of the coasts under threat for Mw ≥ 7.9.
     pub const BASIN_ETA_S: f64 = 3.0 * 3600.0;
 
-    /// Akdeniz'de "havza boyu" tehdit yarıçapı (km): havzanın tamamından
-    /// büyük (Cebelitarık–Batum ~4000 km). Pratikte bölgesel pencere
-    /// (en çok 14°, app/tsunami.rs) sınırlar.
+    /// "Basin-wide" threat radius (km) in the Mediterranean: larger than the
+    /// whole basin (Gibraltar–Batumi ~4000 km). In practice the regional window
+    /// (at most 14°, app/tsunami.rs) is the limit.
     pub const MED_BASIN_KM: f64 = 4000.0;
 
-    /// Merkez üssü NEAMTWS Akdeniz tablosunun alanında mı: Akdeniz, Marmara,
-    /// Karadeniz, Azak. Kaba kutular; karadaki noktalar `at_sea` ile elenir.
-    /// Atlantik tarafı (Biskay, Cádiz, Portekiz), Kızıldeniz ve Hazar dışarıda.
+    /// Is the epicentre inside the area of the NEAMTWS Mediterranean table:
+    /// Mediterranean, Marmara, Black Sea, Azov. Rough boxes; points on land are
+    /// filtered out by `at_sea`. The Atlantic side (Biscay, Cádiz, Portugal),
+    /// the Red Sea and the Caspian are outside.
     pub fn is_mediterranean((lon, lat): (f64, f64)) -> bool {
-        // Akdeniz: Cebelitarık Boğazı (−5,6°) ile Levant (36,5°) arası;
-        // 0° batısında Biskay'ı dışlamak için enlem ≤ 39,5°.
+        // Mediterranean: between the Strait of Gibraltar (−5.6°) and the Levant
+        // (36.5°); west of 0° latitude ≤ 39.5° to exclude Biscay.
         let med = (-5.6..=36.5).contains(&lon)
             && (30.0..=46.0).contains(&lat)
             && (lon >= 0.0 || lat <= 39.5);
-        // Karadeniz ve Azak (Marmara iki kutuda da).
+        // Black Sea and Azov (Marmara is in both boxes).
         let black = (27.0..=42.0).contains(&lon) && (40.0..=47.5).contains(&lat);
         med || black
     }
 
-    /// `at_sea`: merkez üssü deniz altında ya da kıyıya çok yakın (tablonun
-    /// "under the sea or very near the coast"; nasıl belirleneceği
-    /// uygulamanın işi). `epicenter` (boylam, enlem) hangi tablonun
-    /// kullanılacağını seçer.
+    /// `at_sea`: the epicentre is under the sea or very near the coast (the
+    /// table's "under the sea or very near the coast"; how to decide that is up
+    /// to the application). `epicenter` (longitude, latitude) selects which
+    /// table is used.
     pub fn assess(mw: f64, depth_km: f64, at_sea: bool, epicenter: (f64, f64)) -> Assessment {
         if is_mediterranean(epicenter) {
             return neamtws_med(mw, depth_km, at_sea);
@@ -406,19 +408,20 @@ pub mod trigger {
         ptwc(mw, depth_km, at_sea)
     }
 
-    /// NEAMTWS Akdeniz tablosu (IOC M&G 57, Tablo 4.3). Derinlik < 100 km,
-    /// denizde ya da kıyıya yakın: 5,5–6,0 yerel (< 100 km) Advisory;
-    /// 6,0–6,5 yerel Watch, bölgesel (100–400 km) Advisory; 6,5–7,0 yerel
-    /// ve bölgesel Watch, havza boyu (> 400 km) Advisory; ≥ 7,0 her yerde
-    /// Watch. Derinlik ≥ 100 km: bilgi. Mw < 5,5: mesaj yok. Tehdit alanı
-    /// Advisory ya da Watch verilen uzaklıktır (renkler yine JMA
-    /// yüksekliklerinden). Aralık uçları: alt uç dahil (6,0 → 6,0–6,5).
-    /// Tablo karadaki depremleri de (≤ 40 / 100 km içeride) sayar; bizde
-    /// deniz tabanı kaynağı yoksa tsunami hesaplanamaz: Mw < 6,5'te mesaj
-    /// yok (tablonun "Mw < 6,5 ve kıyıya > 40 km: mesaj yok" satırıyla
-    /// uyumlu), Mw ≥ 6,5'te "karada" bilgisi (PTWC'deki gibi). VARSAYIM:
-    /// Mw ≥ 7,9'da havza boyu yerine okyanus ölçeği (küresel 4′ varış,
-    /// PTWC ile aynı yol): büyük Helen yayı depremlerinde kapsam daralmasın.
+    /// NEAMTWS Mediterranean table (IOC M&G 57, Table 4.3). Depth < 100 km, at
+    /// sea or near the coast: 5.5–6.0 local (< 100 km) Advisory; 6.0–6.5 local
+    /// Watch, regional (100–400 km) Advisory; 6.5–7.0 local and regional Watch,
+    /// basin-wide (> 400 km) Advisory; ≥ 7.0 Watch everywhere. Depth ≥ 100 km:
+    /// information. Mw < 5.5: no message. The threat area is the distance for
+    /// which an Advisory or Watch is given (colours still come from the JMA
+    /// heights). Range ends: lower end inclusive (6.0 → 6.0–6.5). The table
+    /// also counts earthquakes on land (≤ 40 / 100 km inland); here no tsunami
+    /// can be computed without a seafloor source: no message for Mw < 6.5
+    /// (consistent with the table's row "Mw < 6.5 and > 40 km from the coast:
+    /// no message"), an "on land" note for Mw ≥ 6.5 (as with PTWC). ASSUMPTION:
+    /// for Mw ≥ 7.9 ocean scale instead of basin-wide (global 4′ arrivals, same
+    /// path as PTWC), so that coverage does not shrink for great Hellenic arc
+    /// earthquakes.
     fn neamtws_med(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
         if mw < 5.5 {
             return Assessment::None;
@@ -458,8 +461,8 @@ pub mod trigger {
         if depth_km >= 100.0 {
             return Assessment::Information(Reason::TooDeep);
         }
-        // Tablo Mw'yi bir ondalıkla verir (7,1–7,5, 7,6–7,8, ≥ 7,9);
-        // aradaki değerler bir üst aralığa yuvarlanır.
+        // The table gives Mw to one decimal (7.1–7.5, 7.6–7.8, ≥ 7.9); values
+        // in between are rounded up to the next range.
         let radius_km = if mw < 7.55 {
             Some(300.0)
         } else if mw < 7.85 {
@@ -474,7 +477,7 @@ pub mod trigger {
     mod tests {
         use super::*;
 
-        /// Pasifik'te bir nokta (PTWC tablosu).
+        /// A point in the Pacific (PTWC table).
         const PAC: (f64, f64) = (142.0, 38.0);
         fn assess(mw: f64, depth_km: f64, at_sea: bool) -> Assessment {
             super::assess(mw, depth_km, at_sea, PAC)
@@ -520,8 +523,8 @@ pub mod trigger {
             );
         }
 
-        /// NEAMTWS Akdeniz tablosu (IOC M&G 57, Tablo 4.3), Ege'de
-        /// (Sisam 2020 merkez üssü) her satır.
+        /// NEAMTWS Mediterranean table (IOC M&G 57, Table 4.3), every row, in
+        /// the Aegean (Samos 2020 epicentre).
         #[test]
         fn neamtws_akdeniz_tablo_4_3() {
             use Assessment::*;
@@ -536,7 +539,7 @@ pub mod trigger {
             assert_eq!(a(6.0, 10.0, true), r(400.0));
             assert_eq!(a(6.4, 99.0, true), r(400.0));
             assert_eq!(a(6.5, 10.0, true), r(MED_BASIN_KM));
-            // Sisam 2020: PTWC'de "çok küçük", NEAMTWS'de her yerde Watch.
+            // Samos 2020: "too small" with PTWC, Watch everywhere with NEAMTWS.
             assert_eq!(a(7.0, 21.0, true), r(MED_BASIN_KM));
             assert_ne!(a(7.0, 21.0, true), ptwc(7.0, 21.0, true));
             assert_eq!(a(7.8, 20.0, true), r(MED_BASIN_KM));
@@ -546,10 +549,10 @@ pub mod trigger {
                     radius_km: Option::None
                 }
             );
-            // Derinlik ≥ 100 km: bilgi.
+            // Depth ≥ 100 km: information.
             assert_eq!(a(5.6, 100.0, true), Information(Reason::TooDeep));
             assert_eq!(a(7.2, 150.0, true), Information(Reason::TooDeep));
-            // Deniz tabanı kaynağı yok.
+            // No seafloor source.
             assert_eq!(a(6.2, 10.0, false), None);
             assert_eq!(a(6.8, 10.0, false), Information(Reason::Inland));
         }
@@ -583,24 +586,24 @@ pub mod trigger {
     }
 }
 
-/// Varış süresi: eikonal denklem |∇T| = 1 / c, c = √(g·h) (uzun dalga
-/// hızı), birinci dereceden fast marching (Sethian 1996, PNAS 93(4),
-/// 1591–1595; güncelleme kuralı: Sethian 1999, "Level Set Methods and Fast
-/// Marching Methods", 2. bs., Cambridge, Bölüm 8). Izgara boylam-enlem:
-/// hücre kenarları dx = R·cos φ·Δλ, dy = R·Δφ; 4 komşu, iki yönlü
-/// (ikinci dereceden denklem) güncelleme. Doğruluk birim testinde: sabit
-/// derinlikte nokta kaynaktan analitik süreye göre eksen boyunca < %1, 45°
-/// köşegende +%0,66 (docs/bilim.md 7.10).
+/// Arrival time: eikonal equation |∇T| = 1 / c, c = √(g·h) (long-wave speed),
+/// first-order fast marching (Sethian 1996, PNAS 93(4), 1591–1595; update rule:
+/// Sethian 1999, "Level Set Methods and Fast Marching Methods", 2nd ed.,
+/// Cambridge, Chapter 8). Longitude-latitude grid: cell sides dx = R·cos φ·Δλ,
+/// dy = R·Δφ; 4 neighbours, two-directional (quadratic equation) update.
+/// Accuracy in the unit test: at constant depth from a point source, against
+/// the analytic time, < 1% along the axes and +0.66% on the 45° diagonal
+/// (docs/bilim.md 7.10).
 pub mod travel {
     use std::cmp::Ordering;
     use std::collections::BinaryHeap;
     use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 
-    /// Yerçekimi ivmesi (m/s²).
+    /// Gravitational acceleration (m/s²).
     pub const G: f64 = 9.81;
     const R_M: f64 = 6_371_008.8;
 
-    /// Hesap ızgarası: satır satır, kuzeyden güneye; `depth` (m) NaN = kara.
+    /// Computation grid: row by row, north to south; `depth` (m) NaN = land.
     pub struct Grid<'a> {
         pub west: f64,
         pub north: f64,
@@ -608,7 +611,7 @@ pub mod travel {
         pub width: usize,
         pub height: usize,
         pub depth: &'a [f32],
-        /// Izgara 360°'yi kaplıyorsa boylamda sarmal.
+        /// Wraps around in longitude if the grid covers 360°.
         pub wrap: bool,
     }
 
@@ -622,13 +625,13 @@ pub mod travel {
     }
     impl Ord for Item {
         fn cmp(&self, o: &Self) -> Ordering {
-            // En küçük süre önce (BinaryHeap en büyüğü verir).
+            // Smallest time first (BinaryHeap yields the largest).
             o.0.total_cmp(&self.0).then(o.1.cmp(&self.1))
         }
     }
 
-    /// `seeds`: (hücre, başlangıç süresi s). `t_max`: bu süreden sonrası
-    /// hesaplanmaz (INFINITY kalır). İptal: `None`.
+    /// `seeds`: (cell, start time in s). `t_max`: nothing is computed beyond
+    /// this time (stays INFINITY). Cancelled: `None`.
     pub fn compute(
         g: &Grid,
         seeds: &[(usize, f64)],
@@ -698,7 +701,7 @@ pub mod travel {
         Some(t.into_iter().map(|v| v as f32).collect())
     }
 
-    /// Hücrenin hızı (m/s); kara 0.
+    /// Speed of the cell (m/s); 0 on land.
     pub fn speed(depth_m: f32) -> f64 {
         if depth_m.is_finite() && depth_m > 0.0 {
             (G * f64::from(depth_m)).sqrt()
@@ -707,8 +710,8 @@ pub mod travel {
         }
     }
 
-    /// Birinci dereceden upwind güncellemesi: kabul edilmiş komşulardan
-    /// ((T − a)/dx)² + ((T − b)/dy)² = 1/c².
+    /// First-order upwind update: from the accepted neighbours, ((T − a)/dx)² +
+    /// ((T − b)/dy)² = 1/c².
     fn update(g: &Grid, t: &[f64], done: &[bool], j: usize, dx: f64, dy: f64) -> f64 {
         let (r, c) = (j / g.width, j % g.width);
         let val = |k: usize| if done[k] { t[k] } else { f64::INFINITY };
@@ -743,7 +746,7 @@ pub mod travel {
         if !a.is_finite() || !b.is_finite() {
             return one;
         }
-        // İki yönlü çözüm: (1/dx² + 1/dy²)T² − 2(a/dx² + b/dy²)T +
+        // Two-directional solution: (1/dx² + 1/dy²)T² − 2(a/dx² + b/dy²)T +
         // (a²/dx² + b²/dy² − f²) = 0.
         let (ax, by) = (1.0 / (dx * dx), 1.0 / (dy * dy));
         let qa = ax + by;
@@ -763,8 +766,8 @@ pub mod travel {
 
         #[test]
         fn sabit_derinlik_analitik() {
-            // Ekvatorda 0,02° hücreli 601 × 601 ızgara, 4000 m derinlik,
-            // ortadan nokta kaynak.
+            // 601 × 601 grid with 0.02° cells on the equator, 4000 m depth,
+            // point source in the centre.
             let (w, h) = (601usize, 601usize);
             let depth = vec![4000.0f32; w * h];
             let g = Grid {
@@ -780,20 +783,20 @@ pub mod travel {
             let t = compute(&g, &[(mid, 0.0)], f64::INFINITY, &AtomicBool::new(false)).unwrap();
             let c = speed(4000.0);
             let cell_m = R_M * 0.02f64.to_radians();
-            // Doğu: 250 hücre (enlem 0, cos ≈ 1).
+            // East: 250 cells (latitude 0, cos ≈ 1).
             let east = f64::from(t[300 * w + 550]);
             let exact = 250.0 * cell_m / c;
             assert!((east / exact - 1.0).abs() < 0.01, "doğu {east} / {exact}");
-            // Güney.
+            // South.
             let south = f64::from(t[550 * w + 300]);
             assert!(
                 (south / exact - 1.0).abs() < 0.01,
                 "güney {south} / {exact}"
             );
-            // Köşegen (45°): iki yönlü güncellemeyle küçük fazlalık.
+            // Diagonal (45°): small excess with the two-directional update.
             let diag = f64::from(t[(300 + 177) * w + 300 + 177]);
             let exact_d = 177.0 * 2f64.sqrt() * cell_m / c;
-            // Ölçülen: 1,0066 (2026-11-23).
+            // Measured: 1.0066 (2026-11-23).
             assert!(
                 diag >= exact_d * 0.99 && diag < exact_d * 1.02,
                 "köşegen {diag} / {exact_d}"
@@ -802,8 +805,9 @@ pub mod travel {
 
         #[test]
         fn kara_engeli_ve_sarmal() {
-            // 10 × 3 ızgara, ortada kara sütunu (yalnızca alt satırda geçit),
-            // sarmal açık: kaynak solda, karşıya en kısa yol sarmaldan.
+            // 10 × 3 grid, a land column in the middle (gap only in the bottom
+            // row), wrap-around on: source on the left, the shortest way across
+            // is through the wrap.
             let (w, h) = (10usize, 3usize);
             let mut depth = vec![1000.0f32; w * h];
             for r in 0..2 {
@@ -820,10 +824,10 @@ pub mod travel {
             };
             let t = compute(&g, &[(0, 0.0)], f64::INFINITY, &AtomicBool::new(false)).unwrap();
             assert!(t[5].is_infinite());
-            // Sütun 9, sarmal üzerinden kaynağa komşu.
+            // Column 9, adjacent to the source through the wrap.
             let one = (R_M * 0.1f64.to_radians() * (0.95f64).to_radians().cos()) / speed(1000.0);
             assert!((f64::from(t[9]) / one - 1.0).abs() < 0.01);
-            // İptal.
+            // Cancellation.
             let stop = AtomicBool::new(true);
             let big = vec![1000.0f32; 512 * 256];
             let gb = Grid {
@@ -840,24 +844,23 @@ pub mod travel {
     }
 }
 
-/// Yakın alanda tsunami tırmanma yüksekliği (runup). Riquelme, S., Fuentes,
-/// M., Hayes, G. P., Campos, J. (2015), "A rapid estimation of near-field
-/// tsunami runup", JGR Solid Earth 120, 6487–6500, doi:10.1002/2015JB012218
-/// (CC BY-NC-ND; data/raw/papers/). Synolakis (1987) yalnız dalga tırmanma
-/// yasasının çok eğimli kıyı uzantısı (Kânoğlu & Synolakis 1998; Fuentes
-/// vd. 2015).
+/// Near-field tsunami runup height. Riquelme, S., Fuentes, M., Hayes, G. P.,
+/// Campos, J. (2015), "A rapid estimation of near-field tsunami runup", JGR
+/// Solid Earth 120, 6487–6500, doi:10.1002/2015JB012218 (CC BY-NC-ND;
+/// data/raw/papers/). Extension of the Synolakis (1987) solitary wave runup law
+/// to a multi-slope beach (Kânoğlu & Synolakis 1998; Fuentes et al. 2015).
 ///
-/// Geçerlilik (makale): belirgin geometrili dalma-batma zonları, yakın alan;
-/// doğrultu atımlı faylar, adalar, koylar, haliçler kapsam DIŞI; tek (ilk)
-/// dalga, kırılma / sürtünme / rezonans yok. Sınamada en yüksek tırmanma
-/// gözleme çoğunlukla yakın (Peru 2001: 8 / 8,2 m; Pisco 2007: 9,2 / 10,1 m;
-/// Tokachi 2003: 6 / 4,4 m). Uygulamada "kaba tahmin" olarak gösterilir.
+/// Validity (paper): subduction zones with a well-defined geometry, near field;
+/// strike-slip faults, islands, bays and estuaries are OUT of scope; single
+/// (first) wave, no breaking / friction / resonance. In the paper's tests the
+/// maximum runup is mostly close to the observation (Peru 2001: 8 / 8.2 m;
+/// Pisco 2007: 9.2 / 10.1 m; Tokachi 2003: 6 / 4.4 m). Shown in the application
+/// as a "rough estimate".
 pub mod runup {
-    /// Eş. (3): en yüksek tırmanma R (m). `h`: ilk dalganın en büyük
-    /// yüksekliği (Okada düşey yer değiştirmesinin en büyüğü, m), `d`:
-    /// ortalama okyanus derinliği (m), `slope`: kıyıya en yakın şelf
-    /// segmentinin eğimi |b| (boyutsuz, ör. 0,0027).
-    /// R = 2,831 H (H/d)^¼ (1 + H/d)^¼ |b|^(−½).
+    /// Eq. (3): maximum runup R (m). `h`: largest height of the first wave
+    /// (maximum of the Okada vertical displacement, m), `d`: mean ocean depth
+    /// (m), `slope`: slope |b| of the shelf segment nearest the coast
+    /// (dimensionless, e.g. 0.0027). R = 2.831 H (H/d)^¼ (1 + H/d)^¼ |b|^(−½).
     pub fn max_runup(h: f64, d: f64, slope: f64) -> f64 {
         if h <= 0.0 || d <= 0.0 || slope <= 0.0 {
             return 0.0;
@@ -866,15 +869,15 @@ pub mod runup {
         2.831 * h * r.powf(0.25) * (1.0 + r).powf(0.25) / slope.abs().sqrt()
     }
 
-    /// Eş. (2)'deki kıyı boyunca azalma (Lorentz): f(p) = 1 / (1 + (2p/L)²),
-    /// `p` (km) en yüksek noktadan kıyı boyunca uzaklık, `l` (km) fay
-    /// uzunluğu. Gelen dalga açısı bilinmiyorsa θ = 90° (makalenin "en kötü
-    /// durum" önerisi): p₀ = α·y, α = √(1 + H/d).
+    /// Along-coast decay in Eq. (2) (Lorentzian): f(p) = 1 / (1 + (2p/L)²), `p`
+    /// (km) distance along the coast from the highest point, `l` (km) fault
+    /// length. If the incoming wave angle is unknown, θ = 90° (the paper's
+    /// "worst case" suggestion): p₀ = α·y, α = √(1 + H/d).
     pub fn along_coast(p_km: f64, l_km: f64) -> f64 {
         1.0 / (1.0 + (2.0 * p_km / l_km).powi(2))
     }
 
-    /// α = √(1 + H/d) (Eş. 2).
+    /// α = √(1 + H/d) (Eq. 2).
     pub fn alpha(h: f64, d: f64) -> f64 {
         (1.0 + h / d).sqrt()
     }
@@ -885,10 +888,10 @@ pub mod runup {
 
         #[test]
         fn esitlik_3_ve_lorentz() {
-            // Elle: 2,831 · 2 · (5e-4)^¼ · (1,0005)^¼ / √0,0027 = 16,2961 m.
+            // By hand: 2.831 · 2 · (5e-4)^¼ · (1.0005)^¼ / √0.0027 = 16.2961 m.
             let r = max_runup(2.0, 4000.0, 0.0027);
             assert!((r - 16.296_14).abs() < 1e-4, "{r}");
-            // H ile (H/d)^¼ üzerinden 5/4 kuvvetle büyür.
+            // Grows with H to the power 5/4 through (H/d)^¼.
             let r2 = max_runup(4.0, 4000.0, 0.0027);
             assert!((r2 / r - 2f64.powf(1.25) * ((1.001f64 / 1.0005).powf(0.25))).abs() < 1e-9);
             assert_eq!(max_runup(0.0, 4000.0, 0.003), 0.0);
@@ -899,37 +902,39 @@ pub mod runup {
     }
 }
 
-/// Depremden tsunami kaynağı: düzgün kaymalı sonlu fay (`source::Fault`,
-/// uygulamanın sarsıntı hesabıyla aynı düzlem) ve Okada (1985) ile yüzey
-/// düşey yer değiştirmesi (pasif üretim: deniz yüzeyi tabanı izler;
-/// Riquelme vd. 2015'in yaklaşımı).
+/// Tsunami source from the earthquake: uniform-slip finite fault
+/// (`source::Fault`, the same plane as the application's shaking computation)
+/// and surface vertical displacement with Okada (1985) (passive generation: the
+/// sea surface follows the seafloor; the approach of Riquelme et al. 2015).
 pub mod source {
     use super::okada85;
     use crate::quake::Quake;
     use crate::rupture::Rupture;
     use crate::source::Fault;
 
-    /// Tepe noktası seçimi: düzgün kaymada hendek boyunca yükselme hemen
-    /// hemen eşit, ama üst kenar sığsa dar tepe ızgarada ±%10 dalgalanır
-    /// (Tōhoku Mw 9, 2′: 4,3–5,0 m); tepe rastgele bir uca düşmesin diye
-    /// en büyüğün %90'ını geçen hücrelerden merkez üssüne en yakını alınır.
+    /// Choice of the peak point: with uniform slip the uplift along the trench
+    /// is almost constant, but if the top edge is shallow the narrow crest
+    /// fluctuates by ±10% on the grid (Tōhoku Mw 9, 2′: 4.3–5.0 m). So that the
+    /// peak does not land on a random end, the cell nearest the epicentre is
+    /// taken among those above 90% of the maximum.
     pub const PEAK_FRACTION: f64 = 0.9;
 
-    /// Kesme modülü (Pa): Riquelme vd. (2015) ile aynı (30 GPa; s. 6492).
+    /// Shear modulus (Pa): same as Riquelme et al. (2015) (30 GPa; p. 6492).
     pub const SHEAR_MODULUS_PA: f64 = 3.0e10;
 
-    /// Sismik moment (N·m): Hanks & Kanamori (1979), M0 = 10^(1,5 Mw +
-    /// 9,05) (docs/bilim.md "Moment bağıntısı").
+    /// Seismic moment (N·m): Hanks & Kanamori (1979), M0 = 10^(1.5 Mw + 9.05)
+    /// (docs/bilim.md, moment relation).
     pub fn moment(mw: f64) -> f64 {
         10f64.powf(1.5 * mw + 9.05)
     }
 
-    /// Ortalama kayma D = M0 / (μ A) (m); `area_km2` fay alanı.
+    /// Mean slip D = M0 / (μ A) (m); `area_km2` is the fault area.
     pub fn mean_slip(mw: f64, area_km2: f64) -> f64 {
         moment(mw) / (SHEAR_MODULUS_PA * area_km2 * 1e6)
     }
 
-    /// Düşey yer değiştirme ızgarası (boylam-enlem, satır satır kuzeyden).
+    /// Vertical displacement grid (longitude-latitude, row by row from the
+    /// north).
     #[derive(Clone, Debug)]
     pub struct Uplift {
         pub west: f64,
@@ -937,27 +942,28 @@ pub mod source {
         pub cell: f64,
         pub width: usize,
         pub height: usize,
-        /// uz (m), yukarı pozitif.
+        /// uz (m), positive up.
         pub uz: Vec<f32>,
-        /// En büyük |uz| (m), işareti (+1 yükselme / −1 çökme) ve konumu
-        /// (boylam, enlem): en büyüğün [`PEAK_FRACTION`]'ına ulaşan
-        /// hücrelerden merkez üssüne en yakını.
+        /// Largest |uz| (m), its sign (+1 uplift / −1 subsidence) and its
+        /// position (longitude, latitude): the cell nearest the epicentre among
+        /// those reaching [`PEAK_FRACTION`] of the maximum.
         pub h_max: f64,
         pub sign: f64,
         pub at: (f64, f64),
-        /// Ortalama kayma (m).
+        /// Mean slip (m).
         pub slip: f64,
     }
 
-    /// Fay yüzey izdüşümünün çevresinde (her yönde `margin_km`) `cell`
-    /// derecelik ızgarada uz. Okada koordinatları: x doğrultu, y doğrultunun
-    /// 90° saat yönü tersi (yukarı eğim yönü), orijin ALT kenarın başı,
-    /// d = üst kenar derinliği + W sin δ. U1 = D cos(rake), U2 = D sin(rake)
-    /// (Okada: U2 > 0 tavan bloğu yukarı = ters faylanma).
+    /// uz on a grid of `cell` degrees around the surface projection of the
+    /// fault (`margin_km` on every side). Okada coordinates: x along strike, y
+    /// 90° counterclockwise from strike (the up-dip direction), origin at the
+    /// start of the BOTTOM edge, d = top edge depth + W sin δ. U1 = D
+    /// cos(rake), U2 = D sin(rake) (Okada: U2 > 0 hanging wall up = reverse
+    /// faulting).
     pub fn uplift(q: &Quake, rupture: &Rupture, cell: f64, margin_km: f64) -> Uplift {
-        // Çok parçalı kırılma: her parça aynı ortalama kaymayla (toplam alan
-        // üzerinden) ayrı Okada kaynağı; yer değiştirmeler toplanır
-        // (doğrusal elastisite).
+        // Multi-segment rupture: each segment is a separate Okada source with
+        // the same mean slip (over the total area); displacements are summed
+        // (linear elasticity).
         let area: f64 = rupture.segments.iter().map(|f| f.length * f.width).sum();
         let slip = mean_slip(q.mw, area);
         let rake = q.rake.to_radians();
@@ -990,7 +996,7 @@ pub mod source {
                 }
             })
             .collect();
-        // Kapsama kutusu: tüm parçaların izdüşüm köşeleri ± pay.
+        // Bounding box: projected corners of all segments ± margin.
         let corners: Vec<(f64, f64)> = rupture
             .segments
             .iter()
@@ -1000,7 +1006,7 @@ pub mod source {
         let lat_mid = corners.iter().map(|c| c.1).sum::<f64>() / corners.len() as f64;
         let pad_lat = margin_km / km_deg;
         let pad_lon = margin_km / (km_deg * lat_mid.to_radians().cos().max(0.05));
-        // Boylamlar merkez üssüne göre sürekli tutulur (180° yakınında).
+        // Longitudes are kept continuous relative to the epicentre (near 180°).
         let unwrap = |lon: f64| {
             let mut d = lon - q.epicenter.0;
             d -= 360.0 * (d / 360.0).round();
@@ -1092,7 +1098,7 @@ pub mod source {
             let mut q = Quake::new((143.0, 38.0));
             q.mw = 8.0;
             q.depth_km = 20.0;
-            q.strike = 0.0; // kuzeye; eğim doğuya (doğrultunun saat yönü)
+            q.strike = 0.0; // to the north; dip to the east (clockwise from strike)
             q.dip = 15.0;
             q.rake = 90.0;
             q.fault = FaultType::Reverse;
@@ -1105,8 +1111,9 @@ pub mod source {
             let q = thrust();
             let f = Rupture::from_quake(&q);
             let up = uplift(&q, &f, 0.05, 100.0);
-            // Doğrultu kuzey, eğim doğuya: fay doğuya derinleşir, tavan bloğu
-            // (yükselen kısım) üst kenarın doğusunda, fayın üstünde.
+            // Strike north, dip east: the fault deepens eastwards, the hanging
+            // wall (the uplifted part) is east of the top edge, above the
+            // fault.
             let top = f.segments[0].top_edge_lonlat();
             let top_lon = (top[0].0 + top[1].0) / 2.0;
             let max_pos = up.uz.iter().cloned().fold(f32::MIN, f32::max);
@@ -1121,21 +1128,21 @@ pub mod source {
                 "en büyük yükselme üst kenarın batısında: {:?} / {top_lon}",
                 up.at
             );
-            // Ortalama kayma makul (Mw 8, A ~ WC94).
+            // Mean slip is plausible (Mw 8, A ~ WC94).
             assert!(up.slip > 1.0 && up.slip < 20.0, "{}", up.slip);
         }
 
         #[test]
         fn moment_hk79() {
-            // Mw 9,0 → 10^(13,5 + 9,05) = 3,548e22 N·m.
+            // Mw 9.0 → 10^(13.5 + 9.05) = 3.548e22 N·m.
             assert!((moment(9.0) / 3.548_133_9e22 - 1.0).abs() < 1e-6);
         }
     }
 }
 
-/// Senaryo tahmini: tetikleme, kaynak, yakın alan tırmanması, varış süreleri
-/// (docs/bilim.md 7.10). Derinlik bir pencere olarak verilir (uygulama ve
-/// veri aracı kendi okuyucusuyla doldurur).
+/// Scenario forecast: trigger, source, near-field runup, arrival times
+/// (docs/bilim.md 7.10). Depth is passed as a window (the application and the
+/// data tool fill it with their own readers).
 pub mod forecast {
     use super::{coast::CoastPoint, runup, source, travel, trigger};
     use crate::geo;
@@ -1143,43 +1150,48 @@ pub mod forecast {
     use crate::rupture::Rupture;
     use std::sync::atomic::AtomicBool;
 
-    /// Kaynak hücresi eşiği: en büyük yer değiştirmeyle AYNI işaretli ve
-    /// |uz| ≥ bu oran × H (FMM tohumları ve "deniz altında" denetimi).
-    /// VARSAYIM (%25): %10 ve işaretsiz, Tōhoku'da kıyıdaki ~1 m çökmeyi de
-    /// kaynak sayıp varışı kıyıda 0 dk veriyordu (2026-11-23).
+    /// Source cell threshold: SAME sign as the largest displacement and |uz| ≥
+    /// this fraction × H (FMM seeds and the "under the sea" check). ASSUMPTION
+    /// (25%): 10% without regard to sign also counted the ~1 m subsidence at
+    /// the coast in Tōhoku as source and gave an arrival of 0 min there
+    /// (2026-11-23).
     pub const SOURCE_FRACTION: f64 = 0.25;
-    /// Şelf eğimi için eş derinlik (m) ve arama uzaklığı (km). VARSAYIM:
-    /// Riquelme'nin "kıyıya en yakın segment"i yerine kıyıdan 200 m eş
-    /// derinliğe ortalama eğim.
+    /// Isobath (m) and search distance (km) for the shelf slope. ASSUMPTION:
+    /// mean slope from the coast to the 200 m isobath instead of Riquelme's
+    /// "segment nearest the coast".
     pub const SHELF_DEPTH_M: f64 = 200.0;
     pub const SHELF_SEARCH_KM: f64 = 300.0;
-    /// Yakın alan: doğrultuya dik uzaklık sınırı (km). VARSAYIM.
+    /// Near field: limit of the distance perpendicular to strike (km).
+    /// ASSUMPTION.
     pub const NEAR_ACROSS_KM: f64 = 300.0;
-    /// Eğimin makul aralığı (Riquelme: 1°–2° kama; şelf 0,0027 örneği).
+    /// Plausible range of the slope (Riquelme: 1°–2° wedge; shelf example
+    /// 0.0027).
     pub const SLOPE_MIN: f64 = 5e-4;
     pub const SLOPE_MAX: f64 = 0.1;
-    /// Korunaklı kıyı denetimi (2026-11-24): kıyı noktasından DENİZDEKİ en
-    /// yakın kaynak hücresine (|uz| ≥ %25 H, [`SOURCE_FRACTION`]; 0,25°
-    /// kovalarla seyreltilmiş) giden büyük çember üzerinde, ilk `SHELTER_SKIP_KM`
-    /// atlandıktan sonra en az `SHELTER_LAND_KM` kesintisiz kara varsa kıyı
-    /// kaynağı doğrudan görmez (koy / körfez içi, yarımadanın arkası, karşı
-    /// kıyı). Riquelme vd. (2015) koy ve haliçleri kapsam dışı sayar; bu
-    /// kıyılara yakın alan yüksekliği VERİLMEZ (uzak alan gibi yalnızca
-    /// tehdit ve varış). Ölçütün kendisi VARSAYIM: 1′ ızgarada kıyı şeridi
-    /// pürüzü (5 km) ve küçük adacıklar (< 5 km) yok sayılır.
+    /// Sheltered coast check (2026-11-24): on the great circle from the coastal
+    /// point to the nearest source cell AT SEA (|uz| ≥ 25% H,
+    /// [`SOURCE_FRACTION`]; thinned with 0.25° buckets), after skipping the
+    /// first `SHELTER_SKIP_KM`, at least `SHELTER_LAND_KM` of uninterrupted
+    /// land means the coast does not see the source directly (inside a bay /
+    /// gulf, behind a peninsula, opposite coast). Riquelme et al. (2015) treat
+    /// bays and estuaries as out of scope; NO near-field height is given for
+    /// these coasts (only threat and arrival, as in the far field). The
+    /// criterion itself is an ASSUMPTION: shoreline roughness on the 1′ grid (5
+    /// km) and small islets (< 5 km) are ignored.
     pub const SHELTER_SKIP_KM: f64 = 5.0;
     pub const SHELTER_LAND_KM: f64 = 20.0;
 
-    /// Küçük ada sınırı (km): kara parçasının doğu-batı ve kuzey-güney
-    /// uzanımlarının büyüğü bundan küçükse "küçük ada" (2026-11-24). Riquelme
-    /// vd. (2015) adaları kapsam dışı sayar; PTWC (IOC TS 135, Bölüm II)
-    /// kıyı genliği tahmininin küçük adalarda (< 30 km) fazla verdiğini
-    /// belirtir. Bu adaların kıyılarına yakın alan yüksekliği VERİLMEZ.
+    /// Small island limit (km): "small island" if the larger of the east-west
+    /// and north-south extents of the landmass is below this (2026-11-24).
+    /// Riquelme et al. (2015) treat islands as out of scope; PTWC (IOC TS 135,
+    /// Part II) notes that coastal amplitude forecasts are too high on small
+    /// islands (< 30 km). NO near-field height is given for the coasts of these
+    /// islands.
     pub const SMALL_ISLAND_KM: f64 = 30.0;
 
-    /// Kara hücresi `start`ın kara parçası küçük ada mı: sınırlı taşma
-    /// doldurma; uzanım [`SMALL_ISLAND_KM`]'yi aşar ya da pencere kenarına
-    /// değerse (kıtanın parçası olabilir) hemen `false`.
+    /// Is the landmass of the land cell `start` a small island: bounded flood
+    /// fill; `false` as soon as the extent exceeds [`SMALL_ISLAND_KM`] or it
+    /// touches the window edge (it may be part of a continent).
     fn small_land(depth: &Depth, start: usize) -> bool {
         let (w, h) = (depth.width, depth.height);
         let land = |i: usize| !depth.depth[i].is_finite();
@@ -1210,8 +1222,8 @@ pub mod forecast {
         true
     }
 
-    /// Kıyı noktasının (deniz hücresi) komşu kara hücreleri yalnızca küçük
-    /// adalara mı ait.
+    /// Do all land cells adjacent to the coastal point (a sea cell) belong to
+    /// small islands.
     fn on_small_island(depth: &Depth, pt: (f64, f64)) -> bool {
         let Some(i) = depth.index(pt.0, pt.1) else {
             return false;
@@ -1237,9 +1249,9 @@ pub mod forecast {
         any
     }
 
-    /// Kıyı noktası denizdeki kaynağı doğrudan görmüyor mu (bkz.
-    /// [`SHELTER_SKIP_KM`]); `target`: en yakın kaynak hücresi. Pencere dışı
-    /// örnekler kara sayılmaz.
+    /// Does the coastal point fail to see the source at sea directly (see
+    /// [`SHELTER_SKIP_KM`]); `target`: nearest source cell. Samples outside the
+    /// window do not count as land.
     pub fn sheltered(depth: &Depth, from: (f64, f64), target: (f64, f64)) -> bool {
         let (km, az) = geo::distance_azimuth(from, target);
         let step = 1.0;
@@ -1260,7 +1272,8 @@ pub mod forecast {
         false
     }
 
-    /// Derinlik penceresi (m; NaN kara), boylam-enlem, satır satır kuzeyden.
+    /// Depth window (m; NaN land), longitude-latitude, row by row from the
+    /// north.
     pub struct Depth<'a> {
         pub west: f64,
         pub north: f64,
@@ -1277,7 +1290,7 @@ pub mod forecast {
             if self.wrap {
                 dl = dl.rem_euclid(360.0);
             } else if dl < 0.0 {
-                // Pencere 180°'yi aşıyorsa boylam +360 ile denenir.
+                // If the window crosses 180° the longitude is tried with +360.
                 dl += 360.0;
             }
             let c = (dl / self.cell).floor();
@@ -1302,30 +1315,31 @@ pub mod forecast {
         }
     }
 
-    /// Bir kıyı noktasının sonucu.
+    /// Result for one coastal point.
     #[derive(Clone, Copy, Debug)]
     pub struct CoastResult {
-        /// `coast` listesindeki sıra.
+        /// Index in the `coast` list.
         pub point: usize,
-        /// İlk varış (s); ulaşılamıyorsa INFINITY.
+        /// First arrival (s); INFINITY if unreachable.
         pub eta_s: f64,
-        /// Yakın alan tırmanması (m); uzak alanda ve korunaklı kıyıda `None`.
+        /// Near-field runup (m); `None` in the far field and on sheltered
+        /// coasts.
         pub runup_m: Option<f64>,
-        /// Yakın alanda ama kaynağı doğrudan görmeyen kıyı ([`sheltered`]):
-        /// yükseklik verilmez.
+        /// Coast in the near field that does not see the source directly
+        /// ([`sheltered`]): no height is given.
         pub sheltered: bool,
-        /// Yakın alanda, küçük adanın kıyısı ([`SMALL_ISLAND_KM`]):
-        /// yükseklik verilmez.
+        /// In the near field, coast of a small island ([`SMALL_ISLAND_KM`]): no
+        /// height is given.
         pub small_island: bool,
-        /// PTWC tehdit bölgesinde mi.
+        /// Is it in the PTWC threat area.
         pub threat: bool,
     }
 
-    /// Tahmin.
+    /// The forecast.
     #[derive(Clone, Debug)]
     pub struct Forecast {
         pub assessment: trigger::Assessment,
-        /// Kaynak (yalnızca "deniz altında" ve Mw ≥ 6,5 ise).
+        /// Source (only if "under the sea" and Mw ≥ 6.5).
         pub h_max: f64,
         pub at: (f64, f64),
         pub slip: f64,
@@ -1333,14 +1347,14 @@ pub mod forecast {
         pub slope: f64,
         pub r0: f64,
         pub coast: Vec<CoastResult>,
-        /// Pencerenin varış süresi ızgarası (s; `depth` ile aynı hücreler;
-        /// kaynak denizde değilse boş).
+        /// Arrival time grid of the window (s; same cells as `depth`; empty if
+        /// the source is not at sea).
         pub eta: Vec<f32>,
     }
 
-    /// `depth`: kaynak çevresini ve tehdit bölgesini kapsayan pencere.
-    /// `coast`: tüm kıyı noktaları (pencere dışındakiler atlanır). İptal:
-    /// `None`.
+    /// `depth`: window covering the surroundings of the source and the threat
+    /// area. `coast`: all coastal points (those outside the window are
+    /// skipped). Cancelled: `None`.
     pub fn compute(
         q: &Quake,
         depth: &Depth,
@@ -1350,7 +1364,7 @@ pub mod forecast {
     ) -> Option<Forecast> {
         let fault = Rupture::from_quake(q);
         let up = source::uplift(q, &fault, depth.cell.max(1.0 / 60.0), 50.0);
-        // Kaynak hücreleri: |uz| ≥ %10 H ve denizde.
+        // Source cells: |uz| ≥ 10% H and at sea.
         let mut seeds = Vec::new();
         let thr = SOURCE_FRACTION * up.h_max;
         let sign = up.sign;
@@ -1383,26 +1397,28 @@ pub mod forecast {
             coast: Vec::new(),
             eta: Vec::new(),
         };
-        // Akdeniz'de (NEAMTWS) Mw 5,5'ten itibaren tehdit olabilir.
+        // In the Mediterranean (NEAMTWS) a threat is possible from Mw 5.5.
         let threat = matches!(assessment, trigger::Assessment::Threat { .. });
         if seeds.is_empty() || (q.mw < 6.5 && !threat) {
             return Some(empty);
         }
-        // Yükseklik zinciri (H, d, b, R0, kıyı boyunca azalma) Riquelme vd.
-        // (2015) yöntemiyle: "given any moment tensor, we assume fault
-        // dimensions from Blaser et al. [2010] with uniform slip" (JGR 120,
-        // s. 6493); formül bu kaynakla kalibre edildi. Kullanıcının /
-        // hazır senaryonun kırılma boyutu (ör. ShakeMap) daha küçükse kayma
-        // ve H büyür, R0 abartılır (Tōhoku 435 × 191 km: H 8,5 m, R0 74 m;
-        // gözlenen en yüksek 38,6 m, docs/dogrulama.md 2026-11-28). Varış
-        // süreleri, kaynak hücreleri, tepe konumu (d, şelf eğimi, kıyı boyunca
-        // konum) yine gerçek kırılmadan (`up`): küçük Blaser düzlemi odağa
-        // göre yerleşince tepesi kıyıya kayıyor, d düşüp R0 şişiyordu
-        // (Maule hazır senaryosu d 1530 → 320 m, R0 15 → 31 m). Riquelme
-        // kaynağından yalnız H (ve kıyı boyunca azalmadaki L) alınır.
-        // Yalnız dalma-batma arayüzünde: makalenin kapsamı ve kalibrasyonu
-        // bu; kabuk içi (Noto) Blaser boyutuyla sığ suda R0 57 m veriyordu
-        // (gözlenen 6,6 m), orada önceki gibi uygulamanın düzlemi.
+        // The height chain (H, d, b, R0, along-coast decay) follows the method
+        // of Riquelme et al. (2015): "given any moment tensor, we assume fault
+        // dimensions from Blaser et al. [2010] with uniform slip" (JGR 120, p.
+        // 6493); the formula was calibrated with this source. If the rupture
+        // size given by the user / the built-in scenario (e.g. ShakeMap) is
+        // smaller, slip and H grow and R0 is overestimated (Tōhoku 435 × 191
+        // km: H 8.5 m, R0 74 m; observed maximum 38.6 m, docs/dogrulama.md
+        // 2026-11-28). Arrival times, source cells and the peak position (d,
+        // shelf slope, position along the coast) still come from the actual
+        // rupture (`up`): with the small Blaser plane placed around the
+        // hypocentre, its peak moved towards the coast, d dropped and R0 was
+        // inflated (Maule built-in scenario: d 1530 → 320 m, R0 15 → 31 m).
+        // Only H (and the L of the along-coast decay) is taken from the
+        // Riquelme source. Only for the subduction interface: that is the
+        // paper's scope and calibration; for crustal events (Noto) the Blaser
+        // size gave R0 57 m in shallow water (observed 6.6 m), so the
+        // application's own plane is used there as before.
         let rq = if q.setting == crate::quake::Setting::Interface {
             riquelme_quake(q)
         } else {
@@ -1410,14 +1426,15 @@ pub mod forecast {
         };
         let rfault = Rupture::from_quake(&rq);
         let up_r = source::uplift(&rq, &rfault, depth.cell.max(1.0 / 60.0), 50.0);
-        // d: en büyük yükselmenin derinliği; karadaysa tohumların medyanı.
+        // d: depth at the largest uplift; if that is on land, the median of the
+        // seeds.
         let d = depth.at(up.at.0, up.at.1).unwrap_or_else(|| {
             let mut v: Vec<f32> = seeds.iter().map(|s| depth.depth[s.0]).collect();
             v.sort_by(f32::total_cmp);
             f64::from(v[v.len() / 2])
         });
         let d = d.max(50.0);
-        // En yakın kıyı noktası ve şelf eğimi.
+        // Nearest coastal point and shelf slope.
         let near = coast
             .iter()
             .map(|p| geo::distance_azimuth(up.at, (f64::from(p.lon), f64::from(p.lat))))
@@ -1427,7 +1444,8 @@ pub mod forecast {
             let p = &coast[k];
             let start = (f64::from(p.lon), f64::from(p.lat));
             let d0 = f64::from(p.depth_m);
-            // Kıyıdan kaynağa doğru 1 km adımla 200 m eş derinliği ara.
+            // Search for the 200 m isobath from the coast towards the source in
+            // 1 km steps.
             let toward = geo::distance_azimuth(start, up.at).1;
             let mut found = None;
             let lim = SHELF_SEARCH_KM.min(km.max(1.0));
@@ -1448,7 +1466,7 @@ pub mod forecast {
         });
         let r0 = runup::max_runup(up_r.h_max, d, slope);
         let alpha = runup::alpha(up_r.h_max, d);
-        // Varış süreleri.
+        // Arrival times.
         let g = travel::Grid {
             west: depth.west,
             north: depth.north,
@@ -1463,8 +1481,9 @@ pub mod forecast {
             let a = fault.strike.to_radians();
             (a.sin(), a.cos())
         };
-        // Korunaklı kıyı hedefleri: kaynak hücreleri 0,25° kovalarda birer
-        // temsilciye seyreltilir (en yakın hücre araması ucuz kalsın).
+        // Targets for sheltered coasts: source cells are thinned to one
+        // representative per 0.25° bucket (keeps the nearest cell search
+        // cheap).
         let targets: Vec<(f64, f64)> = {
             let mut keys = std::collections::HashSet::new();
             seeds
@@ -1532,12 +1551,12 @@ pub mod forecast {
         })
     }
 
-    /// Riquelme vd. (2015) yükseklik kaynağı: aynı merkez üssü, derinlik,
-    /// doğrultu / eğim / kayma açısı ve odak konumu; tek düzlem, boyut
-    /// Blaser vd. (2010): log L = −2,81 + 0,62 Mw, log W = −1,79 + 0,45 Mw
-    /// (km; Riquelme vd. 2015 JGR 120, s. 6496, "the scaling laws was taken
-    /// from Blaser et al. [2010]"). Genişlik arayüz sınırına sığmazsa
-    /// `Rupture::from_quake` kırpar (uygulamanın sarsıntı düzlemiyle aynı).
+    /// Height source of Riquelme et al. (2015): same epicentre, depth, strike /
+    /// dip / rake and hypocentre position; single plane, size from Blaser et
+    /// al. (2010): log L = −2.81 + 0.62 Mw, log W = −1.79 + 0.45 Mw (km;
+    /// Riquelme et al. 2015 JGR 120, p. 6496, "the scaling laws was taken from
+    /// Blaser et al. [2010]"). If the width does not fit the interface limit,
+    /// `Rupture::from_quake` clips it (as for the application's shaking plane).
     pub fn riquelme_quake(q: &Quake) -> Quake {
         let mut r = *q;
         r.trace = None;
@@ -1557,8 +1576,8 @@ pub mod forecast {
     mod tests {
         use super::*;
 
-        /// Blaser vd. (2010) Riquelme vd. (2015)'teki biçimiyle: Mw 9,1 →
-        /// L ≈ 679 km, W ≈ 202 km; Mw 8,0 → L ≈ 141 km, W ≈ 65 km.
+        /// Blaser et al. (2010) in the form given by Riquelme et al. (2015): Mw
+        /// 9.1 → L ≈ 679 km, W ≈ 202 km; Mw 8.0 → L ≈ 141 km, W ≈ 65 km.
         #[test]
         fn blaser_boyutlari() {
             assert!((blaser_length_km(9.1) - 679.2).abs() < 1.0);
@@ -1567,8 +1586,8 @@ pub mod forecast {
             assert!((blaser_width_km(8.0) - 64.6).abs() < 0.2);
         }
 
-        /// 3° × 1° deniz (1′), arada `wall` derece genişlikte kara şeridi
-        /// (1,0°D'den başlayarak).
+        /// 3° × 1° sea (1′) with a land strip `wall` degrees wide in between
+        /// (starting at 1.0°E).
         fn grid(wall: f64) -> Vec<f32> {
             let (w, h) = (180, 60);
             (0..w * h)
@@ -1595,9 +1614,9 @@ pub mod forecast {
             }
         }
 
-        /// Kaynakla kıyı arasında ~44 km kara: korunaklı. ~11 km (dar
-        /// yarımada; dalga dolaşır): korunaklı DEĞİL. Pencere dışı kara
-        /// sayılmaz.
+        /// ~44 km of land between source and coast: sheltered. ~11 km (narrow
+        /// peninsula; the wave goes around): NOT sheltered. Land outside the
+        /// window does not count.
         #[test]
         fn korunakli_kiyi() {
             let wide = grid(0.4);
@@ -1606,17 +1625,18 @@ pub mod forecast {
             assert!(!sheltered(&depth(&narrow), (0.5, 0.5), (2.5, 0.5)));
             let sea = grid(0.0);
             assert!(!sheltered(&depth(&sea), (0.5, 0.5), (2.5, 0.5)));
-            // Hedef pencere dışında (kuzeyde): yol pencereden çıkınca kara yok.
+            // Target outside the window (to the north): no land once the path
+            // leaves the window.
             assert!(!sheltered(&depth(&sea), (0.5, 0.5), (0.5, 3.0)));
         }
 
-        /// ~11 km'lik ada küçük, ~44 km'lik şerit (pencerenin kuzey-güney
-        /// kenarına değiyor) büyük; adanın kıyısındaki deniz hücresi "küçük
-        /// ada kıyısı".
+        /// The ~11 km island is small, the ~44 km strip (touching the northern
+        /// and southern window edges) is large; the sea cell on the island's
+        /// shore is a "small island coast".
         #[test]
         fn kucuk_ada() {
             let mut v = grid(0.0);
-            // 0,1° × 0,1° ada (2,0–2,1°D, 0,45–0,55°K).
+            // 0.1° × 0.1° island (2.0–2.1°E, 0.45–0.55°N).
             for r in 0..60 {
                 for c in 0..180 {
                     let lon = c as f64 / 60.0 + 1.0 / 120.0;

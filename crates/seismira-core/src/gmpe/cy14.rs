@@ -1,85 +1,88 @@
-//! Chiou & Youngs (2014) NGA-West2 modeli, sığ kabuk depremleri.
+//! Chiou & Youngs (2014) NGA-West2 model, shallow crustal earthquakes.
 //!
-//! Künye: Chiou, B.S.-J. & Youngs, R.R. (2014). Update of the Chiou and
-//! Youngs NGA model for the average horizontal component of peak ground
-//! motion and response spectra. Earthquake Spectra 30(3), 1117-1153.
+//! Reference: Chiou, B.S.-J. & Youngs, R.R. (2014). Update of the Chiou and
+//! Youngs NGA model for the average horizontal component of peak ground motion
+//! and response spectra. Earthquake Spectra 30(3), 1117-1153.
 //! doi:10.1193/072813EQS219M
 //!
-//! Katsayılar: USGS nshmp-lib `CY14.csv` (CC0), bkz. `cy14.csv` başlığı.
-//! Denklemler makaledeki numaralarla; aktarım nshmp-lib
-//! `ChiouYoungs_2014.java` (kamu malı) temel modeline göre yapıldı ve
-//! pygmm 0.9.1 ile karşılaştırılarak test edilir (`data/test/cy14_ref.csv`).
+//! Coefficients: USGS nshmp-lib `CY14.csv` (CC0), see the header of `cy14.csv`.
+//! Equations carry the numbers of the paper; the port follows the base model of
+//! nshmp-lib `ChiouYoungs_2014.java` (public domain) and is tested against
+//! pygmm 0.9.1 (`data/test/cy14_ref.csv`).
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: RotD50.
-//! - Bölge (2026-11-27): rapor Ek A (PEER 2013/07 s. 75–76, Tablo A.1)
-//!   ve s. 30 ("bölgesel farkların hesaba katıldığı bölgelerde Ek A'daki
-//!   katsayılar kullanılmalı"):
-//!   - Japonya ve İtalya: γ(M) × γ_JP_IT; yalnızca 6,0 < M < 6,9 (rapor:
-//!     verideki Japon ve İtalyan depremleri bu aralıkta, "bu çarpan
-//!     yalnızca bu M aralığında geçerli").
-//!   - Çin: γ(M) × γ_WN (2008 Wenchuan verisinden; her büyüklükte, pygmm
-//!     ile aynı SEÇİM).
-//!   - Japonya: doğrusal zemin katsayısı φ1_JP ve σ2_JP. φ5_JP / φ6_JP
-//!     (havza) ve Japonya Z1 bağıntısı kullanılmaz: havza terimi zaten 0.
-//!   - Kaynak denetimi: Tablo A.1 dosyamızla 21 periyotta aynı (γ_WN 10 s:
-//!     raporun düzeltme notuna göre 0). PGV satırı ve σ2_JP raporda yok:
-//!     nshmp-lib ile yazarların NGA-West2 tablosu v5.7 (pygmm) birebir aynı.
-//! - Yönelim (directivity): Eş. 3.6–3.8 (PEER 2013/07 s. 24, birincil
-//!   kaynaktan 2026-11-26): f_D = c8 · f_R · f_M · exp(−c8a (M − c8b)²) ·
-//!   ΔDPP, f_R = max(0, 1 − max(Rrup − 40, 0)/30), f_M = min(1,
-//!   max(M − 5.5, 0)/0.8); ln y_ref'e eklenir (Eş. 11 içinde, zemin
-//!   teriminden önce; pygmm 0.9.1 ile aynı yer). ΔDPP (merkezlenmiş DPP,
-//!   Chiou & Spudich 2013) girdi olarak gelir ([`crate::rupture`]); 0 =
-//!   ortalama yönelim (önceki davranış).
-//! - Havza terimi yok (ΔZ1 = 0: Z1, Vs30'dan modelin kendi ilişkisiyle).
-//! - Vs30 "tahmini" kabul edilir (haritadan; sapma terimi σ3).
-//! - Geçerlilik (makale; pygmm uyarılarıyla teyit): Mw 3.5–8.5 doğrultu
-//!   atımlı, 3.5–8.0 ters/normal; Rrup ≤ 300 km; Ztor 0–20 km;
-//!   Vs30 180–1500 m/s. Sınır dışı çağrılar `None` döner.
+//! Scope and choices:
+//! - Component: RotD50.
+//! - Region (2026-11-27): report Appendix A (PEER 2013/07 pp. 75–76, Table A.1)
+//!   and p. 30 (the Appendix A coefficients should be used in regions where
+//!   regional differences are taken into account):
+//!   - Japan and Italy: γ(M) × γ_JP_IT; only for 6.0 < M < 6.9 (report: the
+//!     Japanese and Italian earthquakes in the data are in this range and the
+//!     factor is valid only there).
+//!   - China: γ(M) × γ_WN (from the 2008 Wenchuan data; at every magnitude, the
+//!     same CHOICE as pygmm).
+//!   - Japan: linear site coefficient φ1_JP and σ2_JP. φ5_JP / φ6_JP (basin)
+//!     and the Japan Z1 relation are not used: the basin term is already 0.
+//!   - Source check: Table A.1 matches our file at 21 periods (γ_WN at 10 s: 0
+//!     according to the report's errata). The PGV row and σ2_JP are not in the
+//!     report: nshmp-lib and the authors' NGA-West2 table v5.7 (pygmm) are
+//!     identical.
+//! - Directivity: Eqs. 3.6–3.8 (PEER 2013/07 p. 24, from the primary source
+//!   2026-11-26): f_D = c8 · f_R · f_M · exp(−c8a (M − c8b)²) · ΔDPP, f_R =
+//!   max(0, 1 − max(Rrup − 40, 0)/30), f_M = min(1, max(M − 5.5, 0)/0.8); added
+//!   to ln y_ref (inside Eq. 11, before the site term; the same place as pygmm
+//!   0.9.1). ΔDPP (centred DPP, Chiou & Spudich 2013) is an input
+//!   ([`crate::rupture`]); 0 = average directivity (previous behaviour).
+//! - No basin term (ΔZ1 = 0: Z1 from Vs30 with the model's own relation).
+//! - Vs30 is taken as "estimated" (from the map; deviation term σ3).
+//! - Validity (paper; confirmed with the pygmm warnings): Mw 3.5–8.5
+//!   strike-slip, 3.5–8.0 reverse/normal; Rrup ≤ 300 km; Ztor 0–20 km; Vs30
+//!   180–1500 m/s. Calls outside the limits return `None`.
 
 use super::{Imt, LnMotion};
 use crate::quake::FaultType;
 use std::sync::LazyLock;
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fay düzlemine en kısa mesafe (km).
+    /// Shortest distance to the fault plane (km).
     pub rrup: f64,
-    /// Fayın yüzey izdüşümüne en kısa yatay mesafe (km).
+    /// Shortest horizontal distance to the surface projection of the fault
+    /// (km).
     pub rjb: f64,
-    /// Üst kenar izine dik yatay mesafe (km); tavan bloğu tarafı pozitif.
+    /// Horizontal distance perpendicular to the top edge trace (km); positive
+    /// on the hanging wall side.
     pub rx: f64,
-    /// Fayın üst kenar derinliği (km).
+    /// Top edge depth of the fault (km).
     pub ztor: f64,
-    /// Eğim (derece).
+    /// Dip (degrees).
     pub dip: f64,
     pub fault: FaultType,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
-    /// Merkezlenmiş DPP (ΔDPP); 0: ortalama yönelim.
+    /// Centred DPP (ΔDPP); 0: average directivity.
     pub dpp: f64,
-    /// Bölgesel düzeltme (modül notu); Japonya, İtalya, Çin dışında temel model.
+    /// Regional adjustment (module notes); base model outside Japan, Italy and
+    /// China.
     pub region: super::CrustRegion,
 }
 
-/// Modelin mesafe sınırı (km, Rrup).
+/// Distance limit of the model (km, Rrup).
 pub const MAX_RRUP_KM: f64 = 300.0;
 
-/// Modelin Vs30 geçerlilik aralığı (m/s), uçlar dahil (CY14; pygmm de
-/// aynı sınırlarla uyarıyor). Harita değeri bu aralık dışındaysa
-/// [`crate::shaking`] değeri uca çeker ve bunu sonuçta işaretler.
+/// Vs30 validity range of the model (m/s), ends included (CY14; pygmm warns at
+/// the same limits). If the map value is outside this range, [`crate::shaking`]
+/// clamps it to the end and flags this in the result.
 pub const VS30_MIN: f64 = 180.0;
 pub const VS30_MAX: f64 = 1500.0;
 
-/// Modelin üst kenar derinliği (Ztor) sınırı (km). Girdi denetimi
-/// ([`crate::quake::validate`]) bunu aşan kaynağı engeller; aşılırsa her
-/// sahada `None` döner.
+/// Limit of the model's top edge depth (Ztor) (km). Input validation
+/// ([`crate::quake::validate`]) blocks a source beyond it; if exceeded, `None`
+/// is returned at every site.
 pub const ZTOR_MAX_KM: f64 = 20.0;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi?
+/// Is it within the published validity range of the model?
 pub fn in_range(i: &Input) -> bool {
     let mw_max = if i.fault == FaultType::StrikeSlip {
         8.5
@@ -94,7 +97,7 @@ pub fn in_range(i: &Input) -> bool {
 
 #[derive(Clone, Debug)]
 struct Coeffs {
-    period: Option<f64>, // None: PGA veya PGV satırı
+    period: Option<f64>, // None: PGA or PGV row
     c1: f64,
     c1a: f64,
     c1b: f64,
@@ -134,7 +137,7 @@ struct Coeffs {
     sigma2_jp: f64,
 }
 
-// Tüm periyotlar için sabit katsayılar (makale Tablo 1).
+// Coefficients constant over all periods (paper Table 1).
 const C2: f64 = 1.06;
 const C4: f64 = -2.1;
 const C4A: f64 = -0.5;
@@ -145,7 +148,7 @@ const PHI6: f64 = 300.0;
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
@@ -268,7 +271,7 @@ fn parse(csv: &str) -> Table {
     }
 }
 
-/// Makale Eş. 4–5: büyüklüğe göre beklenen Ztor (km), merkezleme için.
+/// Paper Eqs. 4–5: expected Ztor (km) for the magnitude, used for centring.
 fn expected_ztor(fault: FaultType, mw: f64) -> f64 {
     let z = if fault == FaultType::Reverse {
         (2.704 - 1.226 * (mw - 5.849).max(0.0)).max(0.0)
@@ -278,14 +281,14 @@ fn expected_ztor(fault: FaultType, mw: f64) -> f64 {
     z * z
 }
 
-/// Tek bir katsayı satırıyla hesap (makale Eş. 11, 12 ve 3.9 / 13).
+/// Computation with a single coefficient row (paper Eqs. 11, 12 and 3.9 / 13).
 fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     let m = i.mw;
-    // Eş. 11: referans kaya (Vs30 = 1130 m/s) için ln y_ref.
+    // Eq. 11: ln y_ref for reference rock (Vs30 = 1130 m/s).
     let r1 = c.c1 + C2 * (m - 6.0) + ((C2 - c.c3) / c.cn) * (1.0 + (c.cn * (c.cm - m)).exp()).ln();
     let r2 = C4 * (i.rrup + c.c5 * (c.c6 * (m - c.chm).max(0.0)).cosh()).ln();
     use super::CrustRegion;
-    // Ek A: bölgesel anelastik sönümlenme çarpanı.
+    // Appendix A: regional anelastic attenuation factor.
     let scale = match i.region {
         CrustRegion::Japan | CrustRegion::Italy if m > 6.0 && m < 6.9 => c.gamma_jp_it,
         CrustRegion::China => c.gamma_wn,
@@ -302,7 +305,7 @@ fn compute(c: &Coeffs, i: &Input) -> LnMotion {
         FaultType::Normal => c.c1b + c.c1d / cosh_m,
         FaultType::StrikeSlip => 0.0,
     };
-    // Tavan bloğu etkisi (Rx ≥ 0); dikey fayda cos δ = 0 olduğundan sıfırdır.
+    // Hanging wall effect (Rx ≥ 0); zero for a vertical fault since cos δ = 0.
     let r5 = if i.rx >= 0.0 {
         c.c9 * cos_d
             * (c.c9a + (1.0 - c.c9a) * (i.rx / c.c9b).tanh())
@@ -310,7 +313,7 @@ fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     } else {
         0.0
     };
-    // Eş. 3.6–3.8: yönelim (ΔDPP = 0 ise sıfır).
+    // Eqs. 3.6–3.8: directivity (zero if ΔDPP = 0).
     let r6 = if i.dpp == 0.0 {
         0.0
     } else {
@@ -321,20 +324,20 @@ fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     let ln_ref = r1 + r2 + r3 + r4 + r5 + r6;
     let y_ref = ln_ref.exp();
 
-    // Eş. 12: zemin etkisi (doğrusal + doğrusal olmayan), havza terimi 0.
+    // Eq. 12: site effect (linear + nonlinear), basin term 0.
     let japan = i.region == CrustRegion::Japan;
     let phi1 = if japan { c.phi1_jp } else { c.phi1 };
     let sl = phi1 * (i.vs30 / 1130.0).ln().min(0.0);
     let snl_base = c.phi2
         * ((c.phi3 * (i.vs30.min(1130.0) - 360.0)).exp() - (c.phi3 * (1130.0 - 360.0)).exp());
     let snl = snl_base * ((y_ref + c.phi4) / c.phi4).ln();
-    // Havza terimi (Eş. 12): φ5·(1 − exp(−ΔZ1/φ6)); Z1 bilinmediği için
-    // ΔZ1 = 0 (Z1, Vs30'dan modelin kendi ilişkisiyle) → terim 0.
+    // Basin term (Eq. 12): φ5·(1 − exp(−ΔZ1/φ6)); Z1 is unknown, so ΔZ1 = 0 (Z1
+    // from Vs30 with the model's own relation) → the term is 0.
     let delta_z1 = 0.0;
     let basin = c.phi5 * (1.0 - (-delta_z1 / PHI6).exp());
     let mean = ln_ref + sl + snl + basin;
 
-    // Belirsizlik: doğrusal olmayan zemin tepkisi NL0 ile ölçeklenir.
+    // Uncertainty: scaled by the nonlinear site response through NL0.
     let nl0 = snl_base * y_ref / (y_ref + c.phi4);
     let mt = m.clamp(5.0, 6.5) - 5.0;
     let tau = c.tau1 + (c.tau2 - c.tau1) / 1.5 * mt;
@@ -349,9 +352,9 @@ fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     }
 }
 
-/// CY14 tahmini. Model aralığı dışında `None` (sessiz ekstrapolasyon yok).
-/// Tabloda olmayan SA periyodu, komşu periyotlardan log-log ara değerle
-/// bulunur (Bölüm 7.4).
+/// CY14 prediction. `None` outside the model range (no silent extrapolation).
+/// An SA period not in the table is interpolated log-log from the neighbouring
+/// periods (Section 7.4).
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     if !in_range(input) {
         return None;
@@ -371,9 +374,10 @@ pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
 mod tests {
     use super::*;
 
-    /// Yönelim terimi pygmm 0.9.1 ChiouYoungs2014 (dpp_centered) ile: ΔDPP
-    /// verilen ve 0 olan tahminlerin ln farkı (doğrusal olmayan zemin terimi
-    /// dahil). Referans 2026-11-26'da .venv'de hesaplandı.
+    /// Directivity term against pygmm 0.9.1 ChiouYoungs2014 (dpp_centered): ln
+    /// difference between the predictions with the given ΔDPP and with 0
+    /// (including the nonlinear site term). The reference was computed in .venv
+    /// on 2026-11-26.
     #[test]
     fn yonelim_pygmm() {
         for (mw, rrup, vs30, dpp, fault, dip, want_sa3, want_pgv) in [
@@ -437,8 +441,9 @@ mod tests {
         }
     }
 
-    /// Bölüm 14: referans uygulamayla fark %1'den az. Medyan için ln farkı
-    /// < ln(1.01); sigma için göreli fark < %1.
+    /// Section 14: difference from the reference implementation below 1%. For
+    /// the median, ln difference < ln(1.01); for sigma, relative difference <
+    /// 1%.
     #[test]
     fn pygmm_referansiyla_yuzde_birden_az_fark() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/cy14_ref.csv");
@@ -462,12 +467,13 @@ mod tests {
                 vs30: num("vs30"),
                 dpp: 0.0,
             };
-            // Referansta tavan bloğu bayrakla verilir; bizde Rx ≥ 0 ile.
+            // The reference takes the hanging wall as a flag; here it is Rx
+            // ≥ 0.
             if num("hw") == 0.0 && input.rx >= 0.0 && input.dip < 90.0 {
                 input.rx = -1e-9;
             }
-            // pygmm aralık dışında da hesaplar (uyarıyla); formül testi için
-            // aralık denetimini atlayıp doğrudan hesaplıyoruz.
+            // pygmm also computes outside the range (with a warning); for the
+            // formula test we skip the range check and compute directly.
             let t = &*TABLE;
             let mut check = |c: Option<LnMotion>, m: &str, s: &str| {
                 let c = c.expect("hesap");
@@ -479,8 +485,9 @@ mod tests {
             check(Some(compute(&t.pgv, &input)), "ln_pgv", "sd_pgv");
             for p in ["0.3", "0.5", "0.75", "1.0"] {
                 let period: f64 = p.parse().unwrap();
-                // Aralık dışı (ters/normal Mw > 8) SA karşılaştırması atlanır;
-                // PGA/PGV formül testi yukarıda aralıktan bağımsız yapıldı.
+                // The out-of-range (reverse/normal Mw > 8) SA comparison is
+                // skipped; the PGA/PGV formula test above was done regardless
+                // of the range.
                 let got = if input.mw <= 8.0 || input.fault == FaultType::StrikeSlip {
                     predict(Imt::Sa(period), &input)
                 } else {
@@ -556,7 +563,8 @@ mod tests {
             dpp: 0.0,
         };
         let pgv = |i: Input| predict(Imt::Pgv, &i).unwrap().mean;
-        // Büyüklük artınca artar, mesafe artınca azalır, yumuşak zeminde artar.
+        // Increases with magnitude, decreases with distance, increases on soft
+        // soil.
         assert!(pgv(Input { mw: 7.0, ..base }) > pgv(base));
         assert!(
             pgv(Input {
@@ -573,9 +581,9 @@ mod tests {
         );
     }
 
-    /// Bölgesel kollar (Japonya, İtalya, Çin) pygmm 0.9.1 ile
-    /// (scripts/gen_gmpe_ref.py cy14_regions): ln biriminde 0,01 içinde.
-    /// Ayrıca Japonya/İtalya çarpanı yalnızca 6 < M < 6,9'da etkili.
+    /// Regional branches (Japan, Italy, China) against pygmm 0.9.1
+    /// (scripts/gen_gmpe_ref.py cy14_regions): within 0.01 in ln units. Also,
+    /// the Japan/Italy factor is effective only for 6 < M < 6.9.
     #[test]
     fn bolgesel_kollar_pygmm_ile_ayni() {
         use crate::gmpe::CrustRegion;
@@ -624,8 +632,9 @@ mod tests {
             }
         }
         assert_eq!(n, 540);
-        // Çarpanın büyüklük aralığı: M 7,5'te Japonya = temel model sönümü
-        // (yalnız φ1_JP ve σ farkı), M 6,5'te daha güçlü sönüm.
+        // Magnitude range of the factor: at M 7.5 Japan = base model
+        // attenuation (only the φ1_JP and σ differences), at M 6.5 stronger
+        // attenuation.
         let at = |mw: f64, region, rrup: f64| {
             predict(
                 Imt::Pgv,

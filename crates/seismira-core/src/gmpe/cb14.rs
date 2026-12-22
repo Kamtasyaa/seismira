@@ -1,70 +1,72 @@
-//! Campbell & Bozorgnia (2014) NGA-West2 modeli, sığ kabuk.
+//! Campbell & Bozorgnia (2014) NGA-West2 model, shallow crust.
 //!
-//! Künye: Campbell, K.W. & Bozorgnia, Y. (2014). NGA-West2 ground motion
+//! Reference: Campbell, K.W. & Bozorgnia, Y. (2014). NGA-West2 ground motion
 //! model for the average horizontal components of PGA, PGV, and 5% damped
-//! linear acceleration response spectra. Earthquake Spectra 30(3),
-//! 1087–1115. doi:10.1193/062913EQS175M
+//! linear acceleration response spectra. Earthquake Spectra 30(3), 1087–1115.
+//! doi:10.1193/062913EQS175M
 //!
-//! Denklemler: PEER Report 2013/06 (aynı yazarlar, açık erişim; SHA256
-//! 047ad1d5…) ve düzeltme notu (2013-07-15; SHA256 75843267…): Eş. 3.1–3.25
-//! (ortalama), 3.27–3.30 (standart sapma), 6.9–6.10 (Z2.5 ↔ Vs30).
-//! Raporun katsayı tabloları ön sürüm; katsayılar dergi sürümünden: USGS
-//! nshmp-lib `CB14.csv` (CC0), bkz. `cb14.csv` başlığı. pygmm 0.9.1 ile
-//! karşılaştırılarak test edilir (`data/test/cb14_ref.csv`).
+//! Equations: PEER Report 2013/06 (same authors, open access; SHA256 047ad1d5…)
+//! and its errata (2013-07-15; SHA256 75843267…): Eqs. 3.1–3.25 (mean),
+//! 3.27–3.30 (standard deviation), 6.9–6.10 (Z2.5 ↔ Vs30). The coefficient
+//! tables in the report are a preliminary version; the coefficients are from
+//! the journal version: USGS nshmp-lib `CB14.csv` (CC0), see the header of
+//! `cb14.csv`. Tested against pygmm 0.9.1 (`data/test/cb14_ref.csv`).
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: RotD50.
-//! - Bölgesel anelastik düzeltme Δc20 (Eş. 3.25, Tablo 3.3): "JP" Japonya
-//!   ve İtalya, "CH" Çin; diğerleri "CA" (0). Japonya zemin terimi (Eş.
-//!   3.19, SJ = 1) ve Z2.5 bağıntısı (Eş. 6.10) Japonyada.
-//! - Z2.5 bilinmediğinden Vs30'dan tahmin (Eş. 6.9 Kaliforniya, 6.10
-//!   Japonya; rapor bunu "bilinmiyorsa" diye öneriyor, s. 63). Eş. 3.19'un
-//!   iki kolu pygmm'deki gibi ayrık (Vs30 ≤ 200 / > 200).
-//! - Odak derinliği depremin kendi derinliği (Eş. 3.22).
-//! - Geçerlilik (rapor Bölüm 5.1, s. 57): Mw ≥ 3.3, ≤ 8.5 doğrultu atımlı,
-//!   ≤ 8.0 ters, ≤ 7.5 normal; Rrup 0–300 km; Vs30 150–1500 m/s; Ztor
-//!   0–20 km; Zhyp 0–20 km; eğim 15–90°. Sınır dışı `None`.
+//! Scope and choices:
+//! - Component: RotD50.
+//! - Regional anelastic adjustment Δc20 (Eq. 3.25, Table 3.3): "JP" Japan and
+//!   Italy, "CH" China; "CA" (0) for the others. The Japan site term (Eq. 3.19,
+//!   SJ = 1) and Z2.5 relation (Eq. 6.10) apply in Japan.
+//! - Z2.5 is unknown, so it is estimated from Vs30 (Eq. 6.9 California, 6.10
+//!   Japan; the report suggests this when it is unknown, p. 63). The two
+//!   branches of Eq. 3.19 are separate as in pygmm (Vs30 ≤ 200 / > 200).
+//! - Hypocentre depth is the earthquake's own depth (Eq. 3.22).
+//! - Validity (report Section 5.1, p. 57): Mw ≥ 3.3, ≤ 8.5 strike-slip, ≤ 8.0
+//!   reverse, ≤ 7.5 normal; Rrup 0–300 km; Vs30 150–1500 m/s; Ztor 0–20 km;
+//!   Zhyp 0–20 km; dip 15–90°. Outside the limits `None`.
 
 use super::{CrustRegion, Imt, LnMotion};
 use crate::quake::FaultType;
 use std::sync::LazyLock;
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fay düzlemine en kısa mesafe (km).
+    /// Shortest distance to the fault plane (km).
     pub rrup: f64,
-    /// Fayın yüzey izdüşümüne en kısa yatay mesafe (km).
+    /// Shortest horizontal distance to the surface projection of the fault
+    /// (km).
     pub rjb: f64,
-    /// Üst kenar izine dik yatay mesafe (km); tavan bloğu tarafı pozitif.
+    /// Horizontal distance perpendicular to the top edge trace (km); positive
+    /// on the hanging wall side.
     pub rx: f64,
-    /// Fayın üst kenar derinliği (km).
+    /// Top edge depth of the fault (km).
     pub ztor: f64,
-    /// Odak derinliği (km).
+    /// Hypocentre depth (km).
     pub zhyp: f64,
-    /// Eğim (derece).
+    /// Dip (degrees).
     pub dip: f64,
-    /// Kırılma genişliği (km).
+    /// Rupture width (km).
     pub width: f64,
     pub fault: FaultType,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
     pub region: CrustRegion,
 }
 
-/// Modelin mesafe sınırı (km, Rrup).
+/// Distance limit of the model (km, Rrup).
 pub const MAX_RRUP_KM: f64 = 300.0;
-/// Vs30 geçerlilik aralığı (m/s), uçlar dahil.
+/// Vs30 validity range (m/s), ends included.
 pub const VS30_MIN: f64 = 150.0;
 pub const VS30_MAX: f64 = 1500.0;
-/// Referans kaya (A1100).
+/// Reference rock (A1100).
 const VS30_REF: f64 = 1100.0;
-/// Tablo 3.1 notu: tüm periyotlar için.
+/// Table 3.1 note: for all periods.
 const C: f64 = 1.88;
 const N: f64 = 1.18;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi?
+/// Is it within the published validity range of the model?
 pub fn in_range(i: &Input) -> bool {
     let mw_max = match i.fault {
         FaultType::StrikeSlip => 8.5,
@@ -81,14 +83,14 @@ pub fn in_range(i: &Input) -> bool {
 
 #[derive(Clone, Debug)]
 struct Coeffs {
-    /// Periyot (s); PGA ve PGV için `None`.
+    /// Period (s); `None` for PGA and PGV.
     period: Option<f64>,
     c: [f64; 20], // c0..c19
     c20: f64,
     dc20_jp: f64,
     dc20_ch: f64,
     a2: f64,
-    h: [f64; 7], // h1..h6 (indeks 1..6; 0 kullanılmaz)
+    h: [f64; 7], // h1..h6 (indices 1..6; 0 is unused)
     k1: f64,
     k2: f64,
     k3: f64,
@@ -103,7 +105,7 @@ struct Coeffs {
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
@@ -166,7 +168,7 @@ fn parse(csv: &str) -> Table {
     }
 }
 
-/// Eş. 6.9 (Kaliforniya) ve 6.10 (Japonya): Vs30'dan Z2.5 (km).
+/// Eqs. 6.9 (California) and 6.10 (Japan): Z2.5 (km) from Vs30.
 fn z25(vs30: f64, region: CrustRegion) -> f64 {
     if region == CrustRegion::Japan {
         (5.359 - 1.102 * vs30.ln()).exp()
@@ -175,27 +177,27 @@ fn z25(vs30: f64, region: CrustRegion) -> f64 {
     }
 }
 
-/// Zemin dışı terimler: Eş. 3.2–3.16 ve 3.21–3.25.
+/// Non-site terms: Eqs. 3.2–3.16 and 3.21–3.25.
 fn ln_source(c: &Coeffs, i: &Input) -> f64 {
     let m = i.mw;
     let k = &c.c;
-    // Eş. 3.2: her eğim kendi büyüklüğünün üstünde.
+    // Eq. 3.2: each slope applies above its own magnitude.
     let mut f_mag = k[0] + k[1] * m;
     for (m0, slope) in [(4.5, k[2]), (5.5, k[3]), (6.5, k[4])] {
         if m > m0 {
             f_mag += slope * (m - m0);
         }
     }
-    // Eş. 3.3.
+    // Eq. 3.3.
     let f_dis = (k[5] + k[6] * m) * (i.rrup * i.rrup + k[7] * k[7]).sqrt().ln();
-    // Eş. 3.4–3.6.
+    // Eqs. 3.4–3.6.
     let taper = (m - 4.5).clamp(0.0, 1.0);
     let f_flt = match i.fault {
         FaultType::Reverse => k[8] * taper,
         FaultType::Normal => k[9] * taper,
         FaultType::StrikeSlip => 0.0,
     };
-    // Eş. 3.7–3.16.
+    // Eqs. 3.7–3.16.
     let h = &c.h;
     let r1 = i.width * i.dip.to_radians().cos();
     let r2 = 62.0 * m - 350.0;
@@ -225,12 +227,12 @@ fn ln_source(c: &Coeffs, i: &Input) -> f64 {
     };
     let f_dip_hw = (90.0 - i.dip) / 45.0;
     let f_hng = k[10] * f_rx * f_rrup * f_m * f_z * f_dip_hw;
-    // Eş. 3.21–3.23.
+    // Eqs. 3.21–3.23.
     let f_hyp =
         (i.zhyp - 7.0).clamp(0.0, 13.0) * (k[17] + (k[18] - k[17]) * (m - 5.5).clamp(0.0, 1.0));
-    // Eş. 3.24.
+    // Eq. 3.24.
     let f_dip = k[19] * i.dip * (5.5 - m).clamp(0.0, 1.0);
-    // Eş. 3.25.
+    // Eq. 3.25.
     let dc20 = match i.region {
         CrustRegion::Japan | CrustRegion::Italy => c.dc20_jp,
         CrustRegion::China => c.dc20_ch,
@@ -240,8 +242,8 @@ fn ln_source(c: &Coeffs, i: &Input) -> f64 {
     f_mag + f_dis + f_flt + f_hng + f_hyp + f_dip + f_atn
 }
 
-/// Eş. 3.17–3.20: zemin ve havza terimi. `a1100`: referans kaya PGA (g);
-/// Vs30 > k1 ise kullanılmaz.
+/// Eqs. 3.17–3.20: site and basin term. `a1100`: reference rock PGA (g); not
+/// used if Vs30 > k1.
 fn site(c: &Coeffs, vs30: f64, a1100: f64, region: CrustRegion) -> f64 {
     let k = &c.c;
     let ratio = vs30 / c.k1;
@@ -258,7 +260,7 @@ fn site(c: &Coeffs, vs30: f64, a1100: f64, region: CrustRegion) -> f64 {
             (k[13] + c.k2 * N) * ratio.ln()
         };
     }
-    // Eş. 3.20, Z2.5 Vs30'dan.
+    // Eq. 3.20, Z2.5 from Vs30.
     let z = z25(vs30, region);
     let f_sed = if z <= 1.0 {
         (k[14] + if japan { k[15] } else { 0.0 }) * (z - 1.0)
@@ -274,7 +276,8 @@ fn ln_y(c: &Coeffs, i: &Input, a1100: f64) -> f64 {
     ln_source(c, i) + site(c, i.vs30, a1100, i.region)
 }
 
-/// Eş. 3.27–3.30 (ρ düzeltme notundaki değerler, katsayı dosyasında).
+/// Eqs. 3.27–3.30 (the ρ values are those of the errata, in the coefficient
+/// file).
 fn sigma(c: &Coeffs, p: &Coeffs, i: &Input, a1100: f64) -> (f64, f64) {
     let ramp = |v1: f64, v2: f64| v2 + (v1 - v2) * (5.5 - i.mw).clamp(0.0, 1.0);
     let tau_y = ramp(c.tau1, c.tau2);
@@ -302,7 +305,7 @@ fn sigma(c: &Coeffs, p: &Coeffs, i: &Input, a1100: f64) -> (f64, f64) {
 
 fn compute(c: &Coeffs, i: &Input, a1100: f64, ln_pga: f64) -> LnMotion {
     let mut mean = ln_y(c, i, a1100);
-    // Eş. 3.1: T < 0,25 s'de PSA, PGA'dan küçük olamaz.
+    // Eq. 3.1: for T < 0.25 s, PSA cannot be smaller than PGA.
     if c.period.is_some_and(|t| t < 0.25) {
         mean = mean.max(ln_pga);
     }
@@ -310,16 +313,16 @@ fn compute(c: &Coeffs, i: &Input, a1100: f64, ln_pga: f64) -> LnMotion {
     LnMotion { mean, sigma, tau }
 }
 
-/// CB14 tahmini. Model aralığı dışında `None` (sessiz ekstrapolasyon yok).
-/// Tabloda olmayan SA periyodu, komşu periyotlardan log-log ara değerle
-/// bulunur (Bölüm 7.4).
+/// CB14 prediction. `None` outside the model range (no silent extrapolation).
+/// An SA period not in the table is interpolated log-log from the neighbouring
+/// periods (Section 7.4).
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     if !in_range(input) {
         return None;
     }
     let t = &*TABLE;
-    // A1100: Vs30 = 1100 m/s'de PGA (Z2.5 de o Vs30'dan); k1 < 1100
-    // olduğundan zemin terimi doğrusal, A1100 gerekmez.
+    // A1100: PGA at Vs30 = 1100 m/s (Z2.5 also from that Vs30); since k1 < 1100
+    // the site term is linear and does not need A1100.
     let rock = Input {
         vs30: VS30_REF,
         ..*input
@@ -360,8 +363,8 @@ mod tests {
         }
     }
 
-    /// pygmm 0.9.1 ile karşılaştırma (scripts/gen_gmpe_ref.py): ortalama ve
-    /// standart sapma ln biriminde 0,01 içinde (≈ %1, CLAUDE.md Bölüm 14).
+    /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py): mean and standard
+    /// deviation within 0.01 in ln units (≈ 1%, CLAUDE.md Section 14).
     #[test]
     fn pygmm_ile_ayni() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/cb14_ref.csv");

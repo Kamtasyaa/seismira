@@ -1,23 +1,24 @@
-//! Kararlı kıta içi bölgeler (docs/bilim.md 7.4): sığ kabuk yer hareketi
-//! modelleri (NGA-West2) aktif kabuk verisiyle kurulmuştur; kararlı kıta
-//! içinde sönüm farklıdır (ör. Doğu Kuzey Amerika). İlk sürümde özel model
-//! yok; merkez üssü bu bölgelerdeyse arayüz açıkça uyarır.
+//! Stable continental regions (docs/bilim.md 7.4): the shallow crustal ground
+//! motion models (NGA-West2) were developed with data from active crust;
+//! attenuation is different inside a stable continent (e.g. Eastern North
+//! America). The first version has no dedicated model; if the epicentre is in
+//! one of these regions the interface warns explicitly.
 //!
-//! Kaynak: USGS STREC (Seismo-Tectonic Regime Earthquake Calculator),
+//! Source: USGS STREC (Seismo-Tectonic Regime Earthquake Calculator),
 //! `strec/data/stable.geojson`, commit 6e13af7f (github.com/usgs/strec,
-//! arşivlenmiş depo), kamu malı (depodaki license.txt). Ayrıntı ve SHA256:
-//! data/SOURCES.toml "usgs-strec-stable".
+//! archived repository), public domain (license.txt in the repository). Details
+//! and SHA256: data/SOURCES.toml "usgs-strec-stable".
 //!
-//! Dosya: `data/regions/stable.sout`, [`crate::region::write_outlines`]
-//! biçiminde TEK bölge; noktalar Web Mercator değil, (boylam, enlem)
-//! derecedir.
+//! File: `data/regions/stable.sout`, a SINGLE region in the
+//! [`crate::region::write_outlines`] format; the points are (longitude,
+//! latitude) in degrees, not Web Mercator.
 
 use std::io::{self, Read};
 
 use crate::quake::{Issue, Quake, Setting};
 use crate::region::{Ring, read_outlines};
 
-/// Kararlı kıta içi bölge çokgenleri (boylam, enlem; derece).
+/// Polygons of the stable continental regions (longitude, latitude; degrees).
 #[derive(Clone, Debug, Default)]
 pub struct StableRegions {
     rings: Vec<Ring>,
@@ -35,9 +36,9 @@ impl StableRegions {
         })
     }
 
-    /// Nokta bölgelerden birinin içinde mi? Çift-tek kuralı tüm halkalar
-    /// üzerinden: delikler (ör. kararlı alan içindeki aktif yarık) kendiliğinden
-    /// dışarıda kalır. Boylam [−180, 180)'e sarılır.
+    /// Is the point inside one of the regions? Even-odd rule over all rings:
+    /// holes (e.g. an active rift inside a stable area) are excluded
+    /// automatically. The longitude is wrapped to [−180, 180).
     pub fn contains(&self, lon: f64, lat: f64) -> bool {
         let lon = (lon + 180.0).rem_euclid(360.0) - 180.0;
         let p = [lon as f32, lat as f32];
@@ -50,7 +51,8 @@ impl StableRegions {
     }
 }
 
-/// Sığ kabuk depremi kararlı kıta içinde ise uyarı ekler (engellemez).
+/// Adds a warning if a shallow crustal earthquake is inside a stable continent
+/// (does not block).
 pub fn check(q: &Quake, stable: &StableRegions, out: &mut Vec<Issue>) {
     if q.setting == Setting::ShallowCrust && stable.contains(q.epicenter.0, q.epicenter.1) {
         out.push(Issue::StableContinental);
@@ -77,7 +79,7 @@ mod tests {
         assert!(s.contains(2.0, 2.0));
         assert!(!s.contains(5.0, 5.0));
         assert!(!s.contains(12.0, 2.0));
-        // Boylam sarma: 362° = 2°.
+        // Longitude wrap: 362° = 2°.
         assert!(s.contains(362.0, 2.0));
     }
 
@@ -99,8 +101,8 @@ mod tests {
         assert!(out.is_empty());
     }
 
-    /// Depodaki dosya (data/regions/stable.sout, STREC): bilinen kararlı
-    /// kıta içi depremler içeride, aktif bölgeler dışarıda.
+    /// The file in the repository (data/regions/stable.sout, STREC): known
+    /// stable continental earthquakes are inside, active regions outside.
     #[test]
     fn strec_dosyasi() {
         let path = concat!(

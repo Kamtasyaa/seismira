@@ -1,22 +1,22 @@
-//! Dalma-batma levha geometrisi: USGS Slab2 (Faz 5).
+//! Subducting slab geometry: USGS Slab2 (Phase 5).
 //!
-//! Kaynak: Hayes, G. (2018). Slab2 - A Comprehensive Subduction Zone
-//! Geometry Model. U.S. Geological Survey data release,
-//! doi:10.5066/F7PV6JNV (kamu malı). Yöntem: Hayes vd. (2018), Science
-//! 362, 58–61. Dosya `data/slab2/slab2.sslb`, `scripts/gen_slab2.py` ile
-//! üretilir (biçim orada).
+//! Source: Hayes, G. (2018). Slab2 - A Comprehensive Subduction Zone Geometry
+//! Model. U.S. Geological Survey data release, doi:10.5066/F7PV6JNV (public
+//! domain). Method: Hayes et al. (2018), Science 362, 58–61. The file
+//! `data/slab2/slab2.sslb` is produced by `scripts/gen_slab2.py` (the format is
+//! described there).
 //!
-//! Kullanım:
-//! - Merkez üssündeki zon ve levha geometrisi ([`Slab2::locate`]): arayüz
-//!   depremi için doğrultu / eğim / derinlik önerisi.
-//! - Parker vd. (2020) bölgesi ([`parker_region`]).
-//! - Yay önü / yay ardı ayrımı ([`Slab2::is_backarc`]): Parker modeli
-//!   yalnızca yay önü sahalar için kurulmuştur (PEER 2020/03, 8.2.1, 8.3.2).
+//! Use:
+//! - Zone and slab geometry at the epicentre ([`Slab2::locate`]): strike / dip
+//!   / depth suggestion for an interface earthquake.
+//! - Parker et al. (2020) region ([`parker_region`]).
+//! - Forearc / backarc distinction ([`Slab2::is_backarc`]): the Parker model
+//!   was developed for forearc sites only (PEER 2020/03, 8.2.1, 8.3.2).
 //!
-//! Eğim ve doğrultu derinliğin merkezi farkından türetilir (iki düğüm
-//! aralığı, küre yarıçapı 6371 km); Slab2'nin kendi dip / str ızgaraları
-//! tam olarak budur (`gen_slab2.py --check`). Uzlaşım: doğrultu 0–360°,
-//! eğim doğrultunun sağına (Aki & Richards), Slab2 ile aynı.
+//! Dip and strike are derived from the central difference of the depth (two
+//! node spacings, sphere radius 6371 km); this is exactly what Slab2's own dip
+//! / str grids are (`gen_slab2.py --check`). Convention: strike 0–360°, dip to
+//! the right of strike (Aki & Richards), same as Slab2.
 
 use crate::gmpe::psbah20::Region;
 use crate::quake::Setting;
@@ -29,20 +29,20 @@ const VERSION: u32 = 1;
 const HEADER: usize = 16;
 const ZONE: usize = 52;
 const OUTSIDE: u16 = 0x8000;
-/// Slab2'nin türevde kullandığı küre yarıçapı (km), `gen_slab2.py`.
+/// Sphere radius used by Slab2 in the derivative (km), `gen_slab2.py`.
 const EARTH_R_KM: f64 = 6371.0;
 
-/// Volkanik yayın altındaki levha üst yüzeyi derinliği (km): Syracuse &
-/// Abers (2006), G³ 7, Q05017, doi:10.1029/2005GC001045, özet: 500 km'lik
-/// yay parçalarında 72–173 km, küresel ortalama 105 km. Levha bu derinlikten
-/// daha derindeyse saha yay ardındadır. VARSAYIM: zon başına ayrı değer
-/// yerine küresel ortalama (makalenin zon tablosu görülmedi).
+/// Depth of the slab top beneath the volcanic arc (km): Syracuse & Abers
+/// (2006), G³ 7, Q05017, doi:10.1029/2005GC001045, abstract: 72–173 km over 500
+/// km arc segments, global mean 105 km. If the slab is deeper than this, the
+/// site is in the backarc. ASSUMPTION: global mean instead of separate values
+/// per zone (the paper's zone table was not seen).
 pub const ARC_SLAB_DEPTH_KM: f64 = 105.0;
 
-/// Bir Slab2 zonunun dosyadaki kaydı.
+/// Record of a Slab2 zone in the file.
 struct Zone {
     code: String,
-    /// İlk sütun / satır düğümü (derece); `west` 180'i aşabilir.
+    /// First column / row node (degrees); `west` may exceed 180.
     west: f64,
     south: f64,
     step: f64,
@@ -52,20 +52,20 @@ struct Zone {
     data: OnceLock<Option<Vec<u16>>>,
 }
 
-/// Bir noktadaki levha geometrisi.
+/// Slab geometry at a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
-    /// Levha üst yüzeyinin derinliği (km).
+    /// Depth of the slab top (km).
     pub depth_km: f64,
-    /// Doğrultu (0–360°) ve eğim (0–90°).
+    /// Strike (0–360°) and dip (0–90°).
     pub strike: f64,
     pub dip: f64,
 }
 
-/// [`Slab2::locate`] sonucu.
+/// Result of [`Slab2::locate`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
-    /// Zon sırası ([`Slab2::code`] ile adı).
+    /// Zone index (name via [`Slab2::code`]).
     pub zone: usize,
     pub geometry: Geometry,
 }
@@ -136,12 +136,12 @@ impl Slab2 {
         self.zones.is_empty()
     }
 
-    /// Zonun Slab2 kodu (ör. "kur", "sam").
+    /// Slab2 code of the zone (e.g. "kur", "sam").
     pub fn code(&self, zone: usize) -> &str {
         &self.zones[zone].code
     }
 
-    /// Zon verisi; ilk kullanımda açılır. Bozuksa `None` (günlüğe yazılır).
+    /// Zone data; decompressed on first use. `None` if corrupt (logged).
     fn cells(&self, zone: usize) -> Option<&[u16]> {
         let z = &self.zones[zone];
         z.data
@@ -159,8 +159,9 @@ impl Slab2 {
             .as_deref()
     }
 
-    /// Noktanın zon ızgarasındaki kesirli (sütun, satır) konumu; dışındaysa
-    /// `None`. Boylam zonun başlangıcına göre 360°'lik pencereye çekilir.
+    /// Fractional (column, row) position of the point in the zone grid; `None`
+    /// if outside. The longitude is shifted into the 360° window relative to
+    /// the start of the zone.
     fn frac(&self, zone: usize, lon: f64, lat: f64) -> Option<(f64, f64)> {
         let z = &self.zones[zone];
         let x = (lon - z.west).rem_euclid(360.0) / z.step;
@@ -169,8 +170,8 @@ impl Slab2 {
         ((0.0..=wmax).contains(&x) && (0.0..=hmax).contains(&y)).then_some((x, y))
     }
 
-    /// Çift doğrusal derinlik (km) ve en yakın düğümün levha içinde olup
-    /// olmadığı. Zon (genişletilmiş) ızgarasının dışında `None`.
+    /// Bilinear depth (km) and whether the nearest node is inside the slab.
+    /// `None` outside the zone's (extended) grid.
     fn sample(&self, zone: usize, lon: f64, lat: f64) -> Option<(f64, bool)> {
         let (x, y) = self.frac(zone, lon, lat)?;
         let cells = self.cells(zone)?;
@@ -185,15 +186,15 @@ impl Slab2 {
         Some((d, cells[ny * w + nx] & OUTSIDE == 0))
     }
 
-    /// Levha üzerindeki noktanın geometrisi; nokta levha dışındaysa `None`.
+    /// Geometry at a point on the slab; `None` if the point is off the slab.
     pub fn geometry(&self, zone: usize, lon: f64, lat: f64) -> Option<Geometry> {
         let (depth_km, inside) = self.sample(zone, lon, lat)?;
         if !inside {
             return None;
         }
         let s = self.zones[zone].step;
-        // Merkezi fark, iki düğüm aralığı (Slab2 ile aynı); kenarda
-        // tek yönlüye düşmek yerine kenar düğümleri kullanılmaz.
+        // Central difference, two node spacings (same as Slab2); edge nodes are
+        // not used rather than falling back to a one-sided difference.
         let d = |dlon: f64, dlat: f64| self.sample(zone, lon + dlon, lat + dlat).map(|v| v.0);
         let (e, w, n, so) = (d(s, 0.0)?, d(-s, 0.0)?, d(0.0, s)?, d(0.0, -s)?);
         let step_km = s.to_radians() * EARTH_R_KM;
@@ -206,10 +207,11 @@ impl Slab2 {
         })
     }
 
-    /// Merkez üssünün altındaki levha. Birden çok zon üst üste biniyorsa
-    /// (ör. Kanto: Pasifik ve Filipin Denizi levhaları) levha yüzeyi odak
-    /// derinliğine en yakın olan seçilir. Levha içi depremde odak levha
-    /// yüzeyinin altında olmalıdır (10 km tolerans: Slab2 belirsizliği).
+    /// Slab beneath the epicentre. If several zones overlap (e.g. Kanto:
+    /// Pacific and Philippine Sea plates), the one whose surface is closest to
+    /// the hypocentre depth is chosen. For an intraslab earthquake the
+    /// hypocentre must be below the slab surface (10 km tolerance: Slab2
+    /// uncertainty).
     pub fn locate(&self, lon: f64, lat: f64, depth_km: f64, setting: Setting) -> Option<Hit> {
         (0..self.zones.len())
             .filter_map(|zone| {
@@ -224,34 +226,35 @@ impl Slab2 {
             })
     }
 
-    /// Saha, `zone` levhasına göre yay ardında mı? Sahanın altındaki levha
-    /// yüzeyi (levha dışındaki sahada en yakın levha hücresininki)
-    /// [`ARC_SLAB_DEPTH_KM`]'den derinse evet. Zonun 3° genişletilmiş
-    /// ızgarası dışında `None` (bilinmiyor).
+    /// Is the site in the backarc of the slab `zone`? Yes if the slab surface
+    /// beneath the site (for a site off the slab, that of the nearest slab
+    /// cell) is deeper than [`ARC_SLAB_DEPTH_KM`]. `None` (unknown) outside the
+    /// zone's grid extended by 3°.
     pub fn is_backarc(&self, zone: usize, lon: f64, lat: f64) -> Option<bool> {
         let (d, _) = self.sample(zone, lon, lat)?;
         Some(d > ARC_SLAB_DEPTH_KM)
     }
 }
 
-/// Merkez üssünün Slab2 zonundan Parker vd. (2020) bölgesi.
+/// Parker et al. (2020) region from the Slab2 zone of the epicentre.
 ///
-/// Bölge adları rapor Tablo 4.1'den; alt bölge sınırları Campbell (2020,
-/// Earthquake Spectra, kapalı erişim) tanımlıdır ve görülmedi. Sınırlar
-/// bu yüzden VARSAYIMDIR (docs/bilim.md 7.4):
-/// - Alaska / Aleut: Unimak Geçidi (164,5° B); doğusu Alaska.
-/// - Güney Amerika kuzey / güney: Arica dirseği (18,3° G). Gerekçe: rapor
-///   güneyde 13, kuzeyde 2 arayüz depremi sayar; veri tabanında Şili
-///   depremleri çok, Peru'da iki büyük deprem var (2001 Arequipa, 2007
-///   Pisco).
-/// - Orta Amerika kuzey / güney: Meksika–Guatemala sınırı (92,2° B). İki
-///   alt bölgenin katsayıları aynıdır; yalnızca levha içi Mc farklı.
-/// - Tayvan: Ryukyu zonunun 123° D batısı doğu alt bölgesi, Manila
-///   zonunun 21° K kuzeyi batı alt bölgesi; katsayılar ikisinde aynı.
-/// - Izu-Bonin: Pasifik levhası (Japonya – Pasifik).
+/// Region names are from report Table 4.1; the subregion boundaries are defined
+/// by Campbell (2020, Earthquake Spectra, closed access) and were not seen. The
+/// boundaries are therefore an ASSUMPTION (docs/bilim.md 7.4):
+/// - Alaska / Aleutian: Unimak Pass (164.5°W); Alaska to the east.
+/// - South America north / south: Arica bend (18.3°S). Rationale: the report
+///   counts 13 interface earthquakes in the south and 2 in the north; the
+///   database has many Chilean earthquakes and two large ones in Peru (2001
+///   Arequipa, 2007 Pisco).
+/// - Central America north / south: Mexico–Guatemala border (92.2°W). The
+///   coefficients of the two subregions are the same; only the intraslab Mc
+///   differs.
+/// - Taiwan: the Ryukyu zone west of 123°E is the eastern subregion, the Manila
+///   zone north of 21°N the western one; the coefficients are the same in both.
+/// - Izu-Bonin: Pacific plate (Japan – Pacific).
 ///
-/// Listede olmayan zonlar (Yeni Zelanda, Hellen, Calabria, Makran,
-/// Endonezya vb.) küresel modeli kullanır (rapor 4.3.4).
+/// Zones not listed (New Zealand, Hellenic, Calabria, Makran, Indonesia, etc.)
+/// use the global model (report 4.3.4).
 pub fn parker_region(code: &str, lon: f64, lat: f64) -> Region {
     let lon = (lon + 180.0).rem_euclid(360.0) - 180.0;
     match code {
@@ -284,11 +287,12 @@ mod tests {
         (0..m.len()).find(|&i| m.code(i) == code).unwrap()
     }
 
-    /// Slab2'nin ham düğüm değerleri (derinlik, eğim, doğrultu) ile
-    /// karşılaştırma. Tek fark kaynağı 0,05 km derinlik kuantalaması:
-    /// derinlikte ≤ 0,025 km; eğimin tanjantında (gradyan) bileşen başına
-    /// ≤ 0,05 km / iki düğüm aralığı. Doğrultu hatası bunun eğimin
-    /// tanjantına oranı kadardır (yatık yerde ve 0,02° adımlı zonlarda büyür).
+    /// Comparison with Slab2's raw node values (depth, dip, strike). The only
+    /// source of difference is the 0.05 km depth quantization: ≤ 0.025 km in
+    /// depth; in the tangent of the dip (gradient) ≤ 0.05 km / two node
+    /// spacings per component. The strike error is the ratio of this to the
+    /// tangent of the dip (it grows where the slab is flat and in zones with a
+    /// 0.02° step).
     #[test]
     fn slab2_dugumleriyle_ayni() {
         let m = test_model();
@@ -302,14 +306,14 @@ mod tests {
             assert!((g.depth_km - num(3)).abs() < 0.026, "{line}: {g:?}");
             let step_km = m.zones[z].step.to_radians() * EARTH_R_KM * num(2).to_radians().cos();
             let g_err = std::f64::consts::SQRT_2 * m.unit_km / (2.0 * step_km);
-            // Sumatra-Java: Slab2'nin kendi eğim / doğrultu ızgarası türevden
-            // biraz farklı (gen_slab2.py --check: p95 1,2° / 1,7°).
+            // Sumatra-Java: Slab2's own dip / strike grid differs slightly from
+            // the derivative (gen_slab2.py --check: p95 1.2° / 1.7°).
             let extra = if f[0] == "sum" { 2.0 } else { 0.0 };
             assert!(
                 (g.dip - num(4)).abs() < g_err.to_degrees() + 0.01 + extra,
                 "{line}: {g:?}"
             );
-            // Doğrultu yalnızca eğim belirginse anlamlı.
+            // Strike is meaningful only if there is an appreciable dip.
             let tan_dip = num(4).to_radians().tan();
             if g_err < 0.5 * tan_dip {
                 let tol = (g_err / tan_dip).asin().to_degrees() + 0.05 + extra;
@@ -323,8 +327,8 @@ mod tests {
 
     #[test]
     fn tohoku_merkez_ussu() {
-        // USGS: 2011 Tōhoku, 38.297 K 142.373 D, 29 km; W-faz çözümü
-        // doğrultu 193°, eğim 14° (USGS olay sayfası, yalnızca kıyas).
+        // USGS: 2011 Tōhoku, 38.297°N 142.373°E, 29 km; W-phase solution strike
+        // 193°, dip 14° (USGS event page, for comparison only).
         let m = test_model();
         let hit = m.locate(142.373, 38.297, 29.0, Setting::Interface).unwrap();
         assert_eq!(m.code(hit.zone), "kur");
@@ -342,31 +346,32 @@ mod tests {
     fn yay_onu_ve_ardi() {
         let m = test_model();
         let kur = zone(&m, "kur");
-        // Sendai (yay önü, Pasifik kıyısı) / Akita (yay ardı, Japon Denizi
-        // kıyısı); Tōhoku'da volkanik cephe Ou dağları boyunca.
+        // Sendai (forearc, Pacific coast) / Akita (backarc, Sea of Japan
+        // coast); in Tōhoku the volcanic front runs along the Ōu mountains.
         assert_eq!(m.is_backarc(kur, 140.87, 38.27), Some(false));
         assert_eq!(m.is_backarc(kur, 140.10, 39.72), Some(true));
-        // Hendeğin okyanus tarafı: yay önü.
+        // Ocean side of the trench: forearc.
         assert_eq!(m.is_backarc(kur, 145.5, 38.0), Some(false));
-        // Vladivostok ve Sahalin (Yujno-Sahalinsk): yay ardı.
+        // Vladivostok and Sakhalin (Yuzhno-Sakhalinsk): backarc.
         assert_eq!(m.is_backarc(kur, 131.9, 43.1), Some(true));
         assert_eq!(m.is_backarc(kur, 142.7, 46.96), Some(true));
-        // Zonun genişletilmiş ızgarası dışı: bilinmiyor.
+        // Outside the extended grid of the zone: unknown.
         assert_eq!(m.is_backarc(kur, 30.0, 40.0), None);
     }
 
     #[test]
     fn ust_uste_binen_zonlar_ve_antimeridyen() {
         let m = test_model();
-        // Aleut zonu 180°'yi keser (161–226° D); Adak (176.6° B).
+        // The Aleutian zone crosses 180° (161–226°E); Adak (176.6°W).
         let hit = m.locate(-176.6, 51.0, 30.0, Setting::Interface);
         assert!(hit.is_some_and(|h| m.code(h.zone) == "alu"), "{hit:?}");
         assert_eq!(parker_region("alu", -176.6, 51.0), Region::Aleutian);
         assert_eq!(parker_region("alu", 178.0, 51.6), Region::Aleutian);
         assert_eq!(parker_region("alu", -150.0, 59.0), Region::Alaska);
-        // Açık deniz, hiçbir levha yok.
+        // Open sea, no slab at all.
         assert!(m.locate(-30.0, 0.0, 20.0, Setting::Interface).is_none());
-        // Levha içi: odak levha yüzeyinin çok üstündeyse o zon seçilmez.
+        // Intraslab: if the hypocentre is far above the slab surface, that zone
+        // is not chosen.
         let deep = m.geometry(zone(&m, "kur"), 141.0, 40.0).unwrap();
         assert!(deep.depth_km > 60.0, "{deep:?}");
         assert!(m.locate(141.0, 40.0, 10.0, Setting::Intraslab).is_none());

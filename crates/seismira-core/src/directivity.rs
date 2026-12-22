@@ -1,40 +1,43 @@
-//! Yönelim (directivity) parametresi DPP ve merkezlenmiş ΔDPP (CY14 yönelim
-//! terimi, [`crate::gmpe::cy14`]).
+//! Directivity parameter DPP and centred ΔDPP (CY14 directivity term,
+//! [`crate::gmpe::cy14`]).
 //!
-//! Kaynaklar (birincil, 2026-11-26 okundu):
-//! - Spudich vd. (2013), "Final report of the NGA-West2 Directivity Working
-//!   Group", PEER Report 2013/09, Bölüm 6 (Chiou & Spudich, "The Chiou and
-//!   Spudich NGA-West2 directivity predictor DPP"), s. 87–94
+//! Sources (primary, read 2026-11-26):
+//! - Spudich et al. (2013), "Final report of the NGA-West2 Directivity Working
+//!   Group", PEER Report 2013/09, Chapter 6 (Chiou & Spudich, "The Chiou and
+//!   Spudich NGA-West2 directivity predictor DPP"), pp. 87–94
 //!   (data/raw/refs/directivity/peer2013-09.pdf, SHA256 d48cc8f7…):
-//!   - 6.2: doğrudan nokta P_D = hiposantrdan (P_H) sahanın düzlem üzerindeki
-//!     dik izdüşümüne (P_P) giden ışının kayan alanın sınırını kestiği nokta;
-//!     P_P alanın içindeyse P_D = P_P. E = |P_H P_D| ("E-path").
-//!   - ĉ′ = 1 / (1/0,8 − (R_HYP − R_D)/E), E > 0; ĉ′ = 0,8, E = 0.
-//!   - Eş. 6.1: DPP = ln(ĉ′ · max(E, 0,1 f) · max(F̄S, 0,2)), f = fay
-//!     uzunluğu ile genişliğinin büyüğü.
-//!   - 6.3: hiposantr bir kenara uzunluğun (ya da genişliğin) %10'undan
-//!     yakınsa DPP için %10 konumuna taşınır.
-//!   - Eş. 6.2–6.11: E-yolu boyunca ortalama S yayılım deseni
-//!     F̄S = √(I_x² + I_n² + I_φ²) / E; z_S sahanın düzleme işaretli
-//!     uzaklığı, l₂ = |P_H P_P|, φ kayma vektörü ile ışın arasındaki açı.
-//!     (İşaretler F̄S'yi değiştirmez: terimlerin karesi alınır.)
-//!   - Eş. 6.12: çok parçalı kırılmada hiposantrlı parçadan başlayıp sahaya
-//!     doğru parçaların ĉ′·max(E,0,1f)·max(F̄S,0,2) çarpımları toplanır; bir
-//!     sonraki parçanın "hiposantrı" önceki parçanın doğrudan noktasıdır;
-//!     doğrudan nokta komşu parçaya bağlanan kenarda değilse toplam biter.
-//! - Chiou & Youngs (2013), PEER Report 2013/07, s. 24: DPP depremin aynı
-//!   uzaklıktaki sahalar üzerindeki ortalama DPP'sine göre merkezlenir
-//!   (ΔDPP). Ortalama burada faya 75 km'ye kadar 2 km aralıklı düzenli bir
-//!   ızgaradan, Rrup'a göre 2 km'lik dilimlerde alınır (alanı eşit örnekleme,
-//!   eş-uzaklık eğrisi boyunca eşit örneklemeye yakındır; raporda örnekleme
-//!   biçimi tanımlı değil: VARSAYIM). CY14 terimi Rrup > 70 km'de sıfır.
+//!   - 6.2: direct point P_D = the point where the ray from the hypocentre
+//!     (P_H) to the site's perpendicular projection on the plane (P_P) crosses
+//!     the boundary of the slipping area; if P_P is inside the area, P_D = P_P.
+//!     E = |P_H P_D| ("E-path").
+//!   - ĉ′ = 1 / (1/0.8 − (R_HYP − R_D)/E), E > 0; ĉ′ = 0.8, E = 0.
+//!   - Eq. 6.1: DPP = ln(ĉ′ · max(E, 0.1 f) · max(F̄S, 0.2)), f = the larger of
+//!     fault length and width.
+//!   - 6.3: if the hypocentre is closer to an edge than 10% of the length (or
+//!     width), it is moved to the 10% position for DPP.
+//!   - Eqs. 6.2–6.11: average S radiation pattern along the E-path F̄S =
+//!     √(I_x² + I_n² + I_φ²) / E; z_S is the signed distance of the site from the
+//!     plane, l₂ = |P_H P_P|, φ the angle between the slip vector and the ray.
+//!     (The signs do not change F̄S: the terms are squared.)
+//!   - Eq. 6.12: for a multi-segment rupture, the products
+//!     ĉ′·max(E,0.1f)·max(F̄S,0.2) of the segments are summed, starting from
+//!     the segment with the hypocentre and moving towards the site; the
+//!     "hypocentre" of the next segment is the direct point of the previous
+//!     one; the sum ends if the direct point is not on the edge connected to
+//!     the neighbouring segment.
+//! - Chiou & Youngs (2013), PEER Report 2013/07, p. 24: DPP is centred on the
+//!   earthquake's mean DPP over sites at the same distance (ΔDPP). Here the
+//!   mean is taken over a regular grid with 2 km spacing up to 75 km from the
+//!   fault, in 2 km bins of Rrup (equal-area sampling is close to equal
+//!   sampling along the equidistance curve; the report does not define the
+//!   sampling: ASSUMPTION). The CY14 term is zero for Rrup > 70 km.
 
 use crate::rupture::Rupture;
 use crate::source::Fault;
 
-/// ΔDPP'nin hesaplandığı en büyük Rrup (km): CY14 f_R = 0 ötesinde.
+/// Largest Rrup for which ΔDPP is computed (km): beyond it CY14 f_R = 0.
 pub const MAX_RRUP_KM: f64 = 70.0;
-/// Merkezleme dilimi (km) ve ızgara aralığı (km).
+/// Centring bin (km) and grid spacing (km).
 const BIN_KM: f64 = 2.0;
 const GRID_KM: f64 = 2.0;
 
@@ -63,17 +66,17 @@ fn cross(a: V3, b: V3) -> V3 {
     ]
 }
 
-/// Bir parçanın düzlem geometrisi (yerel km; x doğu, y kuzey, z aşağı).
+/// Plane geometry of a segment (local km; x east, y north, z down).
 #[derive(Clone, Debug, PartialEq)]
 struct Plane {
     origin: V3,
-    /// Doğrultu ve eğim boyunca (aşağı) birim vektörler, normal.
+    /// Unit vectors along strike and along dip (downwards), normal.
     s: V3,
     w: V3,
     n: V3,
     length: f64,
     width: f64,
-    /// Kayma birim vektörü (düzlemde).
+    /// Slip unit vector (in the plane).
     slip: V3,
 }
 
@@ -87,8 +90,8 @@ impl Plane {
         let n = mul(n, 1.0 / norm(n));
         let top = f.top_start();
         let (sr, cr) = rake.to_radians().sin_cos();
-        // Aki & Richards: kayma açısı düzlemde doğrultudan; pozitif = tavan
-        // bloğu yukarı (eğim yukarısı −w).
+        // Aki & Richards: rake measured in the plane from strike; positive =
+        // hanging wall up (up-dip, −w).
         let slip = sub(mul(s, cr), mul(w, sr));
         Self {
             origin: [top[0], top[1], f.ztor],
@@ -105,8 +108,9 @@ impl Plane {
         add(self.origin, add(mul(self.s, u), mul(self.w, v)))
     }
 
-    /// Tek parçanın katkısı ĉ′·max(E,0,1f)·max(F̄S,0,2) ve doğrudan noktanın
-    /// düzlem koordinatları (u, v). `h`: parça hiposantrı (u, v).
+    /// Contribution ĉ′·max(E,0.1f)·max(F̄S,0.2) of a single segment and the
+    /// plane coordinates (u, v) of the direct point. `h`: hypocentre of the
+    /// segment (u, v).
     fn term(&self, h: [f64; 2], site: V3) -> (f64, [f64; 2]) {
         let rel = sub(site, self.origin);
         let z_s = dot(rel, self.n);
@@ -114,7 +118,7 @@ impl Plane {
         let (ru, rv) = (up - h[0], vp - h[1]);
         let l2 = ru.hypot(rv);
         let inside = (0.0..=self.length).contains(&up) && (0.0..=self.width).contains(&vp);
-        // E: ışın boyunca dikdörtgenden çıkış (P_P içerdeyse l₂).
+        // E: exit from the rectangle along the ray (l₂ if P_P is inside).
         let e = if inside || l2 < 1e-9 {
             l2
         } else {
@@ -144,7 +148,7 @@ impl Plane {
         } else {
             0.8
         };
-        // φ: kayma ile ışın (P_H → P_P) arasındaki açı.
+        // φ: angle between the slip and the ray (P_H → P_P).
         let (cphi, sphi) = if l2 < 1e-9 {
             (1.0, 0.0)
         } else {
@@ -153,13 +157,13 @@ impl Plane {
             (c, (1.0 - c * c).sqrt())
         };
         let fs = if e < 1e-6 {
-            // E → 0 sınırı: noktasal desen |A^FS| (Eş. 6.2), l = 0.
+            // Limit E → 0: point pattern |A^FS| (Eq. 6.2), l = 0.
             let rr = (l2 * l2 + z_s * z_s).sqrt().max(1e-12);
             let (ct, st) = (z_s / rr, l2 / rr);
             let c2t = ct * ct - st * st;
             ((c2t * cphi).powi(2) + (ct * sphi).powi(2)).sqrt()
         } else {
-            // Eş. 6.7–6.9 (z_S → 0'da z·ln terimleri sıfıra gider).
+            // Eqs. 6.7–6.9 (the z·ln terms go to zero as z_S → 0).
             let (ix, in_, iphi) = if z_s.abs() < 1e-9 {
                 (0.0, cphi * (-(r_hyp - r_d)), 0.0)
             } else {
@@ -177,27 +181,27 @@ impl Plane {
     }
 }
 
-/// Bir kırılmanın yönelim hesabı: parça düzlemleri, hiposantr ve
-/// Rrup'a göre ortalama DPP tablosu.
+/// Directivity computation of a rupture: segment planes, hypocentre and the
+/// table of mean DPP by Rrup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Directivity {
     planes: Vec<Plane>,
-    /// Hiposantr: parça ve düzlem koordinatları (%10 kuralı uygulanmış).
+    /// Hypocentre: segment and plane coordinates (10% rule applied).
     hypo: (usize, [f64; 2]),
-    /// `mean[k]`: Rrup ∈ [k·BIN, (k+1)·BIN) dilimindeki ortalama DPP.
+    /// `mean[k]`: mean DPP in the bin Rrup ∈ [k·BIN, (k+1)·BIN).
     mean: Vec<f64>,
 }
 
 impl Directivity {
-    /// `rupture` ve kayma açısı için (merkezleme tablosu dahil, ~10–50 ms).
+    /// For `rupture` and the rake (including the centring table, ~10–50 ms).
     pub fn new(rupture: &Rupture, rake: f64) -> Self {
         let planes: Vec<Plane> = rupture
             .segments
             .iter()
             .map(|f| Plane::new(f, rake))
             .collect();
-        // Hiposantr: iz boyunca konumu ve eğim boyunca konumu, %10 kuralı
-        // (çok parçalıda toplam uzunluğa göre).
+        // Hypocentre: position along the trace and along dip, 10% rule
+        // (relative to the total length for multiple segments).
         let (hu, hv) = rupture.hypocenter_plane();
         let total = rupture.length;
         let hu = hu.clamp(0.1 * total, 0.9 * total);
@@ -220,13 +224,14 @@ impl Directivity {
         d
     }
 
-    /// Ham DPP (yüzeydeki yerel konum, km).
+    /// Raw DPP (local position on the surface, km).
     pub fn dpp(&self, p: [f64; 2]) -> f64 {
         let site = [p[0], p[1], 0.0];
         let (mut i, mut h) = self.hypo;
         let (term, pd) = self.planes[i].term(h, site);
         let mut sum = term;
-        // Sahaya doğru komşu parçalara (doğrudan nokta ortak kenardaysa).
+        // To the neighbouring segments towards the site (if the direct point is
+        // on the shared edge).
         let tol = 1e-6;
         let dir: i64 = if pd[0] >= self.planes[i].length - tol && i + 1 < self.planes.len() {
             1
@@ -264,7 +269,7 @@ impl Directivity {
         sum.ln()
     }
 
-    /// Merkezlenmiş ΔDPP; Rrup > [`MAX_RRUP_KM`] için 0.
+    /// Centred ΔDPP; 0 for Rrup > [`MAX_RRUP_KM`].
     pub fn centered(&self, p: [f64; 2], rrup: f64) -> f64 {
         if rrup > MAX_RRUP_KM || self.mean.is_empty() {
             return 0.0;
@@ -273,11 +278,12 @@ impl Directivity {
         self.dpp(p) - self.mean[k]
     }
 
-    /// Rrup dilimlerinde ortalama DPP (boş dilim komşusundan doldurulur).
+    /// Mean DPP in the Rrup bins (an empty bin is filled from its neighbour).
     fn mean_table(&self, rupture: &Rupture) -> Vec<f64> {
         let nb = (MAX_RRUP_KM / BIN_KM).ceil() as usize + 1;
         let (mut sum, mut cnt) = (vec![0.0; nb], vec![0usize; nb]);
-        // Kırılmanın yüzey izdüşümünü kapsayan kutu ± (70 + pay) km.
+        // Box covering the surface projection of the rupture ± (70 + margin)
+        // km.
         let mut lo = [f64::INFINITY; 2];
         let mut hi = [f64::NEG_INFINITY; 2];
         for p in &self.planes {
@@ -319,7 +325,8 @@ impl Directivity {
             .zip(&cnt)
             .map(|(s, &c)| (c > 0).then(|| s / c as f64))
             .collect();
-        // Boş dilimler (fayın çok yakını, ızgara düşmediyse): en yakın dolu.
+        // Empty bins (very close to the fault, if no grid point fell there):
+        // the nearest filled one.
         for k in 0..nb {
             if mean[k].is_none() {
                 let near = (1..nb).find_map(|d| {
@@ -338,8 +345,8 @@ mod tests {
     use super::*;
     use crate::quake::{FaultType, Quake, Setting};
 
-    /// Kuzeye doğrultulu düşey doğrultu atımlı fay: 100 × 15 km, üst kenar
-    /// 0 km, hiposantr güney ucuna yakın (%10).
+    /// Vertical strike-slip fault striking north: 100 × 15 km, top edge at 0
+    /// km, hypocentre near the southern end (10%).
     fn ss_fault(along: f64) -> (Rupture, Quake) {
         let mut q = Quake::new((30.0, 40.0));
         q.mw = 7.3;
@@ -355,16 +362,18 @@ mod tests {
         (Rupture::from_quake(&q), q)
     }
 
-    /// Elle hesaplanan durum (PEER 2013/09 Bölüm 6 tanımları): hiposantr
-    /// (u 10, v 7,5), saha fay uzantısında kuzeyde, düzlem içinde (z_S = 0).
-    /// P_P = (u 150, v 0) dışarıda; ışın u = 100'de çıkar: E = 140,2·90/140 =
-    /// 90,13; R_HYP = 140,20, R_D = |(50, 2,68)| = 50,07 → ĉ′ = 1/(1,25 −
-    /// 1,0000) ≈ 4,0 (en büyük değer, ileri yönelim); F̄S = |cos φ| ≈ 0,9986.
+    /// Case computed by hand (definitions of PEER 2013/09 Chapter 6):
+    /// hypocentre (u 10, v 7.5), site to the north on the extension of the
+    /// fault, in the plane (z_S = 0). P_P = (u 150, v 0) is outside; the ray
+    /// exits at u = 100: E = 140.2·90/140 = 90.13; R_HYP = 140.20, R_D = |(50,
+    /// 2.68)| = 50.07 → ĉ′ = 1/(1.25 − 1.0000) ≈ 4.0 (maximum value, forward
+    /// directivity); F̄S = |cos φ| ≈ 0.9986.
     #[test]
     fn ileri_yonelim_elle() {
         let (r, _) = ss_fault(0.1);
         let plane = Plane::new(&r.segments[0], 0.0);
-        // Yerel koordinat: hiposantr merkez üssünde; düzlemin başı güneyde.
+        // Local coordinates: hypocentre at the epicentre; the start of the
+        // plane is to the south.
         let site = plane.point(150.0, 0.0);
         let site = [site[0], site[1], 0.0];
         let (t, pd) = plane.term([10.0, 7.5], site);
@@ -378,12 +387,12 @@ mod tests {
         assert!(c > 3.9 && c <= 4.0001, "{c}");
     }
 
-    /// İleri (kırılma yönünde) sahada ΔDPP > 0 ve geri (hiposantrın
-    /// arkası, aynı Rrup) sahadan belirgin büyük. Not: fay ekseni üzerindeki
-    /// geri sahada ĉ′ de en büyük değerine (4) yakındır; fark E-yolunun
-    /// uzunluğundan gelir (ileri ~90, geri ~10 km), bu yüzden geri saha
-    /// ortalamanın altında olmak zorunda değildir. Ortalama merkezleme
-    /// dilimde ~0.
+    /// At a forward site (in the rupture direction) ΔDPP > 0 and clearly larger
+    /// than at a backward site (behind the hypocentre, same Rrup). Note: at a
+    /// backward site on the fault axis ĉ′ is also close to its maximum (4); the
+    /// difference comes from the length of the E-path (forward ~90, backward
+    /// ~10 km), so the backward site need not be below the mean. The centred
+    /// mean in a bin is ~0.
     #[test]
     fn ileri_geri_ve_merkezleme() {
         let (r, q) = ss_fault(0.1);
@@ -397,7 +406,7 @@ mod tests {
         let df = d.centered([fwd[0], fwd[1]], rf);
         let db = d.centered([back[0], back[1]], rb);
         assert!(df > 1.0 && df - db > 1.5, "ileri {df}, geri {db}");
-        // Ortalama: 30 km dilimindeki ızgara noktalarında ΔDPP ortalaması ~0.
+        // Mean: the average ΔDPP over the grid points in the 30 km bin is ~0.
         let (mut s, mut n) = (0.0, 0);
         for i in -60..=60 {
             for j in -60..=160 {
@@ -414,12 +423,12 @@ mod tests {
             "{} ({n})",
             s / n as f64
         );
-        // Uzakta sıfır.
+        // Zero far away.
         assert_eq!(d.centered([0.0, 300.0], 200.0), 0.0);
     }
 
-    /// Ortada hiposantr: fayın iki yanındaki ayna sahalar ve iki ucun
-    /// ötesindeki sahalar eşit.
+    /// Hypocentre in the middle: mirror sites on both sides of the fault and
+    /// sites beyond both ends are equal.
     #[test]
     fn simetri() {
         let (r, q) = ss_fault(0.5);
@@ -434,12 +443,13 @@ mod tests {
         assert!((d.dpp([n[0], n[1]]) - d.dpp([s[0], s[1]])).abs() < 1e-6);
     }
 
-    /// Çok parçalı: düz izi parçalara bölmek DPP'yi değiştirebilir. Eş. 6.12
-    /// parça başına ĉ′, F̄S (0,2 tabanıyla) ve 0,1·f kullanır; uzun tek
-    /// E-yolunda F̄S ortalaması küçülüp tabana inerken parçalarda daha büyük
-    /// kalır, ĉ′·E de toplanabilir değildir (raporda değişmezlik iddiası
-    /// yok). Ölçülen fark ≤ ~1 DPP (CY14 c8 ≤ 0,22 ile uzun periyotta ≤ ~%20;
-    /// docs/bilim.md). Fay ekseni uzantısındaki uzak sahada eşit.
+    /// Multi-segment: splitting a straight trace into segments may change DPP.
+    /// Eq. 6.12 uses ĉ′, F̄S (with the 0.2 floor) and 0.1·f per segment; on a
+    /// single long E-path the mean F̄S shrinks towards the floor while it stays
+    /// larger in the segments, and ĉ′·E is not additive either (the report does
+    /// not claim invariance). Measured difference ≤ ~1 DPP (with CY14 c8 ≤
+    /// 0.22, ≤ ~20% at long periods; docs/bilim.md). Equal at a distant site on
+    /// the extension of the fault axis.
     #[test]
     fn cok_parcali_dogrusal() {
         let (r1, q) = ss_fault(0.1);

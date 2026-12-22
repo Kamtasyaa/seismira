@@ -1,8 +1,10 @@
-//! Noktasal sarsıntı hesabı: bir deprem için şehir/saha başına mesafe,
-//! yer hareketi, şiddet ve varış zamanları (CLAUDE.md Bölüm 7.3, 7.4, 7.6).
+//! Point-wise shaking computation: distance, ground motion, intensity and
+//! arrival times per city/site for one earthquake (CLAUDE.md Sections 7.3, 7.4,
+//! 7.6).
 //!
-//! Hepsi simülasyon başında bir kez hesaplanır (Bölüm 11); zamanla değişen
-//! görünüm (kutunun ne zaman belireceği vb.) bu değerlerin saf fonksiyonudur.
+//! Everything is computed once at the start of the simulation (Section 11); the
+//! time-varying appearance (when a box shows up, etc.) is a pure function of
+//! these values.
 
 use crate::geo;
 use crate::gmpe::psbah20::{self, EventType};
@@ -15,67 +17,70 @@ use crate::slab::{self, Slab2};
 use crate::source::{self, Distances, PeakPath};
 use crate::traveltime::{Phase, TravelTimes};
 
-/// Bir saha için sonuç.
+/// Result for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SiteResult {
     pub dist: Distances,
-    /// Saha koşulu (Vs30 haritasından ya da referans).
+    /// Site condition (from the Vs30 map, or the reference).
     pub site: Site,
-    /// Hesapta kullanılan Vs30: modelin aralığına ([`Gmm::vs30_range`])
-    /// çekilmiş değer. `site.vs30`'dan farklıysa arayüz "model sınırına
-    /// çekildi" der (Bölüm 6: sessiz ekstrapolasyon yok).
+    /// Vs30 used in the computation: clamped to the model's range
+    /// ([`Gmm::vs30_range`]). If it differs from `site.vs30`, the interface
+    /// says "clamped to the model limit" (Section 6: no silent extrapolation).
     pub vs30_used: f64,
-    /// İlk P ve ilk S varışı (s). Tablo sınırı (~100°) ötesinde `None`.
+    /// First P and first S arrival (s). `None` beyond the table limit (~100°).
     pub t_p: Option<f64>,
     pub t_s: Option<f64>,
-    /// Model geçerliyse yer hareketi ve şiddet; değilse `None` ("model dışı").
+    /// Ground motion and intensity if the model is valid; otherwise `None`
+    /// ("outside the model").
     pub motion: Option<Motion>,
-    /// Zemin belirsizliğinin şiddete etkisi (JMA birimi): Vs30, haritanın
-    /// ±1 log standart sapması kadar değiştiğinde aletsel şiddetteki
-    /// değişimin yarısı. Haritada SD yoksa ya da model dışıysa `None`.
+    /// Effect of the soil uncertainty on intensity (JMA units): half the change
+    /// in instrumental intensity when Vs30 varies by ±1 log standard deviation
+    /// of the map. `None` if the map has no SD or outside the model.
     ///
-    /// "Olası aralık"a AYRICA EKLENMEZ: CY14'ün σ'sı Vs30'u ölçülmemiş
-    /// ("inferred") sahalar için zaten büyütülmüştür (Eş. 13, σ3 terimi);
-    /// üstüne eklemek aynı belirsizliği iki kez saymak olur. Bilgi olarak
-    /// şehir kartında gösterilir (docs/bilim.md 7.7).
+    /// It is NOT ADDED on top of the "likely range": CY14's σ is already
+    /// enlarged for sites whose Vs30 was not measured ("inferred") (Eq. 13, σ3
+    /// term); adding it would count the same uncertainty twice. Shown as
+    /// information on the city card (docs/bilim.md 7.7).
     pub jma_vs30_effect: Option<f64>,
-    /// Gösterilen Shindo'nun bir sınıf yükselme süresi (s): en az
-    /// [`RISE_STEP_S`]; fiziksel tepe anı (t_tepe, [`Scenario::physical_peak`])
-    /// daha geçse son değere tam o anda varacak şekilde uzar.
+    /// Time for the displayed Shindo to rise by one class (s): at least
+    /// [`RISE_STEP_S`]; if the physical peak time (t_peak,
+    /// [`Scenario::physical_peak`]) is later, it is stretched so that the final
+    /// value is reached exactly then.
     pub rise: f64,
-    /// Dalma-batma depreminde saha yay ardında (Slab2, [`Slab2::is_backarc`]).
-    /// Parker vd. (2020) yalnızca yay önü sahalar için kurulmuştur ve yay
-    /// ardı terimi yoktur (PEER 2020/03, 8.3.2); şiddet yine hesaplanır ama
-    /// arayüz bunu belirtir. Japonya'da yay ardında daha güçlü sönümlenme
-    /// gözlenmiştir; Tōhoku 2011 istasyonlarında fark küçük ama aynı yönde
-    /// (docs/dogrulama.md).
+    /// In a subduction earthquake the site is in the backarc (Slab2,
+    /// [`Slab2::is_backarc`]). Parker et al. (2020) was developed for forearc
+    /// sites only and has no backarc term (PEER 2020/03, 8.3.2); intensity is
+    /// still computed but the interface says so. Stronger attenuation has been
+    /// observed in the backarc in Japan; at the Tōhoku 2011 stations the
+    /// difference is small but in the same direction (docs/dogrulama.md).
     pub backarc: bool,
 }
 
-/// S varışından sonra gösterilen Shindo'nun EN KISA bir sınıf yükselme
-/// süresi (s). Kutu 1'den başlar, her adımda bir sınıf artarak son değere
-/// varır. GÖRSEL alt sınır (kullanıcı isteği, 2026-11-14): odağa yakın
-/// sahalarda fiziksel tepe S varışıyla neredeyse aynı anda olsa da yükseliş
-/// görünür kalır. Uzak uçtaki sahalarda adım t_tepe'ye göre uzar (Faz 5).
+/// SHORTEST time (s) for the displayed Shindo to rise by one class after the S
+/// arrival. The box starts at 1 and climbs one class per step to the final
+/// value. VISUAL lower limit (user request, 2026-11-14): near the hypocentre
+/// the rise stays visible even though the physical peak is almost simultaneous
+/// with the S arrival. At sites near the far end the step is stretched to match
+/// t_peak (Phase 5).
 pub const RISE_STEP_S: f64 = 0.4;
 
 impl SiteResult {
-    /// `t` anında gösterilecek Shindo: S ulaşmadıysa, model dışıysa ya da
-    /// son değer 1'in altındaysa `None`.
+    /// Shindo to display at time `t`: `None` if S has not arrived, outside the
+    /// model, or if the final value is below 1.
     pub fn shindo_at(&self, t: f64) -> Option<Shindo> {
         let fin = self.motion?.shindo();
         let ts = self.t_s?;
         if t < ts || fin < Shindo::S1 {
             return None;
         }
-        // Küçük tolerans: `t_peak` anında (ts + n·adım) kayan nokta hatası
-        // n − 1'e yuvarlamasın (macOS libm'de görüldü, CI 2026-11-14).
+        // Small tolerance: at `t_peak` (ts + n·step) floating-point error must
+        // not round down to n − 1 (seen with the macOS libm, CI 2026-11-14).
         let step = ((t - ts) / self.rise + 1e-9).floor() as usize;
         let k = (Shindo::S1 as usize + step).min(fin as usize);
         Some(Shindo::ALL[k])
     }
 
-    /// Gösterilen Shindo'nun son değere ulaştığı an.
+    /// Moment when the displayed Shindo reaches its final value.
     pub fn t_peak(&self) -> Option<f64> {
         let fin = self.motion?.shindo();
         let steps = (fin as usize).saturating_sub(Shindo::S1 as usize);
@@ -87,10 +92,11 @@ impl SiteResult {
 pub struct Motion {
     pub pga: LnMotion,
     pub pgv: LnMotion,
-    /// JMA aletsel şiddeti (medyan) ve standart sapması (şiddet birimi).
+    /// JMA instrumental intensity (median) and its standard deviation
+    /// (intensity units).
     pub jma: f64,
     pub jma_sigma: f64,
-    /// MMI (medyan, 1–10; Worden vd. 2012) ve standart sapması.
+    /// MMI (median, 1–10; Worden et al. 2012) and its standard deviation.
     pub mmi: f64,
     pub mmi_sigma: f64,
 }
@@ -100,7 +106,7 @@ impl Motion {
         Shindo::from_instrumental(self.jma)
     }
 
-    /// "Olası aralık": ±1σ (Bölüm 7.7).
+    /// "Likely range": ±1σ (Section 7.7).
     pub fn shindo_range(&self) -> (Shindo, Shindo) {
         (
             Shindo::from_instrumental(self.jma - self.jma_sigma),
@@ -108,7 +114,7 @@ impl Motion {
         )
     }
 
-    /// MMI için "olası aralık": ±1σ, 1–10 içinde.
+    /// "Likely range" for MMI: ±1σ, within 1–10.
     pub fn mmi_range(&self) -> (f64, f64) {
         (
             (self.mmi - self.mmi_sigma).clamp(1.0, 10.0),
@@ -117,20 +123,21 @@ impl Motion {
     }
 }
 
-/// Bir depremin yer hareketi modeli (Bölüm 7.4).
+/// Ground motion model of an earthquake (Section 7.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gmm {
-    /// Sığ kabuk: dört NGA-West2 modelinin eşit ağırlıklı ortalaması
-    /// (ASK14, BSSA14, CB14, CY14; [`ngaw2`]), bölgesel düzeltmelerle.
+    /// Shallow crust: equally weighted average of the four NGA-West2 models
+    /// (ASK14, BSSA14, CB14, CY14; [`ngaw2`]), with regional adjustments.
     Crust,
-    /// Dalma-batma arayüzü ve levha içi: Parker vd. (2020), küresel.
+    /// Subduction interface and intraslab: Parker et al. (2020), global.
     Psbah20(EventType),
 }
 
 impl Gmm {
-    /// Depreme uygun model; yoksa `None` (yalnızca dalgalar gösterilir).
-    /// Levha içinde modelin derinlik sınırının ötesi model dışıdır (girdi
-    /// denetimi bunu [`crate::quake::Issue::DeepFocus`] ile uyarır).
+    /// Model suited to the earthquake; `None` if there is none (only waves are
+    /// shown). In the slab, anything beyond the model's depth limit is outside
+    /// the model (input validation warns about it with
+    /// [`crate::quake::Issue::DeepFocus`]).
     pub fn for_quake(q: &Quake) -> Option<Gmm> {
         match q.setting {
             Setting::ShallowCrust => Some(Gmm::Crust),
@@ -140,7 +147,8 @@ impl Gmm {
         }
     }
 
-    /// Modelin mesafe sınırı (km, Rrup); ötesi "model dışı".
+    /// Distance limit of the model (km, Rrup); beyond it is "outside the
+    /// model".
     pub fn max_rrup_km(self) -> f64 {
         match self {
             Gmm::Crust => ngaw2::MAX_RRUP_KM,
@@ -148,7 +156,7 @@ impl Gmm {
         }
     }
 
-    /// Modelin Vs30 geçerlilik aralığı (m/s); harita değeri buna çekilir.
+    /// Vs30 validity range of the model (m/s); the map value is clamped to it.
     pub fn vs30_range(self) -> (f64, f64) {
         match self {
             Gmm::Crust => (ngaw2::VS30_MIN, ngaw2::VS30_MAX),
@@ -157,17 +165,18 @@ impl Gmm {
     }
 }
 
-/// Bu deprem için yer hareketi modeli var mı?
+/// Is there a ground motion model for this earthquake?
 pub fn has_gmpe(q: &Quake) -> bool {
     Gmm::for_quake(q).is_some()
 }
 
-/// Spektrum periyotları (s): 0,02–6 s, logaritmik 46 nokta (TBDY T_L = 6 s'ye
-/// kadar; NGA-West2 ve Parker vd. 2020 tabloları 10 s'ye kadar).
+/// Spectrum periods (s): 0.02–6 s, 46 logarithmic points (up to TBDY T_L = 6 s;
+/// the NGA-West2 and Parker et al. 2020 tables go up to 10 s).
 pub const SPECTRUM_PERIODS: [f64; 46] = {
     let mut p = [0.0; 46];
-    // 0,02 · 300^(k/45): sabit ifade için önceden hesaplanmış çarpan
-    // tablosu yerine döngü (const fn'de powf yok): adım oranı r = 300^(1/45).
+    // 0.02 · 300^(k/45): a loop instead of a precomputed multiplier table, to
+    // keep a constant expression (no powf in const fn): step ratio r =
+    // 300^(1/45).
     let r = 1.135_134_018_185_281_4_f64;
     let mut k = 0;
     let mut v = 0.02;
@@ -179,37 +188,37 @@ pub const SPECTRUM_PERIODS: [f64; 46] = {
     p
 };
 
-/// [`Scenario::spectrum`] sonucu.
+/// Result of [`Scenario::spectrum`].
 #[derive(Clone, Debug)]
 pub struct SiteSpectrum {
     pub dist: Distances,
-    /// Hesapta kullanılan Vs30 (modelin aralığına çekilmiş).
+    /// Vs30 used in the computation (clamped to the model's range).
     pub vs30: f64,
     pub pga: Option<LnMotion>,
-    /// (periyot s, ln SA).
+    /// (period s, ln SA).
     pub sa: Vec<(f64, Option<LnMotion>)>,
 }
 
-/// Bir depremin hesap bağlamı.
+/// Computation context of an earthquake.
 pub struct Scenario<'a> {
     pub quake: Quake,
     pub fault: Rupture,
-    /// Yer hareketi modeli; yoksa yalnızca varış zamanları hesaplanır.
+    /// Ground motion model; if absent, only arrival times are computed.
     pub gmm: Option<Gmm>,
-    /// Dalma-batmada merkez üssünün altındaki Slab2 zonu (bulunduysa).
+    /// For subduction, the Slab2 zone beneath the epicentre (if found).
     pub slab_zone: Option<usize>,
-    /// Parker vd. (2020) bölgesi: zondan ([`slab::parker_region`]); zon
-    /// yoksa küresel.
+    /// Parker et al. (2020) region: from the zone ([`slab::parker_region`]);
+    /// global if there is no zone.
     pub region: psbah20::Region,
-    /// Sığ kabuk modellerinin bölgesi (merkez üssünün ülkesi;
-    /// [`Scenario::with_crust_region`]). Varsayılan: küresel.
+    /// Region of the shallow crust models (country of the epicentre;
+    /// [`Scenario::with_crust_region`]). Default: global.
     pub crust_region: CrustRegion,
     slab: Option<&'a Slab2>,
     tt: &'a TravelTimes,
 }
 
 impl<'a> Scenario<'a> {
-    /// Slab2 olmadan: dalma-batmada küresel model, yay ardı ayrımı yok.
+    /// Without Slab2: global model for subduction, no backarc distinction.
     pub fn new(quake: Quake, tt: &'a TravelTimes) -> Self {
         Self::with_slab(quake, tt, None)
     }
@@ -229,8 +238,9 @@ impl<'a> Scenario<'a> {
         };
         Self {
             fault: {
-                // Yönelim (CY14 ΔDPP): yalnızca sığ kabukta ve Mw > 5,5'te
-                // (CY14 f_M = 0 altında; dalma-batma modelinde terim yok).
+                // Directivity (CY14 ΔDPP): only in shallow crust and for Mw >
+                // 5.5 (CY14 f_M = 0 below; the subduction model has no such
+                // term).
                 let r = Rupture::from_quake(&quake);
                 if quake.setting == crate::quake::Setting::ShallowCrust && quake.mw > 5.5 {
                     r.with_directivity(quake.rake)
@@ -248,23 +258,23 @@ impl<'a> Scenario<'a> {
         }
     }
 
-    /// Sığ kabuk bölgesini ayarlar (ör. [`crate::region::country_near`] ile
-    /// bulunan ülke kodundan [`CrustRegion::from_iso`]).
+    /// Sets the shallow crust region (e.g. [`CrustRegion::from_iso`] from the
+    /// country code found by [`crate::region::country_near`]).
     pub fn with_crust_region(mut self, region: CrustRegion) -> Self {
         self.crust_region = region;
         self
     }
 
-    /// Modelin mesafe sınırı (km); model yoksa `None`.
+    /// Distance limit of the model (km); `None` if there is no model.
     pub fn max_rrup_km(&self) -> Option<f64> {
         self.gmm.map(Gmm::max_rrup_km)
     }
 
-    /// Herhangi bir yer hareketi ölçüsü (ln, g ya da cm/s): depremin
-    /// modeliyle (kabukta dört NGA-West2 ortalaması, dalma-batmada Parker vd.
-    /// 2020; bölgeleriyle). SA'da tabloda
-    /// olmayan periyot log-log ara değerle ([`crate::gmpe`]). Model yoksa,
-    /// mesafe ya da girdi aralık dışıysa `None`. Bileşen: RotD50.
+    /// Any ground motion measure (ln, g or cm/s) with the earthquake's model
+    /// (average of the four NGA-West2 models in the crust, Parker et al. 2020
+    /// for subduction; with their regions). For SA, a period not in the table
+    /// is interpolated log-log ([`crate::gmpe`]). `None` if there is no model
+    /// or the distance or an input is out of range. Component: RotD50.
     pub fn ln_motion(&self, imt: Imt, d: &Distances, vs30: f64) -> Option<LnMotion> {
         match self.gmm? {
             Gmm::Crust => ngaw2::predict(
@@ -299,10 +309,11 @@ impl<'a> Scenario<'a> {
         }
     }
 
-    /// Bir noktanın %5 sönümlü tepki spektrumu (RotD50, g): [`SPECTRUM_PERIODS`]
-    /// periyotlarında depremin modeliyle (`ln_motion`, tabloda olmayan
-    /// periyotlar log-log ara değer). Model dışı (mesafe, girdi) `None`.
-    /// Dönen: mesafeler, kullanılan Vs30 (modele çekilmiş), PGA ve spektrum.
+    /// 5%-damped response spectrum of a point (RotD50, g): at the
+    /// [`SPECTRUM_PERIODS`] periods with the earthquake's model (`ln_motion`,
+    /// periods not in the table interpolated log-log). Outside the model
+    /// (distance, input) `None`. Returns: distances, the Vs30 used (clamped to
+    /// the model), PGA and the spectrum.
     pub fn spectrum(&self, lonlat: (f64, f64), vs30: f64) -> SiteSpectrum {
         let d = self.fault.distances(lonlat);
         let v = self.clamp_vs30(vs30);
@@ -319,9 +330,9 @@ impl<'a> Scenario<'a> {
         }
     }
 
-    /// Anlamlı süre D5-95 medyanı (s) bir sahada: kabukta Afshari & Stewart
-    /// (2016), dalma-batmada Bahrampouri vd. (2021) ([`crate::duration`];
-    /// ızgaradaki t_bitiş ile aynı seçim).
+    /// Median significant duration D5-95 (s) at a site: Afshari & Stewart
+    /// (2016) in the crust, Bahrampouri et al. (2021) for subduction
+    /// ([`crate::duration`]; same choice as t_end in the grid).
     pub fn d595(&self, rrup: f64, vs30_used: f64) -> f64 {
         let q = &self.quake;
         match self.gmm {
@@ -332,7 +343,7 @@ impl<'a> Scenario<'a> {
         }
     }
 
-    /// Hesapta kullanılan Vs30: modelin aralığına çekilmiş.
+    /// Vs30 used in the computation: clamped to the model's range.
     pub fn clamp_vs30(&self, vs30: f64) -> f64 {
         let (lo, hi) = self.gmm.map_or((0.0, f64::INFINITY), Gmm::vs30_range);
         vs30.clamp(lo, hi)
@@ -352,14 +363,15 @@ impl<'a> Scenario<'a> {
         })
     }
 
-    /// Saha sonucu. `site` yalnızca yer hareketi hesaplanacaksa (model
-    /// ortamı var ve Rrup ≤ sınır) çağrılır; Vs30 haritası okuması pahalı
-    /// olduğundan uzak şehirlerde referans zemin yazılır.
-    /// Fiziksel tepe anı t_tepe (Bölüm 7.3): sahaya en yakın fay noktasının
-    /// kırılma zamanı (odaktan düzlem üzerinde uzaklık / kırılma hızı,
-    /// [`source::rupture_velocity_kms`]) + o noktadan sahaya ak135 S süresi.
-    /// "En yakın alt fay" tanımının sürekli hali: düzlem ayrık alt faylara
-    /// bölünmez, en yakın nokta doğrudan bulunur. Tablo dışında `None`.
+    /// Site result. `site` is only called if ground motion will be computed
+    /// (there is a model for the setting and Rrup ≤ limit); reading the Vs30
+    /// map is expensive, so distant cities get the reference soil. Physical
+    /// peak time t_peak (Section 7.3): rupture time of the fault point nearest
+    /// the site (distance on the plane from the hypocentre / rupture velocity,
+    /// [`source::rupture_velocity_kms`]) + ak135 S time from that point to the
+    /// site. This is the continuous form of the "nearest subfault" definition:
+    /// the plane is not split into discrete subfaults, the nearest point is
+    /// found directly. `None` outside the table.
     pub fn physical_peak(&self, path: &PeakPath) -> Option<f64> {
         let t_rup = path.rupture_km / source::rupture_velocity_kms(self.quake.fault);
         let ts = self
@@ -384,11 +396,12 @@ impl<'a> Scenario<'a> {
                 let v = (site.vs30 * f).clamp(vs_min, vs_max);
                 self.motion(&dist, v).map(|m| m.jma)
             };
-            // Yumuşak zemin (Vs30 küçük) daha güçlü sarsılır.
+            // Soft soil (low Vs30) shakes more strongly.
             Some((at((-sd).exp())? - at(sd.exp())?) / 2.0)
         });
         let t_s = self.tt.time(Phase::S, h, deg);
-        // Yükseliş adımı: son değere t_tepe'de varılır (en az RISE_STEP_S).
+        // Rise step: the final value is reached at t_peak (at least
+        // RISE_STEP_S).
         let rise = match (motion, t_s, self.physical_peak(&path)) {
             (Some(m), Some(ts), Some(peak)) => {
                 let steps = (m.shindo() as usize).saturating_sub(Shindo::S1 as usize);
@@ -419,10 +432,10 @@ impl<'a> Scenario<'a> {
         }
     }
 
-    /// Hissedilme sınırı (episantr açısı, derece): bu mesafenin ötesinde
-    /// tahmini Shindo 1'in altında. Halkalar ötesinde soluk çizilir
-    /// (Bölüm 7.2). Fay doğrultusuna dik, taban bloğu yönünde bir profil
-    /// boyunca aranır ve fayın yarı uzunluğu eklenir (görsel amaçlı).
+    /// Felt limit (epicentral angle, degrees): beyond this distance the
+    /// estimated Shindo is below 1. The rings are drawn faint beyond it
+    /// (Section 7.2). Searched along a profile perpendicular to strike, towards
+    /// the footwall, and half the fault length is added (for visual purposes).
     pub fn felt_radius_deg(&self) -> Option<f64> {
         let max = self.max_rrup_km()?;
         let mut last_felt = None;
@@ -436,7 +449,7 @@ impl<'a> Scenario<'a> {
                 repi: r,
                 dpp: 0.0,
             };
-            // Görsel sınır: referans zemin için (sahaya bağlı değil).
+            // Visual limit: for the reference soil (not tied to a site).
             match self.motion(&d, REFERENCE_VS30) {
                 Some(m) if m.jma >= 0.5 => last_felt = Some(r),
                 Some(_) => break,
@@ -444,8 +457,8 @@ impl<'a> Scenario<'a> {
             }
             r += 2.0;
         }
-        // Tek düzlemde fayın yarı uzunluğu (önceki davranış); çok parçalıda
-        // merkez üssünden kırılmanın en uzak köşesi.
+        // For a single plane, half the fault length (previous behaviour); for
+        // multiple segments, the rupture corner farthest from the epicentre.
         let pad = if self.fault.segments.len() == 1 {
             self.fault.length / 2.0
         } else {
@@ -459,8 +472,9 @@ impl<'a> Scenario<'a> {
 mod tests {
     use super::*;
 
-    /// Spektrum: periyotlar 0,02–6 s; yakın sahada her periyotta değer;
-    /// kısa periyot ucu PGA'ya yakın (0,02 s), 6 s'de çok daha küçük.
+    /// Spectrum: periods 0.02–6 s; near the source there is a value at every
+    /// period; the short-period end is close to PGA (0.02 s), much smaller at 6
+    /// s.
     #[test]
     fn spektrum() {
         assert!((SPECTRUM_PERIODS[0] - 0.02).abs() < 1e-12);
@@ -480,7 +494,7 @@ mod tests {
         let sa6 = sp.sa[45].1.unwrap().median();
         assert!((sa002 / pga - 1.0).abs() < 0.15, "{sa002} {pga}");
         assert!(sa6 < 0.2 * pga, "{sa6} {pga}");
-        // Model sınırı dışı: hepsi None.
+        // Outside the model limit: all None.
         let far = s.spectrum((45.0, 40.0), 400.0);
         assert!(far.pga.is_none() && far.sa.iter().all(|(_, m)| m.is_none()));
     }
@@ -532,8 +546,8 @@ mod tests {
         let s = Scenario::new(izmit(), &t);
         assert_eq!(s.gmm, Some(Gmm::Crust));
         assert!(s.site((2.35, 48.85), Site::reference).motion.is_none()); // Paris: > 300 km
-        // Levha içinde modelin derinlik sınırı (200 km) ötesi: model yok,
-        // varış zamanları yine var.
+        // Beyond the model's depth limit (200 km) in the slab: no model,
+        // arrival times still available.
         let mut q = izmit();
         q.setting = Setting::Intraslab;
         q.depth_km = 250.0;
@@ -549,9 +563,10 @@ mod tests {
         );
     }
 
-    /// 2011 Tōhoku benzeri arayüz depremi (Mw 9.0, odak 24 km, doğrultu
-    /// 195°, eğim 10°; geometri Faz 5 ölçeklemesine kadar kaba). Parker vd.
-    /// (2020) bağlı: kıyıda güçlü, ~1000 km'ye kadar hesap, ötesi model dışı.
+    /// Interface earthquake similar to 2011 Tōhoku (Mw 9.0, hypocentre at 24
+    /// km, strike 195°, dip 10°; geometry is rough until the Phase 5 scaling).
+    /// Parker et al. (2020) applies: strong at the coast, computed up to ~1000
+    /// km, outside the model beyond.
     #[test]
     fn dalma_batma_arayuz_depremi() {
         let t = tt();
@@ -573,11 +588,11 @@ mod tests {
             tokyo.jma < sendai.jma && tokyo.shindo() >= Shindo::S3,
             "{tokyo:?}"
         );
-        // Pekin ~2000 km: model dışı.
+        // Beijing ~2000 km: outside the model.
         assert!(s.site((116.40, 39.90), Site::reference).motion.is_none());
-        // Hissedilme sınırı kabuk modelinin 300 km'sini aşar.
+        // The felt limit exceeds the crustal model's 300 km.
         assert!(s.felt_radius_deg().unwrap() > geo::km_to_deg(300.0));
-        // Vs30 Parker aralığına (150–2000) çekilir, CY14'ünkine değil.
+        // Vs30 is clamped to Parker's range (150–2000), not CY14's.
         use crate::site::Vs30Source;
         let at = |vs30| {
             let site = Site {
@@ -607,12 +622,12 @@ mod tests {
         let soft = at(200.0);
         let rock = at(1000.0);
         assert!(soft.motion.unwrap().pgv.median() > rock.motion.unwrap().pgv.median());
-        // 100 m/s modelin altında: 180'e çekilir, hesap yine yapılır.
+        // 100 m/s is below the model: clamped to 180, still computed.
         let very_soft = at(100.0);
         assert_eq!(very_soft.vs30_used, 180.0);
         assert!(very_soft.motion.is_some());
         assert_eq!(at(2000.0).vs30_used, 1500.0);
-        // Harita SD'si yoksa zemin etkisi hesaplanmaz.
+        // Without a map SD the soil effect is not computed.
         assert!(soft.jma_vs30_effect.is_none());
     }
 
@@ -629,7 +644,8 @@ mod tests {
             };
             s.site((30.40, 40.78), || site)
         };
-        // Elle: Vs30·e^∓sd için iki ayrı hesabın farkının yarısı.
+        // By hand: half the difference of two separate computations for
+        // Vs30·e^∓sd.
         let r = at(400.0, 0.4);
         let direct = |v: f64| {
             let site = Site {
@@ -642,10 +658,11 @@ mod tests {
         let want = (direct(400.0 * (-0.4f64).exp()) - direct(400.0 * 0.4f64.exp())) / 2.0;
         let got = r.jma_vs30_effect.unwrap();
         assert!((got - want).abs() < 1e-12 && got > 0.0, "{got} {want}");
-        // Belirsizlik büyüdükçe etki büyür; sıfır SD'de sıfırdır.
+        // The effect grows with the uncertainty; it is zero for zero SD.
         assert!(at(400.0, 0.5).jma_vs30_effect.unwrap() > got);
         assert_eq!(at(400.0, 0.0).jma_vs30_effect, Some(0.0));
-        // Model sınırında (180 m/s) alt uç kırpılır: etki küçülür.
+        // At the model limit (180 m/s) the lower end is clipped: the effect
+        // shrinks.
         assert!(at(180.0, 0.4).jma_vs30_effect.unwrap() < at(400.0, 0.4).jma_vs30_effect.unwrap());
     }
 
@@ -659,7 +676,8 @@ mod tests {
         assert_eq!(r.shindo_at(ts - 0.01), None);
         assert_eq!(r.shindo_at(ts), Some(Shindo::S1));
         assert_eq!(r.shindo_at(ts + RISE_STEP_S), Some(Shindo::S2));
-        // Hiç azalmaz, son değeri geçmez ve tepe anında ona ulaşır.
+        // Never decreases, never exceeds the final value, and reaches it at the
+        // peak time.
         let peak = r.t_peak().unwrap();
         let mut last = Shindo::S0;
         let mut k = 0.0;
@@ -673,36 +691,37 @@ mod tests {
         assert!(r.shindo_at(peak - 0.01).unwrap() < fin);
     }
 
-    /// Alt fay zamanlaması (t_tepe): fayın uzak ucunun ötesindeki saha son
-    /// değerine, kırılma oraya varıp S dalgası geldiğinde ulaşır; odak
-    /// yakınında kural en kısa adımdır.
+    /// Subfault timing (t_peak): a site beyond the far end of the fault reaches
+    /// its final value when the rupture gets there and the S wave arrives; near
+    /// the hypocentre the shortest step governs.
     #[test]
     fn uzak_uctaki_saha_tepeye_kirilma_ile_ulasir() {
         let t = tt();
         let mut q = izmit();
-        q.mw = 7.8; // ~320 km'lik doğrultu atımlı fay, doğuya (90°)
+        q.mw = 7.8; // ~320 km strike-slip fault, to the east (90°)
         let s = Scenario::new(q, &t);
         let half = s.fault.length / 2.0;
         assert!(half > 100.0, "{}", s.fault.length);
-        // Fayın doğu ucunun 20 km ötesi.
+        // 20 km beyond the eastern end of the fault.
         let east = geo::destination(q.epicenter, 90.0, half + 20.0);
         let r = s.site(east, Site::reference);
         let ts = r.t_s.unwrap();
         let (_, path) = s.fault.distances_and_peak(east);
         let peak = s.physical_peak(&path).unwrap();
-        // Kırılma ~half km'yi 2,7 km/s ile alır; ilk S'ten belirgin geç.
+        // The rupture covers ~half km at 2.7 km/s; clearly later than the first
+        // S.
         assert!(peak - ts > 10.0, "ts {ts} tepe {peak}");
         assert!(r.rise > RISE_STEP_S);
         assert!((r.t_peak().unwrap() - peak).abs() < 1e-9);
         assert_eq!(r.shindo_at(peak), Some(r.motion.unwrap().shindo()));
         assert!(r.shindo_at(peak - 0.5).unwrap() < r.motion.unwrap().shindo());
-        // Odağın yanındaki saha: en kısa adım (fiziksel tepe S ile hemen
-        // hemen aynı).
+        // Site next to the hypocentre: shortest step (physical peak almost
+        // simultaneous with S).
         let near = s.site((29.97, 40.80), Site::reference);
         assert_eq!(near.rise, RISE_STEP_S);
     }
 
-    /// Slab2 ile: bölge (Japonya – Pasifik) ve yay ardı işareti.
+    /// With Slab2: region (Japan – Pacific) and backarc flag.
     #[test]
     fn slab2_bolge_ve_yay_ardi() {
         let t = tt();
@@ -720,12 +739,12 @@ mod tests {
         let sendai = s.site((140.87, 38.27), Site::reference);
         let akita = s.site((140.10, 39.72), Site::reference);
         assert!(!sendai.backarc && akita.backarc);
-        // Bölgesel model küreselden farklı sonuç verir.
+        // The regional model gives a different result from the global one.
         let global = Scenario::new(q, &t).site((140.87, 38.27), Site::reference);
         assert!(!global.backarc);
         let (a, b) = (sendai.motion.unwrap().jma, global.motion.unwrap().jma);
         assert!((a - b).abs() > 0.01, "bölgesel {a} küresel {b}");
-        // Sığ kabukta Slab2 kullanılmaz.
+        // Slab2 is not used in shallow crust.
         let mut crust = q;
         crust.setting = Setting::ShallowCrust;
         crust.mw = 7.0;

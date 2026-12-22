@@ -1,18 +1,20 @@
-//! Bölge ve şehir için tahmini bina hasarı (CLAUDE.md Bölüm 7.8, Faz 6).
+//! Estimated building damage for regions and cities (CLAUDE.md Section 7.8,
+//! Phase 6).
 //!
-//! Bina stoku ([`crate::exposure`]) bölgenin yerleşim hücrelerine EŞİT
-//! dağılmış kabul edilir (ESRM20 stoku idari birim düzeyinde; daha ince
-//! dağılım bilinmiyor). Sarsıntı ızgarası adımıyla örneklenen her yerleşim
-//! hücresi, bölgenin yerleşim hücrelerinin `adım² / toplam` kadarını temsil
-//! eder; hücrede dört kırılganlık şiddet ölçüsü (PGA, SA 0,3 / 0,6 / 1,0 s)
-//! depremin modeliyle hesaplanır ve bölgenin bina karışımına uygulanır.
-//! Sarsıntı alanının (model mesafe sınırı) dışında kalan hücreler hasarsız.
+//! The building stock ([`crate::exposure`]) is assumed to be distributed EVENLY
+//! over the region's built-up cells (the ESRM20 stock is at administrative unit
+//! level; a finer distribution is unknown). Each built-up cell sampled at the
+//! shaking grid step represents `step² / total` of the region's built-up cells;
+//! at the cell the four fragility intensity measures (PGA, SA 0.3 / 0.6 / 1.0
+//! s) are computed with the earthquake's model and applied to the region's
+//! building mix. Cells outside the shaking domain (model distance limit) are
+//! undamaged.
 //!
-//! Belirsizlik (Bölüm 7.8): olay içi sapma φ kırılganlık eğrisiyle
-//! birleştirilir ([`crate::exposure::Fragility::exceedance`]); "olası
-//! aralık" olaylar arası terimin ±1τ kaydırılmasıyla (ln IM ± τ). Bileşen:
-//! GMPE'ler RotD50 verir; ESRM20 eğrileri ortalama yatay bileşen için
-//! (fark küçük, düzeltme yapılmaz; docs/bilim.md 7.8).
+//! Uncertainty (Section 7.8): the within-event deviation φ is combined with the
+//! fragility curve ([`crate::exposure::Fragility::exceedance`]); the "likely
+//! range" comes from shifting the between-event term by ±1τ (ln IM ± τ).
+//! Component: the GMPEs give RotD50; the ESRM20 curves are for the average
+//! horizontal component (small difference, not corrected; docs/bilim.md 7.8).
 
 use crate::exposure::{Damage, Exposure, FragImt, N_DS};
 use crate::grid::Domain;
@@ -24,29 +26,30 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Bir bölgenin hasar tahmini (bina sayısı, hasar durumu başına).
+/// Damage estimate of a region (number of buildings per damage state).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegionDamage {
     pub id: RegionId,
-    /// Bölgenin toplam bina sayısı (ESRM20).
+    /// Total number of buildings in the region (ESRM20).
     pub buildings: f64,
-    /// Medyan şiddetle, −1τ ve +1τ ile.
+    /// With the median intensity, with −1τ and with +1τ.
     pub median: Damage,
     pub low: Damage,
     pub high: Damage,
 }
 
 impl RegionDamage {
-    /// Ağır hasar + göçme (bina).
+    /// Extensive damage + complete (buildings).
     pub fn heavy(d: &Damage) -> f64 {
         d[2] + d[3]
     }
 }
 
-/// Sahada kırılganlık şiddet ölçüleri: (ln medyan, φ, τ); `None` model dışı.
+/// Fragility intensity measures at a site: (ln median, φ, τ); `None` outside
+/// the model.
 pub type SiteIms = [Option<(f64, f64, f64)>; 4];
 
-/// Bir sahanın dört kırılganlık şiddet ölçüsü.
+/// The four fragility intensity measures of a site.
 pub fn site_ims(scenario: &Scenario, lonlat: (f64, f64), vs30: f64) -> SiteIms {
     let d = scenario.fault.distances(lonlat);
     if scenario.max_rrup_km().is_none_or(|m| d.rrup > m) {
@@ -60,7 +63,8 @@ pub fn site_ims(scenario: &Scenario, lonlat: (f64, f64), vs30: f64) -> SiteIms {
     })
 }
 
-/// (medyan, −1τ, +1τ) hasar dağılımları; `stock` tüm bölgenin stoku.
+/// (median, −1τ, +1τ) damage distributions; `stock` is the stock of the whole
+/// region.
 fn damage_three(
     exposure: &Exposure,
     stock: &crate::exposure::RegionStock,
@@ -73,8 +77,8 @@ fn damage_three(
     })
 }
 
-/// Şehir: bulunduğu bölgenin bina karışımıyla, hasar durumlarının ORANI
-/// (0–1; medyan, −1τ, +1τ). Bölgede stok yoksa `None`.
+/// City: FRACTIONS of the damage states (0–1; median, −1τ, +1τ) with the
+/// building mix of its region. `None` if the region has no stock.
 pub fn city_fractions(
     scenario: &Scenario,
     exposure: &Exposure,
@@ -91,16 +95,16 @@ pub fn city_fractions(
     Some(damage_three(exposure, stock, &ims).map(|d| d.map(|x| x / n)))
 }
 
-/// Bölge → (temsil edilen yerleşim payı, ağırlıklı toplam).
+/// Region → (represented share of built-up area, weighted sum).
 type Sums<const N: usize> = HashMap<RegionId, (f64, [f64; N])>;
 
-/// Alan içindeki yerleşim hücrelerini adım adım örnekler; her hücrenin
-/// bölgesi için `eval(bölge, şiddetler)` değerini, hücrenin bölgenin
-/// yerleşim hücreleri içindeki payıyla ağırlıklandırıp toplar. Dönen:
-/// bölge → (toplam pay, ağırlıklı toplam). `built(bölge)`: bölgenin
-/// yerleşim hücrelerinin toplam ağırlığı (stok yoksa `None`);
-/// `cell_weight(k)`: pencerede k. hücrenin ağırlığı (eşit dağılımda 1 ve
-/// toplam = yerleşim hücresi sayısı). İptal edilirse `None`.
+/// Samples the built-up cells of the domain step by step; for each cell it
+/// weights `eval(region, intensities)` of its region by the cell's share among
+/// the region's built-up cells and sums. Returns: region → (total share,
+/// weighted sum). `built(region)`: total weight of the region's built-up cells
+/// (`None` if there is no stock); `cell_weight(k)`: weight of the k-th cell in
+/// the window (1 for an even distribution, total = number of built-up cells).
+/// `None` if cancelled.
 #[allow(clippy::too_many_arguments)]
 fn sample_regions<const N: usize>(
     scenario: &Scenario,
@@ -167,8 +171,8 @@ fn sample_regions<const N: usize>(
             }
         }
     }
-    // Örnekleme payların toplamını 1'in biraz üstüne çıkarabilir (adım²
-    // yaklaşımı); o durumda 1'e ölçeklenir.
+    // Sampling may push the sum of shares slightly above 1 (step²
+    // approximation); it is then scaled to 1.
     for (share, d) in total.values_mut() {
         let norm = 1.0 / share.max(1.0);
         d.iter_mut().for_each(|x| *x *= norm);
@@ -176,17 +180,18 @@ fn sample_regions<const N: usize>(
     Some(total)
 }
 
-/// Bölge stokunun yerleşim hücrelerine dağıtım ağırlıkları (deney,
-/// docs/dogrulama.md "GHSL ağırlığı"): `cells[k]` penceredeki k. hücrenin
-/// ağırlığı, `totals(bölge)` bölgenin tüm yerleşim hücrelerindeki toplamı.
+/// Weights distributing the region's stock over its built-up cells (experiment,
+/// docs/dogrulama.md on GHSL weighting): `cells[k]` is the weight of the k-th
+/// cell in the window, `totals(region)` the sum over all built-up cells of the
+/// region.
 pub struct CellWeights<'a> {
     pub cells: &'a [f32],
     pub totals: &'a (dyn Fn(RegionId) -> Option<f64> + Sync),
 }
 
-/// Bölgeler: alan içindeki yerleşim hücrelerinden. `ids` bölge rasterının
-/// alan penceresi (ham değer), `vs30` aynı pencerede Vs30 (NaN: deniz;
-/// yoksa referans zemin). İptal edilirse `None`.
+/// Regions: from the built-up cells in the domain. `ids`: domain window of the
+/// region raster (raw values), `vs30`: Vs30 in the same window (NaN: sea;
+/// reference soil if absent). `None` if cancelled.
 pub fn regions(
     scenario: &Scenario,
     exposure: &Exposure,
@@ -199,8 +204,8 @@ pub fn regions(
     regions_weighted(scenario, exposure, domain, step, ids, vs30, None, cancel)
 }
 
-/// [`regions`], bölge stoku il içinde `weights` ile dağıtılarak (`None`:
-/// yerleşim hücrelerine eşit, uygulamanın kuralı).
+/// [`regions`], with the regional stock distributed inside the province by
+/// `weights` (`None`: evenly over the built-up cells, the application's rule).
 #[allow(clippy::too_many_arguments)]
 pub fn regions_weighted(
     scenario: &Scenario,
@@ -251,18 +256,18 @@ pub fn regions_weighted(
     Some(out)
 }
 
-/// Bir bölgenin ortalama yapısal kayıp oranı (GEM zafiyet modeli, Faz 9).
+/// Mean structural loss ratio of a region (GEM vulnerability model, Phase 9).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RegionLoss {
     pub id: RegionId,
-    /// Bölgenin toplam yeniden yapım değeri (USD).
+    /// Total replacement value of the region (USD).
     pub cost: f64,
-    /// Değer ağırlıklı ortalama kayıp oranı (0–1): medyan, −1τ, +1τ.
+    /// Value-weighted mean loss ratio (0–1): median, −1τ, +1τ.
     pub ratio: [f64; 3],
 }
 
-/// Bölge başına birleşik zafiyet eğrileri ([`VulnModel::combined`]),
-/// bölge kimliğine göre.
+/// Combined vulnerability curves per region ([`VulnModel::combined`]), by
+/// region id.
 pub struct VulnCurves {
     curves: HashMap<RegionId, (u32, f64, [Option<VulnFunction>; 4])>,
 }
@@ -282,7 +287,7 @@ impl VulnCurves {
         self.curves.contains_key(&id)
     }
 
-    /// Sahada bölge karışımının beklenen kayıp oranı (medyan, −1τ, +1τ).
+    /// Expected loss ratio of the regional mix at a site (median, −1τ, +1τ).
     fn ratio(&self, id: RegionId, ims: &SiteIms) -> [f64; 3] {
         let Some((_, _, curves)) = self.curves.get(&id) else {
             return [0.0; 3];
@@ -300,8 +305,9 @@ impl VulnCurves {
     }
 }
 
-/// Bölgeler için ortalama kayıp oranı; [`regions`] ile aynı örnekleme.
-/// `skip(bölge)` doğruysa bölge atlanır (ör. ESRM20 stoku olan bölgeler).
+/// Mean loss ratio for the regions; same sampling as [`regions`]. If
+/// `skip(region)` is true the region is skipped (e.g. regions with an ESRM20
+/// stock).
 #[allow(clippy::too_many_arguments)]
 pub fn loss_regions(
     scenario: &Scenario,
@@ -369,14 +375,15 @@ mod tests {
             }],
             regions: vec![RegionStock {
                 id: 1,
-                built_cells: 0, // aşağıda doldurulur
+                built_cells: 0, // filled in below
                 entries: vec![(0, 10_000.0)],
             }],
         }
     }
 
-    /// Yapay bölge: alanın tamamı tek bölge, hepsi yerleşim. Yakın fayda
-    /// hasar büyük; daha küçük depremde daha az; aralık medyanı kuşatır.
+    /// Artificial region: the whole domain is one region, all built-up. Damage
+    /// is large near the fault; less in a smaller earthquake; the range
+    /// brackets the median.
     #[test]
     fn bolge_hasari() {
         let t = tt();
@@ -385,7 +392,7 @@ mod tests {
         q.depth_km = 10.0;
         q.fault = FaultType::StrikeSlip;
         let s = Scenario::new(q, &t);
-        // Merkez üssü çevresinde 0,5° × 0,5° bir pencere.
+        // A 0.5° × 0.5° window around the epicentre.
         let base = Base::GLOBAL_30S;
         let domain = Domain {
             base,
@@ -405,12 +412,13 @@ mod tests {
         assert!(heavy > 1000.0 && heavy < 10_000.0, "{d:?}");
         assert!(RegionDamage::heavy(&d.low) < heavy && heavy < RegionDamage::heavy(&d.high));
         assert!(d.median.iter().sum::<f64>() <= 10_000.0 + 1e-6);
-        // Bölgenin yerleşimlerinin yalnızca dörtte biri alanda: hasar ~¼.
+        // Only a quarter of the region's settlements are in the domain: damage
+        // ~¼.
         e.regions[0].built_cells = 4 * 3600;
         let quarter = regions(&s, &e, &domain, 2, &ids, None, &cancel).unwrap();
         let ratio = RegionDamage::heavy(&quarter[0].median) / heavy;
         assert!((ratio - 0.25).abs() < 0.01, "{ratio}");
-        // Daha küçük deprem: daha az hasar.
+        // Smaller earthquake: less damage.
         let mut small = q;
         small.mw = 5.5;
         let s2 = Scenario::new(small, &t);
@@ -418,20 +426,21 @@ mod tests {
         let r2 = regions(&s2, &e, &domain, 2, &ids, None, &cancel).unwrap();
         let h2 = RegionDamage::heavy(&r2[0].median);
         assert!(h2 > 0.0 && h2 < heavy * 0.7, "Mw 7 {heavy}, Mw 5,5 {h2}");
-        // Şehir oranı 0–1 aralığında ve bölgeye yakın.
+        // The city fraction is within 0–1 and close to that of the region.
         let c = city_fractions(&s, &e, 1, (30.0, 40.0), REFERENCE_VS30).unwrap();
         let h = c[0][2] + c[0][3];
         assert!(
             (0.0..=1.0).contains(&h) && h > heavy / 10_000.0 * 0.5,
             "{c:?}"
         );
-        // İptal.
+        // Cancellation.
         cancel.store(true, Ordering::Relaxed);
         assert!(regions(&s, &e, &domain, 2, &ids, None, &cancel).is_none());
     }
 
-    /// Kayıp oranı: tek sınıflı bölgede, doğrudan sınıf eğrisiyle aynı
-    /// mertebede; aralık medyanı kuşatır; atlanan bölge çıktıda yok.
+    /// Loss ratio: for a single-class region it is of the same order as the
+    /// class curve itself; the range brackets the median; a skipped region is
+    /// not in the output.
     #[test]
     fn bolge_kayip_orani() {
         let t = tt();
@@ -470,8 +479,8 @@ mod tests {
         assert!(m > 0.01 && m < 0.9, "{m}");
         assert!(lo < m && m < hi, "{:?}", r[0].ratio);
         assert_eq!(r[0].cost, 1.0e9);
-        // Merkezde doğrudan sınıf eğrisi: bölge ortalaması bundan küçük
-        // (kenarlar daha zayıf sarsılır).
+        // Class curve directly at the centre: the regional mean is smaller (the
+        // edges shake less).
         let ims = site_ims(&s, (30.0, 40.0), REFERENCE_VS30);
         let (mu, phi, _) = ims[FragImt::Sa03 as usize].unwrap();
         let center = model.functions[0].expected(mu, phi);

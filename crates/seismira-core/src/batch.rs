@@ -1,20 +1,22 @@
-//! Toplu senaryo (README "Toplu senaryo ve olasılıksal analiz"; kullanıcı
-//! kararı 2026-11-27: önce toplu senaryo, sonra ESHM20 ile PSHA).
+//! Batch scenarios (README on batch scenarios and probabilistic analysis; user
+//! decision 2026-11-27: batch scenarios first, then PSHA with ESHM20).
 //!
-//! Bir fay üzerinde çok sayıda deprem: verilen depremin kırılma izi (çok
-//! parçalı iz ya da tek düzlemin üst kenarı) "fay" kabul edilir. Her
-//! büyüklükte kırılma uzunluğu otomatik bağıntıyla (WC94 / TMG17,
-//! [`crate::source::Fault::from_quake`]) bulunur ve kırılma fay boyunca
-//! kaydırılır ("yüzen kırılma"; [`Spec::positions`] konum, eşit aralıklı).
-//! Kırılma fayın tamamından uzunsa fayın tamamı kırılır (büyüklük faya
-//! göre büyük; arayüz belirtir). Merkez üssü kırılmanın ortası.
+//! Many earthquakes on one fault: the rupture trace of the given earthquake (a
+//! multi-segment trace or the top edge of the single plane) is taken as the
+//! "fault". For each magnitude the rupture length comes from the automatic
+//! relation (WC94 / TMG17, [`crate::source::Fault::from_quake`]) and the
+//! rupture is moved along the fault ("floating rupture"; [`Spec::positions`]
+//! evenly spaced positions). If the rupture is longer than the fault, the whole
+//! fault breaks (the magnitude is large for the fault; the interface says so).
+//! The epicentre is the middle of the rupture.
 //!
-//! Birleştirme ([`aggregate`]): her hücrede senaryoların ortalama ve en
-//! yüksek aletsel şiddeti (JMA) ile PGV. Ağırlıklar EŞİT (SEÇİM): bu bir
-//! olasılık hesabı DEĞİL; büyüklük–sıklık (Gutenberg–Richter) ve oluş hızı
-//! ESHM20 aşamasında gelecek. Bir senaryonun model sınırı dışında kalan kara
-//! hücreleri ortalamaya şiddet 0 ve PGV 0 ile girer (o senaryoda sarsıntı
-//! hissedilmez sayılır); her senaryoda veri olmayan hücre (deniz) veri yok.
+//! Aggregation ([`aggregate`]): mean and maximum instrumental intensity (JMA)
+//! and PGV of the scenarios in each cell. The weights are EQUAL (CHOICE): this
+//! is NOT a probability computation; magnitude–frequency (Gutenberg–Richter)
+//! and occurrence rates come with the ESHM20 stage. Land cells outside the
+//! model limit in one scenario enter the mean with intensity 0 and PGV 0 (that
+//! scenario counts as not felt); a cell without data in every scenario (sea)
+//! has no data.
 
 use crate::geo;
 use crate::grid::{NO_DATA, ShakeGrid};
@@ -23,13 +25,13 @@ use crate::quake::{Quake, Trace};
 use crate::rupture::Rupture;
 use crate::source::Fault;
 
-/// Toplu senaryo tanımı.
+/// Definition of a batch of scenarios.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spec {
     pub mw_min: f64,
     pub mw_max: f64,
     pub mw_step: f64,
-    /// Her büyüklükte kırılmanın fay boyunca konum sayısı (≥ 1).
+    /// Number of rupture positions along the fault for each magnitude (≥ 1).
     pub positions: usize,
 }
 
@@ -45,7 +47,7 @@ impl Default for Spec {
 }
 
 impl Spec {
-    /// Büyüklükler (uçlar dahil, adım ≥ 0,05).
+    /// Magnitudes (ends included, step ≥ 0.05).
     pub fn magnitudes(&self) -> Vec<f64> {
         let step = self.mw_step.max(0.05);
         let mut out = Vec::new();
@@ -62,18 +64,18 @@ impl Spec {
     }
 }
 
-/// Bir üye senaryo.
+/// A member scenario.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
     pub quake: Quake,
-    /// Kırılma uzunluğu (km) ve fay üzerindeki başlangıcı (km).
+    /// Rupture length (km) and its start on the fault (km).
     pub length_km: f64,
     pub start_km: f64,
-    /// Otomatik uzunluk fayın tamamını aştı (fayın tamamı kırıldı).
+    /// The automatic length exceeded the whole fault (the whole fault broke).
     pub whole_fault: bool,
 }
 
-/// Verilen depremin fay çizgisi: kırılmanın üst kenar izi.
+/// Fault line of the given earthquake: top edge trace of the rupture.
 pub fn fault_line(base: &Quake) -> Vec<(f64, f64)> {
     Rupture::from_quake(base).trace_lonlat()
 }
@@ -82,7 +84,7 @@ fn polyline_km(line: &[(f64, f64)]) -> f64 {
     line.windows(2).map(|w| geo::distance_km(w[0], w[1])).sum()
 }
 
-/// Çizgi üzerinde baştan `s` km'deki nokta.
+/// Point `s` km from the start of the line.
 fn point_at(line: &[(f64, f64)], s: f64) -> (f64, f64) {
     let mut acc = 0.0;
     for w in line.windows(2) {
@@ -95,9 +97,9 @@ fn point_at(line: &[(f64, f64)], s: f64) -> (f64, f64) {
     *line.last().expect("boş çizgi")
 }
 
-/// Çizginin [a, b] km arası parçası (uçlar enterpolasyonla). Uçlara
-/// 1 km'den yakın ara köşeler atlanır: iz doğrulaması 1 km'den kısa parçayı
-/// kabul etmez ([`crate::quake::validate`]).
+/// Piece of the line between [a, b] km (ends interpolated). Intermediate
+/// vertices closer than 1 km to the ends are skipped: trace validation does not
+/// accept a segment shorter than 1 km ([`crate::quake::validate`]).
 fn subline(line: &[(f64, f64)], a: f64, b: f64) -> Vec<(f64, f64)> {
     let mut out = vec![point_at(line, a)];
     let mut acc = 0.0;
@@ -111,7 +113,8 @@ fn subline(line: &[(f64, f64)], a: f64, b: f64) -> Vec<(f64, f64)> {
     out
 }
 
-/// Üye senaryolar (büyüklük artan, konum fay başından sonuna).
+/// Member scenarios (magnitude increasing, position from the start to the end
+/// of the fault).
 pub fn members(base: &Quake, spec: &Spec) -> Vec<Member> {
     let line = fault_line(base);
     let total = polyline_km(&line);
@@ -154,19 +157,20 @@ pub fn members(base: &Quake, spec: &Spec) -> Vec<Member> {
     out
 }
 
-/// Birleşik sonuç: aynı ızgarada ortalama ve en yüksek.
+/// Aggregate result: mean and maximum on the same grid.
 #[derive(Clone, Debug)]
 pub struct Aggregate {
-    /// Ortalama / en yüksek JMA aletsel şiddeti; veri yoksa NaN.
+    /// Mean / maximum JMA instrumental intensity; NaN if there is no data.
     pub jma_mean: Vec<f32>,
     pub jma_max: Vec<f32>,
-    /// Ortalama / en yüksek PGV (cm/s; ızgaradaki tanımla); veri yoksa NaN.
+    /// Mean / maximum PGV (cm/s; as defined in the grid); NaN if there is no
+    /// data.
     pub pgv_mean: Vec<f32>,
     pub pgv_max: Vec<f32>,
 }
 
-/// Artımlı birleştirici: üyelerin ızgaraları sırayla eklenir, bellekte
-/// yalnızca toplamlar kalır (39 üyelik 1024² ızgara ~1,5 GB tutmasın).
+/// Incremental aggregator: the members' grids are added one by one and only the
+/// sums stay in memory (a 1024² grid with 39 members would take ~1.5 GB).
 #[derive(Clone, Debug, Default)]
 pub struct Accumulator {
     n: usize,
@@ -178,7 +182,7 @@ pub struct Accumulator {
 }
 
 impl Accumulator {
-    /// Izgarayı ekler; boyut öncekilerle uyuşmazsa `false`.
+    /// Adds a grid; `false` if its size does not match the previous ones.
     pub fn add(&mut self, g: &ShakeGrid) -> bool {
         let n = g.class.len();
         if self.n == 0 {
@@ -192,7 +196,7 @@ impl Accumulator {
         }
         for i in 0..n {
             if g.class[i] == NO_DATA {
-                continue; // şiddet 0, PGV 0 (modül notu)
+                continue; // intensity 0, PGV 0 (module notes)
             }
             self.have[i] = true;
             self.sum_j[i] += g.jma[i];
@@ -208,7 +212,7 @@ impl Accumulator {
         self.n
     }
 
-    /// Ortalama ve en yüksek; hiç üye yoksa `None`.
+    /// Mean and maximum; `None` if there are no members.
     pub fn finish(&self) -> Option<Aggregate> {
         if self.n == 0 {
             return None;
@@ -229,8 +233,8 @@ impl Accumulator {
     }
 }
 
-/// Aynı alan ve adımla hesaplanmış ızgaraları birleştirir (modül notu).
-/// Boyutlar uyuşmazsa `None`.
+/// Aggregates grids computed with the same domain and step (module notes).
+/// `None` if the sizes do not match.
 pub fn aggregate(grids: &[&ShakeGrid]) -> Option<Aggregate> {
     let mut acc = Accumulator::default();
     for g in grids {
@@ -241,9 +245,9 @@ pub fn aggregate(grids: &[&ShakeGrid]) -> Option<Aggregate> {
     acc.finish()
 }
 
-/// Birleşik sonucu haritada sabit gösterim için ızgaraya çevirir: sınıf
-/// `jma`'dan, S varışı 0, yükseliş anlık (zaman ilerlemesi yok). Diğer
-/// alanlar şablondan (`template`; aynı alan).
+/// Converts the aggregate result to a grid for static display on the map: class
+/// from `jma`, S arrival 0, instantaneous rise (no time progression). The other
+/// fields come from the template (`template`; same domain).
 pub fn as_grid(template: &ShakeGrid, jma: &[f32], pgv: &[f32]) -> ShakeGrid {
     let n = jma.len();
     let mut g = template.clone();
@@ -287,8 +291,9 @@ mod tests {
         assert_eq!(s.magnitudes(), vec![6.5, 6.75, 7.0, 7.25, 7.5]);
     }
 
-    /// Kırılmalar fayın içinde; küçük depremde 3 konum, uzunluk büyüklükle
-    /// artar; fayı aşan büyüklükte tek üye ve "fayın tamamı".
+    /// The ruptures are inside the fault; 3 positions for a small earthquake,
+    /// the length grows with magnitude; for a magnitude exceeding the fault, a
+    /// single member and "whole fault".
     #[test]
     fn yuzen_kirilmalar() {
         let b = base();
@@ -316,7 +321,7 @@ mod tests {
                 r.length,
                 m.length_km
             );
-            // Merkez üssü kırılmanın üstünde.
+            // The epicentre is on the rupture.
             let d = m.quake.trace.unwrap();
             let mid = d.points()[0];
             assert!(geo::distance_km(mid, m.quake.epicenter) <= m.length_km / 2.0 + 0.5);
@@ -355,7 +360,7 @@ mod tests {
         let b = mk([3, NO_DATA], [3.0, f32::NAN], [10.0, f32::NAN]);
         let c = mk([NO_DATA, NO_DATA], [f32::NAN; 2], [f32::NAN; 2]);
         let g = aggregate(&[&a, &b, &c]).unwrap();
-        // Model dışı senaryo 0 ile ortalamaya girer.
+        // A scenario outside the model enters the mean as 0.
         assert!((g.jma_mean[0] - 8.0 / 3.0).abs() < 1e-6);
         assert_eq!(g.jma_max[0], 5.0);
         assert_eq!(g.pgv_max[0], 40.0);

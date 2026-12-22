@@ -1,26 +1,26 @@
-//! Sarsıntı süresi: Afshari & Stewart (2016), anlamlı süre D5-95
-//! (Arias şiddetinin %5'ten %95'e çıktığı süre).
+//! Shaking duration: Afshari & Stewart (2016), significant duration D5-95 (time
+//! for the Arias intensity to go from 5% to 95%).
 //!
-//! Kaynak: Afshari, K. & Stewart, J. P. (2016). Physically Parameterized
+//! Source: Afshari, K. & Stewart, J. P. (2016). Physically Parameterized
 //! Prediction Equations for Significant Duration in Active Crustal Regions.
 //! Earthquake Spectra 32(4), 2057–2081. doi:10.1193/063015EQS106M.
-//! Katsayılar: Tablo 1–3 (D5-95 sütunu). Denklemler:
-//! - Kaynak (Eş. 3–6): Δσ = exp(b1 + b2·(min(M, M2) − M*) + b3·max(M − M2, 0)),
-//!   M0 = 10^(1,5 M + 16,05) dyn·cm, f0 = 4,9·10⁶ · β · (Δσ / M0)^(1/3)
-//!   (β = 3,2 km/s, Δσ bar), F_E = b0 (M ≤ M1) ya da 1 / f0.
-//! - Yol (Eş. 7): F_P = c1·min(R, R1) + c2·max(min(R, R2) − R1, 0) +
-//!   c3·max(R − R2, 0), R1 = 10 km, R2 = 50 km.
-//! - Saha (Eş. 8): F_S = c4·ln(min(Vs30, V1) / Vref); havza terimi YOK
-//!   (Z1.0 bilinmiyor; CY14'teki ΔZ1 = 0 seçimiyle tutarlı).
-//! - ln D = ln(F_E + F_P) + F_S; σ = √(τ² + φ²), τ ve φ büyüklükle doğrusal.
+//! Coefficients: Tables 1–3 (D5-95 column). Equations:
+//! - Source (Eqs. 3–6): Δσ = exp(b1 + b2·(min(M, M2) − M*) + b3·max(M − M2,
+//!   0)), M0 = 10^(1.5 M + 16.05) dyn·cm, f0 = 4.9·10⁶ · β · (Δσ / M0)^(1/3) (β
+//!   = 3.2 km/s, Δσ in bar), F_E = b0 (M ≤ M1) or 1 / f0.
+//! - Path (Eq. 7): F_P = c1·min(R, R1) + c2·max(min(R, R2) − R1, 0) + c3·max(R
+//!   − R2, 0), R1 = 10 km, R2 = 50 km.
+//! - Site (Eq. 8): F_S = c4·ln(min(Vs30, V1) / Vref); NO basin term (Z1.0 is
+//!   unknown; consistent with the ΔZ1 = 0 choice in CY14).
+//! - ln D = ln(F_E + F_P) + F_S; σ = √(τ² + φ²), τ and φ linear in magnitude.
 //!
-//! Referans karşılaştırma: pygmm 0.9.1 (MIT), `data/test/as16_ref.csv`
+//! Reference comparison: pygmm 0.9.1 (MIT), `data/test/as16_ref.csv`
 //! (`scripts/gen_duration_ref.py`).
 //!
-//! Geçerlilik (pygmm parametre sınırları; doğrula: makalenin veri aralığı):
-//! M 3–7,9, Rrup 0–200 km, Vs30 200–1000 m/s. Dışındaki girdiler uca
-//! çekilir: süre yalnızca "sarsıntı bitti" görselinde (bölge sınırı yanıp
-//! sönmesinin durması) kullanılır, bilimsel çıktı olarak gösterilmez.
+//! Validity (pygmm parameter limits; verify: the paper's data range): M 3–7.9,
+//! Rrup 0–200 km, Vs30 200–1000 m/s. Inputs outside are clamped to the ends:
+//! the duration is used only for the "shaking is over" visual (when a region
+//! border stops blinking) and is not shown as a scientific output.
 
 use crate::quake::FaultType;
 
@@ -28,32 +28,32 @@ pub const MW_RANGE: (f64, f64) = (3.0, 7.9);
 pub const RRUP_RANGE: (f64, f64) = (0.0, 200.0);
 pub const VS30_RANGE: (f64, f64) = (200.0, 1000.0);
 
-// Tablo 1 (kaynak), D5-95.
+// Table 1 (source), D5-95.
 const M1: f64 = 5.2;
 const M2: f64 = 7.4;
 const M_STAR: f64 = 6.0;
 const B2: f64 = 0.9443;
 const B3: f64 = -3.911;
-// Tablo 2 (yol ve saha), D5-95.
+// Table 2 (path and site), D5-95.
 const C1: f64 = 0.3165;
 const C2: f64 = 0.2539;
 const C3: f64 = 0.0932;
-// Makale katsayısı; 1/π ile benzerliği tesadüf.
+// Coefficient from the paper; its similarity to 1/π is a coincidence.
 #[allow(clippy::approx_constant)]
 const C4: f64 = -0.3183;
 const R1: f64 = 10.0;
 const R2: f64 = 50.0;
 const V1: f64 = 600.0;
 const V_REF: f64 = 369.9;
-// Tablo 3 (belirsizlik), D5-95.
+// Table 3 (uncertainty), D5-95.
 const TAU1: f64 = 0.25;
 const TAU2: f64 = 0.19;
 const PHI1: f64 = 0.43;
 const PHI2: f64 = 0.35;
-/// Kabuk kayma dalgası hızı (km/s), köşe frekansı bağıntısında.
+/// Crustal shear-wave velocity (km/s), in the corner frequency relation.
 const BETA: f64 = 3.2;
 
-/// (b0, b1), fay tipine göre (Tablo 1).
+/// (b0, b1), by fault type (Table 1).
 fn b0_b1(fault: FaultType) -> (f64, f64) {
     match fault {
         FaultType::StrikeSlip => (2.302, 3.467),
@@ -62,8 +62,8 @@ fn b0_b1(fault: FaultType) -> (f64, f64) {
     }
 }
 
-/// D5-95 (s) medyanı ve ln standart sapması. Girdiler geçerlilik
-/// aralığına çekilir (modül belgesi).
+/// Median D5-95 (s) and ln standard deviation. Inputs are clamped to the
+/// validity range (module documentation).
 pub fn d595(mw: f64, rrup_km: f64, vs30: f64, fault: FaultType) -> (f64, f64) {
     let m = mw.clamp(MW_RANGE.0, MW_RANGE.1);
     let r = rrup_km.clamp(RRUP_RANGE.0, RRUP_RANGE.1);
@@ -81,46 +81,47 @@ pub fn d595(mw: f64, rrup_km: f64, vs30: f64, fault: FaultType) -> (f64, f64) {
     (ln_d.exp(), (tau * tau + phi * phi).sqrt())
 }
 
-/// Dalma-batma (arayüz ve levha içi) sarsıntı süresi D5-95: Bahrampouri,
+/// Subduction (interface and intraslab) shaking duration D5-95: Bahrampouri,
 /// Rodriguez-Marek & Green (2021).
 ///
-/// Kaynak: Bahrampouri, M., Rodriguez-Marek, A. & Green, R. A. (2021).
-/// Ground motion prediction equations for significant duration using the
-/// KiK-net database. Earthquake Spectra 37(2), 903–920.
-/// doi:10.1177/8755293020970971. Denklemler 7–12, katsayılar Tablo 1
-/// (D5-95), standart sapmalar Tablo 2 (makalenin yayımlanmış sürümü
-/// okundu, 2026-11-20; tablo sayfa görüntüsünden doğrulandı):
-/// - ln D = ln(F_source + F_path) + F_site (Eş. 7)
-/// - F_source = 10^(m1·(M − m2)) + m3 (Eş. 8)
+/// Source: Bahrampouri, M., Rodriguez-Marek, A. & Green, R. A. (2021). Ground
+/// motion prediction equations for significant duration using the KiK-net
+/// database. Earthquake Spectra 37(2), 903–920. doi:10.1177/8755293020970971.
+/// Equations 7–12, coefficients Table 1 (D5-95), standard deviations Table 2
+/// (the published version of the paper was read, 2026-11-20; the table was
+/// verified from the page image):
+/// - ln D = ln(F_source + F_path) + F_site (Eq. 7)
+/// - F_source = 10^(m1·(M − m2)) + m3 (Eq. 8)
 /// - F_path = slope·Rrup (Rrup ≤ R1), slope·[R1 + MSE·(Rrup − R1)] (Rrup > R1)
-///   (Eş. 9); slope = r1 + r2·(M − 4) (Eş. 10); MSE = 0 (M ≤ M1),
-///   (M − M1)/(M2 − M1) (M1 < M ≤ M2), 1 (M > M2) (Eş. 11)
-/// - F_site = s1·ln(min(Vs30, 600)/600) + s2·min(δZ1, 250) + s3 (Eş. 12).
-///   δZ1 = 0 alınır (Z1 bilinmiyor; CY14 ve AS16'daki seçimle tutarlı).
-/// - σ = √(φSS² + τ² + φS2S²) (Eş. 14, Tablo 2).
+///   (Eq. 9); slope = r1 + r2·(M − 4) (Eq. 10); MSE = 0 (M ≤ M1), (M − M1)/(M2
+///   − M1) (M1 < M ≤ M2), 1 (M > M2) (Eq. 11)
+/// - F_site = s1·ln(min(Vs30, 600)/600) + s2·min(δZ1, 250) + s3 (Eq. 12). δZ1 =
+///   0 is used (Z1 is unknown; consistent with the choice in CY14 and AS16).
+/// - σ = √(φSS² + τ² + φS2S²) (Eq. 14, Table 2).
 ///
-/// Levha içinde m3 fay tipine bağlı; Tablo 1'de değerler kabuk sütunuyla
-/// aynı sırada (RS, SS, NS) verilmiş, etiket yalnızca kabuk sütununda.
-/// NOT: tabloda NS'nin m3'ü en büyük, oysa metin (s. 908) "normal
-/// faylarda süre daha kısa" diyor; tablo uygulandı (docs/bilim.md).
+/// For intraslab, m3 depends on the fault type; in Table 1 the values are given
+/// in the same order as the crustal column (RS, SS, NS), with labels only in
+/// the crustal column. NOTE: in the table NS has the largest m3, yet the text
+/// (p. 908) says durations are shorter for normal faults; the table was
+/// implemented (docs/bilim.md).
 ///
-/// Geçerlilik (makale): M 4–9, KiK-net verisi; dalma-batma kayıtları
-/// Rrup ≤ 500 km ile sınırlı. Dışındaki girdiler uca çekilir (AS16 ile
-/// aynı gerekçe: süre yalnızca "sarsıntı bitti" görselinde kullanılır).
+/// Validity (paper): M 4–9, KiK-net data; subduction records limited to Rrup ≤
+/// 500 km. Inputs outside are clamped to the ends (same rationale as AS16: the
+/// duration is used only for the "shaking is over" visual).
 pub mod bahrampouri2021 {
     use crate::gmpe::psbah20::EventType;
     use crate::quake::FaultType;
 
     pub const MW_RANGE: (f64, f64) = (4.0, 9.0);
     pub const RRUP_RANGE: (f64, f64) = (0.0, 500.0);
-    /// Vs30 alt sınırı (m/s): Parker vd. (2020) aralığıyla aynı; site
-    /// terimi 600 m/s üstünde zaten sabit.
+    /// Lower Vs30 limit (m/s): same as the range of Parker et al. (2020); the
+    /// site term is constant above 600 m/s anyway.
     pub const VS30_MIN: f64 = 150.0;
 
     struct Coeffs {
         m1: f64,
         m2: f64,
-        /// RS, SS, NS (arayüzde üçü aynı).
+        /// RS, SS, NS (all three equal on the interface).
         m3: [f64; 3],
         mag1: f64,
         mag2: f64,
@@ -129,12 +130,12 @@ pub mod bahrampouri2021 {
         big_r1: f64,
         s1: f64,
         s3: f64,
-        /// φSS, τ, φS2S (Tablo 2).
+        /// φSS, τ, φS2S (Table 2).
         sd: [f64; 3],
     }
 
-    // Tablo 1 ve 2, D5-95. s2 (δZ1 eğimi) δZ1 = 0 olduğu için kullanılmaz:
-    // levha içi 0.001409, arayüz 0.001234.
+    // Tables 1 and 2, D5-95. s2 (δZ1 slope) is not used because δZ1 = 0:
+    // intraslab 0.001409, interface 0.001234.
     const INTRASLAB: Coeffs = Coeffs {
         m1: 0.3850,
         m2: 4.1604,
@@ -162,8 +163,8 @@ pub mod bahrampouri2021 {
         sd: [0.275, 0.191, 0.223],
     };
 
-    /// D5-95 (s) medyanı ve ln standart sapması. Girdiler geçerlilik
-    /// aralığına çekilir.
+    /// Median D5-95 (s) and ln standard deviation. Inputs are clamped to the
+    /// validity range.
     pub fn d595(
         mw: f64,
         rrup_km: f64,
@@ -227,8 +228,8 @@ mod tests {
         assert_eq!(n, 810);
     }
 
-    /// Bahrampouri vd. (2021) ↔ OpenQuake 3.26.2 (yalnızca çıktı,
-    /// `scripts/gen_duration_sub_ref.py`): arayüz ve levha içi (RS/SS/NS),
+    /// Bahrampouri et al. (2021) ↔ OpenQuake 3.26.2 (output only,
+    /// `scripts/gen_duration_sub_ref.py`): interface and intraslab (RS/SS/NS),
     /// M 4–9, Rrup 5–500 km, Vs30 150–1200.
     #[test]
     fn bahrampouri_openquake_ile_ayni() {
@@ -249,8 +250,9 @@ mod tests {
             };
             let (d, sigma) = bahrampouri2021::d595(num(2), num(3), num(4), event, fault);
             assert!(
-                // En büyük fark 4,6e-5 (%0,005); OpenQuake'in δZ1 hesabındaki
-                // yuvarlama (z1pt0 = −999 dalı), katsayılar aynı.
+                // Largest difference 4.6e-5 (0.005%); from rounding in
+                // OpenQuake's δZ1 computation (the z1pt0 = −999 branch), the
+                // coefficients are the same.
                 (d.ln() - num(5)).abs() < 1e-4,
                 "{line}: ln D = {} (beklenen {})",
                 d.ln(),
@@ -266,15 +268,15 @@ mod tests {
     fn dalma_batma_suresi_kabuktan_uzun_ve_m9_gercekci() {
         use crate::gmpe::psbah20::EventType;
         let rs = FaultType::Reverse;
-        // Makalenin ana bulgusu: aynı M ve mesafede dalma-batma süresi
-        // kabuktakinden uzun.
+        // Main finding of the paper: at the same M and distance, subduction
+        // durations are longer than crustal ones.
         let crust = d595(7.0, 100.0, 400.0, rs).0;
         let sub = bahrampouri2021::d595(7.0, 100.0, 400.0, EventType::Interface, rs).0;
         assert!(sub > crust, "kabuk {crust} dalma-batma {sub}");
-        // Mw 9, 300 km: ~1,5–2 dakika (Tōhoku kayıtları 100–200 s).
+        // Mw 9, 300 km: ~1.5–2 minutes (Tōhoku records 100–200 s).
         let m9 = bahrampouri2021::d595(9.0, 300.0, 400.0, EventType::Interface, rs).0;
         assert!((90.0..200.0).contains(&m9), "{m9}");
-        // Aralık dışı uca çekilir.
+        // Out of range is clamped to the end.
         assert_eq!(
             bahrampouri2021::d595(9.5, 800.0, 100.0, EventType::Interface, rs),
             bahrampouri2021::d595(9.0, 500.0, 150.0, EventType::Interface, rs)
@@ -288,9 +290,9 @@ mod tests {
         let big = d595(7.5, 20.0, 400.0, ss).0;
         let far = d595(7.5, 150.0, 400.0, ss).0;
         assert!(small < big && big < far);
-        // Yumuşak zeminde daha uzun.
+        // Longer on soft soil.
         assert!(d595(7.0, 30.0, 200.0, ss).0 > d595(7.0, 30.0, 760.0, ss).0);
-        // Aralık dışı girdiler uca çekilir.
+        // Out-of-range inputs are clamped to the ends.
         assert_eq!(d595(8.5, 300.0, 100.0, ss), d595(7.9, 200.0, 200.0, ss));
     }
 }

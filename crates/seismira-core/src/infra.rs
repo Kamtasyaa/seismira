@@ -1,19 +1,21 @@
-//! Kritik tesisler (README "Önemli"): hastane, köprü / viyadük, baraj, trafo
-//! merkezi, doğalgaz boru hattı ve her birinde tahmini yer hareketi.
+//! Critical facilities (README, "Important"): hospital, bridge / viaduct, dam,
+//! substation, natural gas pipeline, and the estimated ground motion at each.
 //!
-//! Veri: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), AYRI dosya
-//! (`data/infra/infra.sinf`; ODbL verisi başka verilerle tek veri tabanında
-//! birleştirilmez, CLAUDE.md Bölüm 12), ana veri paketinin içinde (kullanıcı
-//! kararı 2026-11-27). Üretim: `scripts/gen_infra.py` → `seismira-data infra`.
+//! Data: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), a SEPARATE
+//! file (`data/infra/infra.sinf`; ODbL data is not combined with other data in
+//! one database, CLAUDE.md Section 12) inside the main data package (user
+//! decision 2026-11-27). Production: `scripts/gen_infra.py` → `seismira-data
+//! infra`.
 //!
-//! Biçim (`.sinf`, küçük sonlu): "SINF", sürüm u32, döşeme boyu (derece)
-//! f32; ardından 360/boy × 180/boy döşeme için dizin (ofset u64, sıkıştırılmış
-//! uzunluk u32, açık uzunluk u32; satır satır, kuzeyden, batıdan); sonra
-//! zstd ile sıkıştırılmış döşeme gövdeleri. Gövde: sayı u32; her tesis:
-//! tür u8, boylam f32, enlem f32, öznitelik u16, ad uzunluğu u8, ad (UTF-8),
-//! köşe sayısı u16, köşeler (boylam f32, enlem f32). Tesis, ilk köşesinin /
-//! konumunun döşemesindedir; çizgiler ≤ 50 km parçalardır, sorgu alanı buna
-//! göre genişletilir ([`LINE_MARGIN_DEG`]).
+//! Format (`.sinf`, little-endian): "SINF", version u32, tile size (degrees)
+//! f32; then an index for the 360/size × 180/size tiles (offset u64, compressed
+//! length u32, uncompressed length u32; row by row, from the north, from the
+//! west); then the tile bodies compressed with zstd. Body: count u32; per
+//! facility: kind u8, longitude f32, latitude f32, attribute u16, name length
+//! u8, name (UTF-8), vertex count u16, vertices (longitude f32, latitude f32).
+//! A facility belongs to the tile of its first vertex / position; lines are
+//! pieces of ≤ 50 km, and the query area is expanded accordingly
+//! ([`LINE_MARGIN_DEG`]).
 
 use crate::shaking::Scenario;
 use crate::site::Site;
@@ -21,10 +23,10 @@ use std::io::{self, Write};
 
 const MAGIC: &[u8; 4] = b"SINF";
 const VERSION: u32 = 1;
-/// Çizgi parçalarının en uzun boyu (≤ 50 km) için sorgu payı (derece).
+/// Query margin for the longest line piece (≤ 50 km) (degrees).
 pub const LINE_MARGIN_DEG: f64 = 0.6;
 
-/// Tesis türü.
+/// Facility kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
     Hospital = 0,
@@ -45,7 +47,7 @@ impl Kind {
         Kind::GasPipeline,
     ];
 
-    /// Ara TSV'deki ad (`scripts/gen_infra.py`).
+    /// Name in the intermediate TSV (`scripts/gen_infra.py`).
     pub fn parse(s: &str) -> Option<Kind> {
         Some(match s {
             "hospital" => Kind::Hospital,
@@ -58,7 +60,7 @@ impl Kind {
         })
     }
 
-    /// Kısa kod (dışa aktarma; arayüz metni değil).
+    /// Short code (export; not interface text).
     pub fn code(self) -> &'static str {
         match self {
             Kind::Hospital => "hospital",
@@ -75,21 +77,23 @@ impl Kind {
     }
 }
 
-/// Bir tesis.
+/// A facility.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Facility {
     pub kind: Kind,
-    /// Temsil noktası (boylam, enlem): alan / çizgide sınır kutusu merkezi,
-    /// köprüde orta düğüm, boru hattı parçasında ilk köşe.
+    /// Representative point (longitude, latitude): centre of the bounding box
+    /// for an area / line, middle node for a bridge, first vertex for a
+    /// pipeline piece.
     pub lonlat: (f64, f64),
-    /// Köprü / viyadük: uzunluk (m); trafo: en yüksek gerilim (kV); diğer: 0.
+    /// Bridge / viaduct: length (m); substation: highest voltage (kV);
+    /// others: 0.
     pub attr: u16,
     pub name: String,
-    /// Boru hattı parçasının köşeleri; noktasal tesislerde boş.
+    /// Vertices of a pipeline piece; empty for point facilities.
     pub line: Vec<(f32, f32)>,
 }
 
-/// Döşeme dizini kaydı.
+/// Tile index record.
 #[derive(Clone, Copy, Debug, Default)]
 struct Entry {
     offset: u64,
@@ -97,8 +101,8 @@ struct Entry {
     raw_len: u32,
 }
 
-/// Bellekteki ya da belleğe eşlenmiş `.sinf` dosyası; yalnızca sorulan
-/// döşemeler açılır (CLAUDE.md Bölüm 11).
+/// An `.sinf` file in memory or memory-mapped; only the requested tiles are
+/// decompressed (CLAUDE.md Section 11).
 pub struct InfraFile<B> {
     bytes: B,
     tile_deg: f64,
@@ -143,7 +147,8 @@ impl<B: AsRef<[u8]>> InfraFile<B> {
         })
     }
 
-    /// Toplam tesis sayısı tahmini için döşeme sayısı (bilgi).
+    /// Number of tiles, for estimating the total number of facilities
+    /// (information).
     pub fn tile_count(&self) -> usize {
         self.index.iter().filter(|e| e.len > 0).count()
     }
@@ -161,10 +166,10 @@ impl<B: AsRef<[u8]>> InfraFile<B> {
         parse_tile(&raw)
     }
 
-    /// Kutudaki tesisler (batı, güney, doğu, kuzey; derece). Batı > doğu ise
-    /// 180° meridyenini aşan kutu. Çizgi parçaları için kutu
-    /// [`LINE_MARGIN_DEG`] genişletilerek okunur; dönen noktasal tesisler
-    /// kutunun içindedir, çizgiler ise en az bir köşesi içeride olanlardır.
+    /// Facilities in the box (west, south, east, north; degrees). West > east
+    /// means a box crossing the 180° meridian. For line pieces the box is read
+    /// expanded by [`LINE_MARGIN_DEG`]; the point facilities returned are
+    /// inside the box, the lines are those with at least one vertex inside.
     pub fn query(&self, west: f64, south: f64, east: f64, north: f64) -> io::Result<Vec<Facility>> {
         let ranges: Vec<(f64, f64)> = if west <= east {
             vec![(west, east)]
@@ -243,9 +248,9 @@ fn parse_tile(b: &[u8]) -> io::Result<Vec<Facility>> {
     Ok(out)
 }
 
-/// Dosyayı yazar. `compress`: döşeme gövdesini zstd ile sıkıştıran işlev
-/// (veri aracı yüksek düzey, testler ruzstd kullanır). Ad 255 baytta, köşe
-/// sayısı 65 535'te kesilir.
+/// Writes the file. `compress`: function that compresses a tile body with zstd
+/// (the data tool uses a high level, the tests use ruzstd). The name is cut at
+/// 255 bytes and the vertex count at 65,535.
 pub fn write(
     facilities: &[Facility],
     tile_deg: f64,
@@ -310,32 +315,33 @@ pub fn write(
     Ok(())
 }
 
-/// Bir tesiste tahmini yer hareketi.
+/// Estimated ground motion at a facility.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assessed {
-    /// Sorgu sonucundaki tesisin sırası.
+    /// Index of the facility in the query result.
     pub index: usize,
-    /// Değerlendirilen nokta (boru hattında en güçlü sarsılan köşe).
+    /// Evaluated point (for a pipeline, the vertex that shakes most).
     pub at: (f64, f64),
     pub rrup: f64,
-    /// Medyan PGA (g) ve PGV (cm/s), RotD50.
+    /// Median PGA (g) and PGV (cm/s), RotD50.
     pub pga_g: f64,
     pub pgv: f64,
-    /// JMA aletsel şiddeti ve MMI (medyan).
+    /// JMA instrumental intensity and MMI (median).
     pub jma: f64,
     pub mmi: f64,
-    /// Vs30 (hesapta kullanılan, modele çekilmiş).
+    /// Vs30 (used in the computation, clamped to the model).
     pub vs30: f64,
-    /// İlk S varışı (s); haritada işaret bu anda belirir.
+    /// First S arrival (s); the marker appears on the map at that moment.
     pub t_s: Option<f64>,
 }
 
-/// Tesislerde tahmin: noktasal tesislerde temsil noktası, boru hattında
-/// tüm köşeler (en yüksek PGV'li köşe raporlanır). Model dışı (mesafe,
-/// ortam) tesisler atlanır. Aynı hattın komşu parçaları ortak köşelerinde
-/// en güçlü sarsılırsa aynı ad ve noktayla tek kayıt kalır (2026-11-27,
-/// CSV'de çift satır). `site`: zemin (uygulamada kullanıcı Vs30 → harita →
-/// referans). Paralel (rayon).
+/// Estimate at the facilities: the representative point for point facilities,
+/// all vertices for a pipeline (the vertex with the highest PGV is reported).
+/// Facilities outside the model (distance, setting) are skipped. If
+/// neighbouring pieces of the same line shake most at their shared vertex, a
+/// single record with the same name and point is kept (2026-11-27, duplicate
+/// CSV rows). `site`: ground (in the application user Vs30 → map → reference).
+/// Parallel (rayon).
 pub fn assess(
     sc: &Scenario,
     facilities: &[Facility],
@@ -382,13 +388,14 @@ pub fn assess(
         .collect()
 }
 
-/// Depremin tesis sorgu kutusu (batı, güney, doğu, kuzey): modelin mesafe
-/// sınırı eğrisinin ([`crate::rupture::Rupture::rrup_contour`]) sınır
-/// kutusu. 180° meridyenini aşarsa batı > doğu.
+/// Facility query box of the earthquake (west, south, east, north): bounding
+/// box of the model's distance limit curve
+/// ([`crate::rupture::Rupture::rrup_contour`]). West > east if it crosses the
+/// 180° meridian.
 pub fn query_box(sc: &Scenario, max_rrup_km: f64) -> (f64, f64, f64, f64) {
     let pts = sc.fault.rrup_contour(max_rrup_km, 144);
     let lon0 = sc.quake.epicenter.0;
-    // Boylamlar merkez üssüne göre açılır (meridyen aşımı).
+    // Longitudes are unwrapped relative to the epicentre (meridian crossing).
     let rel = |x: f64| (x - lon0 + 540.0).rem_euclid(360.0) - 180.0;
     let (mut w, mut e, mut s, mut n) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     for &(x, y) in &pts {
@@ -440,8 +447,8 @@ mod tests {
         ]
     }
 
-    /// Yaz-oku; kutu sorgusu; 180° meridyeni; çizgi parçası kutunun
-    /// dışında başlasa da içeri giren köşesiyle bulunur.
+    /// Write and read; box query; 180° meridian; a line piece that starts
+    /// outside the box is still found through its vertex inside.
     #[test]
     fn yaz_oku_sorgu() {
         let mut buf = Vec::new();
@@ -456,10 +463,10 @@ mod tests {
         let h = tr.iter().find(|f| f.kind == Kind::Hospital).unwrap();
         assert_eq!(h.name, "Antakya Devlet Hastanesi");
         assert!((h.lonlat.0 - 36.16).abs() < 1e-5);
-        // 180° meridyenini aşan kutu.
+        // Box crossing the 180° meridian.
         let fiji = file.query(179.0, -18.0, -179.0, -16.0).unwrap();
         assert_eq!(fiji.len(), 2);
-        // Boş bölge.
+        // Empty region.
         assert!(file.query(0.0, 0.0, 1.0, 1.0).unwrap().is_empty());
     }
 
@@ -468,8 +475,9 @@ mod tests {
         assert!(InfraFile::open(b"XXXX0000".to_vec()).is_err());
     }
 
-    /// Değerlendirme: yakın tesis daha güçlü; boru hattında faya en yakın
-    /// köşe seçilir; 300 km ötesi atlanır; sorgu kutusu fayı kapsar.
+    /// Evaluation: a nearer facility is stronger; for a pipeline the vertex
+    /// nearest the fault is chosen; beyond 300 km is skipped; the query box
+    /// covers the fault.
     #[test]
     fn degerlendirme() {
         let tt = crate::traveltime::TravelTimes::load(std::path::Path::new(concat!(
@@ -495,7 +503,8 @@ mod tests {
             mk(37.5, vec![]),
             mk(42.0, vec![]), // ~490 km
             mk(37.2, vec![(37.2, 37.0), (36.55, 37.0), (37.4, 37.0)]),
-            // Aynı hattın komşu parçası: en güçlü köşe ortak → tekrar sayılmaz.
+            // Neighbouring piece of the same line: the strongest vertex is
+            // shared → not counted twice.
             mk(36.55, vec![(36.55, 37.0), (36.0, 37.0)]),
         ];
         let a = assess(&sc, &fs, |_| Site::reference());

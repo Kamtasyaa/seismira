@@ -1,56 +1,56 @@
-//! Yüksek çözünürlüklü kara çokgenleri (`.scoast`; OpenStreetMap kıyı
-//! çizgisinden türetilmiş kara çokgenleri, ODbL; üretim
-//! `seismira-data coast`).
+//! High-resolution land polygons (`.scoast`; land polygons derived from the
+//! OpenStreetMap coastline, ODbL; produced by `seismira-data coast`).
 //!
-//! Natural Earth 1:10m kıyısı yakın ölçekte kaba kalır (docs/arayuz.md
-//! Bölüm 8); bu dosya yakınlaştıkça onun yerine çizilir. Veri topyekün
-//! belleğe alınmaz: Web Mercator birim karesi her düzeyde 2^z × 2^z
-//! karoya bölünür, yalnızca görünen karolar okunup üçgenlenir.
+//! The Natural Earth 1:10m coast is coarse at close range (docs/arayuz.md
+//! Section 8); this file is drawn instead of it when zoomed in. The data is not
+//! loaded into memory as a whole: the Web Mercator unit square is divided into
+//! 2^z × 2^z tiles at each level, and only the visible tiles are read and
+//! triangulated.
 //!
-//! Biçim (little-endian):
+//! Format (little-endian):
 //! ```text
-//! "SCST"  u32 sürüm  u32 düzey sayısı
-//! her düzey: u32 z, u32 karo sayısı, u64 dizin konumu
-//! dizin (anahtara göre sıralı): u32 anahtar (ty · 2^z + tx), u32 uzunluk,
-//!        u64 konum; uzunluk 0 ise karo tümüyle kara
-//! karo verisi: tek zstd çerçevesi; çözülünce varint çokgen sayısı, her
-//!        çokgende varint halka sayısı (ilki dış halka, sonrakiler delik),
-//!        her halkada varint köşe sayısı ve köşeler: karo içi u16 (0..=65535
-//!        karonun bir kenarından ötekine) koordinatların zigzag varint
-//!        farkları
+//! "SCST"  u32 version  u32 level count
+//! per level: u32 z, u32 tile count, u64 index position
+//! index (sorted by key): u32 key (ty · 2^z + tx), u32 length,
+//!        u64 position; if the length is 0 the tile is entirely land
+//! tile data: a single zstd frame; decompressed: varint polygon count, per
+//!        polygon varint ring count (the first is the outer ring, the rest
+//!        are holes), per ring varint vertex count and the vertices: zigzag
+//!        varint differences of the tile-local u16 coordinates (0..=65535
+//!        from one edge of the tile to the other)
 //! ```
-//! Dizinde olmayan karo denizdir.
+//! A tile not in the index is sea.
 
 use std::io::{self, Read, Write};
 
 const MAGIC: &[u8; 4] = b"SCST";
 pub const VERSION: u32 = 1;
 
-/// Karo içi koordinatın üst sınırı (karonun karşı kenarı).
+/// Upper limit of the tile-local coordinate (opposite edge of the tile).
 pub const QMAX: u16 = u16::MAX;
 
-/// Karo içi bir halka (kapanış köşesi tekrarlanmaz).
+/// A tile-local ring (the closing vertex is not repeated).
 pub type Ring = Vec<[u16; 2]>;
-/// Bir çokgen: ilk halka dış sınır, sonrakiler delikler.
+/// A polygon: the first ring is the outer boundary, the rest are holes.
 pub type Polygon = Vec<Ring>;
 
-/// Bir karonun durumu.
+/// State of a tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tile<'a> {
     Sea,
     Land,
-    /// Sıkıştırılmış karo verisi.
+    /// Compressed tile data.
     Mixed(&'a [u8]),
 }
 
-/// Üretimde bir karonun içeriği.
+/// Content of a tile during production.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TileData {
     Land,
     Mixed(Vec<Polygon>),
 }
 
-/// Bir düzeyin dosyadaki yeri.
+/// Location of a level in the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LevelInfo {
     pub z: u32,
@@ -58,13 +58,13 @@ pub struct LevelInfo {
     index: u64,
 }
 
-/// Okuma için açılmış dosya (bellek eşlemli bayt dizisi üstünde).
+/// File opened for reading (on top of a memory-mapped byte array).
 pub struct CoastFile<B> {
     bytes: B,
     levels: Vec<LevelInfo>,
 }
 
-/// GPU'ya yüklenmeye hazır üçgen ağı (Web Mercator birim karesi).
+/// Triangle mesh ready to upload to the GPU (Web Mercator unit square).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
     pub vertices: Vec<[f32; 2]>,
@@ -124,7 +124,7 @@ impl<B: AsRef<[u8]>> CoastFile<B> {
         &self.levels
     }
 
-    /// `level` düzeyinde (tx, ty) karosu. Karo dışı koordinat denizdir.
+    /// Tile (tx, ty) at `level`. A coordinate outside the tiles is sea.
     pub fn tile(&self, level: usize, tx: u32, ty: u32) -> Tile<'_> {
         let Some(l) = self.levels.get(level) else {
             return Tile::Sea;
@@ -154,7 +154,7 @@ impl<B: AsRef<[u8]>> CoastFile<B> {
         }
     }
 
-    /// Karoyu çözüp üçgenler (`None`: deniz).
+    /// Decodes and triangulates the tile (`None`: sea).
     pub fn mesh(&self, level: usize, tx: u32, ty: u32) -> io::Result<Option<Mesh>> {
         let z = match self.levels.get(level) {
             Some(l) => l.z,
@@ -180,13 +180,15 @@ impl<B: AsRef<[u8]>> CoastFile<B> {
     }
 }
 
-/// Karo içi koordinatı birim kareye çevirir. Komşu karoların ortak kenarı
-/// (bu karoda `QMAX`, komşuda 0) aynı f32 değerine düşer: dikiş olmaz.
+/// Converts a tile-local coordinate to the unit square. The shared edge of
+/// neighbouring tiles (`QMAX` in this one, 0 in the next) maps to the same f32
+/// value: no seam.
 fn to_unit(q: u16, t: u32, n: f64) -> f32 {
     ((f64::from(t) + f64::from(q) / f64::from(QMAX)) / n) as f32
 }
 
-/// Çokgenleri (karo içi koordinat) birim karede üçgen ağına çevirir.
+/// Turns polygons (tile-local coordinates) into a triangle mesh in the unit
+/// square.
 pub fn triangulate(polys: &[Polygon], z: u32, tx: u32, ty: u32) -> Mesh {
     let n = f64::from(1u32 << z);
     let mut mesh = Mesh::default();
@@ -246,7 +248,7 @@ fn unzigzag(v: u64) -> io::Result<i32> {
     Ok(((v >> 1) as i32) ^ -((v & 1) as i32))
 }
 
-/// Karo verisini (sıkıştırılmadan önce) kodlar.
+/// Encodes tile data (before compression).
 pub fn encode_tile(polys: &[Polygon]) -> Vec<u8> {
     let mut out = Vec::new();
     put_varint(&mut out, polys.len() as u64);
@@ -267,11 +269,12 @@ pub fn encode_tile(polys: &[Polygon]) -> Vec<u8> {
     out
 }
 
-/// [`encode_tile`] tersi.
+/// Inverse of [`encode_tile`].
 pub fn decode_tile(b: &[u8]) -> io::Result<Vec<Polygon>> {
     let mut at = 0;
     let n = get_varint(b, &mut at)? as usize;
-    // Kapasite dosyadaki sayıya göre ayrılmaz (bozuk dosya bellek taşırmasın).
+    // Capacity is not reserved from the count in the file (a corrupt file must
+    // not exhaust memory).
     let mut polys = Vec::new();
     for _ in 0..n {
         let rings = get_varint(b, &mut at)? as usize;
@@ -298,15 +301,15 @@ pub fn decode_tile(b: &[u8]) -> io::Result<Vec<Polygon>> {
     Ok(polys)
 }
 
-/// Bir düzey: z ve karolar (anahtar ty · 2^z + tx → içerik).
+/// A level: z and the tiles (key ty · 2^z + tx → content).
 pub struct LevelData {
     pub z: u32,
     pub tiles: std::collections::BTreeMap<u32, TileData>,
 }
 
-/// Dosyayı yazar. `compress` karo verisini zstd çerçevesine sıkıştırır
-/// (çekirdekte kodlayıcı yok). Büyük dosyada karoları paralel sıkıştırmak
-/// için: [`write_packed`].
+/// Writes the file. `compress` compresses tile data into a zstd frame (there is
+/// no encoder in the core). To compress tiles in parallel for a large file:
+/// [`write_packed`].
 pub fn write(
     levels: &[LevelData],
     compress: impl Fn(&[u8]) -> io::Result<Vec<u8>>,
@@ -334,12 +337,12 @@ pub fn write(
     write_packed(&packed, w)
 }
 
-/// Sıkıştırılmış bir düzey: z ve (anahtar, veri) listesi; veri `None` ise
-/// karo tümüyle kara.
+/// A compressed level: z and a list of (key, data); if the data is `None` the
+/// tile is entirely land.
 pub type PackedLevel = (u32, Vec<(u32, Option<Vec<u8>>)>);
 
-/// Sıkıştırılmış karolarla yazar: düzey başına (z, [(anahtar, veri)]);
-/// veri `None` ise karo tümüyle kara. Anahtarlar artan sırada olmalı.
+/// Writes with compressed tiles: (z, [(key, data)]) per level; if the data is
+/// `None` the tile is entirely land. The keys must be in increasing order.
 pub fn write_packed(levels: &[PackedLevel], w: &mut impl Write) -> io::Result<()> {
     let header = 12 + levels.len() * 16;
     let index_bytes: usize = levels.iter().map(|(_, t)| t.len() * ENTRY).sum();
@@ -386,9 +389,10 @@ pub fn write_packed(levels: &[PackedLevel], w: &mut impl Write) -> io::Result<()
     Ok(())
 }
 
-/// Görünür karolar: birim karede [x0, x1) × [y0, y1) aralığını kesen
-/// karolar (x yatay tekrar için 2^z ile sarılır; y karenin dışı atılır).
-/// Aynı karo birden çok dünya kopyasına düşse de bir kez döner.
+/// Visible tiles: tiles intersecting [x0, x1) × [y0, y1) in the unit square (x
+/// is wrapped with 2^z for horizontal repetition; y outside the square is
+/// dropped). A tile is returned once even if it falls in several copies of the
+/// world.
 pub fn tiles_in(z: u32, x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<(u32, u32)> {
     let n = 1i64 << z;
     let nf = n as f64;
@@ -430,7 +434,7 @@ mod tests {
             decode_tile(&encode_tile(&[])).unwrap(),
             Vec::<Polygon>::new()
         );
-        // Fazlalık ve kısa veri reddedilir.
+        // Excess and short data are rejected.
         let mut b = encode_tile(&p);
         b.push(0);
         assert!(decode_tile(&b).is_err());
@@ -445,15 +449,15 @@ mod tests {
         }
     }
 
-    /// Sıkıştırmasız "zstd" yerine düz kopya: okuma tarafı zstd çözer, bu
-    /// yüzden testte ham zstd çerçevesi (raw block) üretilir.
+    /// A plain copy instead of compressed "zstd": the reading side decodes
+    /// zstd, so the test produces a raw zstd frame (raw block).
     fn raw_zstd(data: &[u8]) -> io::Result<Vec<u8>> {
-        // Çerçeve başlığı: sihirli sayı, FHD = 0x20 (tek parça, içerik
-        // boyutu 1 bayt) yalnızca < 256 bayt için; genel durum için FHD =
-        // 0xA0 (tek parça, 4 bayt içerik boyutu).
+        // Frame header: magic number, FHD = 0x20 (single segment, 1-byte
+        // content size) only for < 256 bytes; for the general case FHD = 0xA0
+        // (single segment, 4-byte content size).
         let mut out = vec![0x28, 0xB5, 0x2F, 0xFD, 0xA0];
         out.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        // Tek ham blok (son blok bayrağı 1, tür 0); boyut < 128 KiB.
+        // A single raw block (last block flag 1, type 0); size < 128 KiB.
         assert!(data.len() < 1 << 17);
         let h = ((data.len() as u32) << 3) | 1;
         out.extend_from_slice(&h.to_le_bytes()[..3]);
@@ -485,13 +489,13 @@ mod tests {
         assert_eq!(f.tile(5, 0, 0), Tile::Sea);
         assert!(matches!(f.tile(0, 2, 1), Tile::Mixed(_)));
 
-        // Tam kara karo: iki üçgen, karonun köşeleri.
+        // Entirely land tile: two triangles, the corners of the tile.
         let land = f.mesh(0, 0, 3).unwrap().unwrap();
         assert_eq!(land.indices.len(), 6);
         assert!(land.vertices.contains(&[0.0, 0.75]));
         assert!(land.vertices.contains(&[0.25, 1.0]));
 
-        // Karışık karo: delikli dikdörtgen + üçgen. Alan korunur.
+        // Mixed tile: rectangle with a hole + triangle. The area is preserved.
         let m = f.mesh(0, 2, 1).unwrap().unwrap();
         let area: f64 = m
             .indices
@@ -503,7 +507,7 @@ mod tests {
                 ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() / 2.0
             })
             .sum();
-        let q = 1.0 / f64::from(QMAX) / 4.0; // karo içi birim → birim kare
+        let q = 1.0 / f64::from(QMAX) / 4.0; // tile-local unit → unit square
         let rect = f64::from(QMAX) * 40_000.0;
         let hole = 100.0 * 200.0 / 2.0;
         let tri = (5_000.0f64 * 5_535.0 - 1_000.0 * 2_000.0).abs() / 2.0;
@@ -516,7 +520,7 @@ mod tests {
 
     #[test]
     fn komsu_karolarin_ortak_kenari_ayni() {
-        // Dikiş olmasın: karo 3'ün sağ kenarı = karo 4'ün sol kenarı.
+        // No seam: right edge of tile 3 = left edge of tile 4.
         assert_eq!(to_unit(QMAX, 3, 1024.0), to_unit(0, 4, 1024.0));
         assert_eq!(to_unit(QMAX, 1023, 1024.0), 1.0);
     }
@@ -534,9 +538,10 @@ mod tests {
     #[test]
     fn gorunur_karolar() {
         assert_eq!(tiles_in(1, 0.1, 0.4, 0.1, 0.6), vec![(0, 0), (0, 1)]);
-        // Yatay tekrar: 0,9 … 1,1 → karo 1 ve (sarılmış) karo 0.
+        // Horizontal repetition: 0.9 … 1.1 → tile 1 and (wrapped) tile 0.
         assert_eq!(tiles_in(1, 0.9, 1.1, 0.0, 0.4), vec![(0, 0), (1, 0)]);
-        // Karenin üstü/altı atılır; çok geniş aralık karoları tekrarlamaz.
+        // Above/below the square is dropped; a very wide range does not repeat
+        // tiles.
         assert_eq!(tiles_in(1, -3.0, 3.0, -1.0, 0.2).len(), 2);
     }
 }

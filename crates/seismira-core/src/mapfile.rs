@@ -1,15 +1,16 @@
-//! Harita dosya biçimi (`.smap`): GPU'ya doğrudan yüklenebilen hazır geometri.
+//! Map file format (`.smap`): ready-made geometry that can be uploaded directly
+//! to the GPU.
 //!
-//! Koordinatlar Web Mercator birim karesindedir ([`crate::mercator`]).
-//! Kara/göl çokgenleri veri hazırlamada üçgenlenmiştir; sınırlar çizgi
-//! dizileri (line strip) olarak, aralarında [`RESTART`] ile saklanır.
+//! Coordinates are in the Web Mercator unit square ([`crate::mercator`]).
+//! Land/lake polygons are triangulated during data preparation; borders are
+//! stored as line strips separated by [`RESTART`].
 //!
-//! Biçim (little-endian):
+//! Format (little-endian):
 //! ```text
-//! "SMAP"  u32 sürüm  u32 katman sayısı
-//! her katman: u8 tür, 3 bayt boşluk, u32 ad uzunluğu, ad (UTF-8, 4'e
-//!             tamamlanır), u32 köşe sayısı, u32 indeks sayısı,
-//!             köşeler [f32; 2] × n, indeksler u32 × m
+//! "SMAP"  u32 version  u32 layer count
+//! per layer: u8 kind, 3 bytes padding, u32 name length, name (UTF-8,
+//!            padded to 4), u32 vertex count, u32 index count,
+//!            vertices [f32; 2] × n, indices u32 × m
 //! ```
 
 use std::io::{self, Read, Write};
@@ -20,15 +21,15 @@ compile_error!("harita dosya biçimi little-endian varsayar");
 const MAGIC: &[u8; 4] = b"SMAP";
 pub const VERSION: u32 = 1;
 
-/// Çizgi dizileri arasındaki ayraç (wgpu primitive restart değeri).
+/// Separator between line strips (wgpu primitive restart value).
 pub const RESTART: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum LayerKind {
-    /// Üçgen listesi (dolgu).
+    /// Triangle list (fill).
     Triangles = 0,
-    /// Çizgi dizileri, [`RESTART`] ile ayrılmış.
+    /// Line strips, separated by [`RESTART`].
     LineStrips = 1,
 }
 
@@ -146,7 +147,7 @@ mod tests {
                     indices: vec![0, 1, 2],
                 },
                 Layer {
-                    name: "sınır".into(), // 6 bayt UTF-8: dolgu testi
+                    name: "sınır".into(), // 6 bytes of UTF-8: padding test
                     kind: LayerKind::LineStrips,
                     vertices: vec![[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]],
                     indices: vec![0, 1, RESTART, 1, 2],

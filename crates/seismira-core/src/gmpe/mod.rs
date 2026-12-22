@@ -1,4 +1,4 @@
-//! Yer hareketi tahmin denklemleri (GMPE), CLAUDE.md Bölüm 7.4.
+//! Ground motion prediction equations (GMPE), CLAUDE.md Section 7.4.
 
 pub mod asb14;
 pub mod ask14;
@@ -8,12 +8,12 @@ pub mod cy14;
 pub mod ngaw2;
 pub mod psbah20;
 
-/// Sığ kabuk NGA-West2 modellerinin bölgesel düzeltmeleri için bölge
-/// (merkez üssünün ülkesinden, [`CrustRegion::from_iso`]). Her model
-/// yalnızca kendi tanımladığı bölgeleri ayırır; diğerleri temel modeldir.
+/// Region for the regional adjustments of the shallow crustal NGA-West2 models
+/// (from the country of the epicentre, [`CrustRegion::from_iso`]). Each model
+/// distinguishes only the regions it defines; the others use the base model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CrustRegion {
-    /// Temel model (küresel / Kaliforniya; modellerin "varsayılan" kolu).
+    /// Base model (global / California; the "default" branch of the models).
     #[default]
     Global,
     California,
@@ -26,9 +26,9 @@ pub enum CrustRegion {
 }
 
 impl CrustRegion {
-    /// ISO 3166-1 alpha-2 ülke kodundan. Kaliforniya ayrımı yapılmaz (ABD
-    /// küresel / Kaliforniya kolu aynıdır: BSSA14 Δc3 "global/CATW",
-    /// ASK14 ve CB14 Kaliforniya = temel model).
+    /// From an ISO 3166-1 alpha-2 country code. California is not distinguished
+    /// (for the USA the global / California branch is the same: BSSA14 Δc3
+    /// "global/CATW", ASK14 and CB14 California = base model).
     pub fn from_iso(code: &str) -> CrustRegion {
         match code {
             "JP" => CrustRegion::Japan,
@@ -42,25 +42,25 @@ impl CrustRegion {
     }
 }
 
-/// Yer hareketi ölçüsü.
+/// Ground motion measure.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Imt {
-    /// En büyük yer ivmesi (g).
+    /// Peak ground acceleration (g).
     Pga,
-    /// En büyük yer hızı (cm/s).
+    /// Peak ground velocity (cm/s).
     Pgv,
-    /// %5 sönümlü spektral ivme (g), periyot (s).
+    /// 5%-damped spectral acceleration (g), period (s).
     Sa(f64),
 }
 
-/// Log-normal tahmin: doğal logaritmada ortalama ve standart sapmalar.
+/// Lognormal prediction: mean and standard deviations in natural logarithm.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LnMotion {
-    /// ln(değer); birim: PGA ve SA için g, PGV için cm/s.
+    /// ln(value); units: g for PGA and SA, cm/s for PGV.
     pub mean: f64,
-    /// Toplam standart sapma (ln).
+    /// Total standard deviation (ln).
     pub sigma: f64,
-    /// Olaylar arası standart sapma (ln); Bölüm 7.8'deki aralık için.
+    /// Between-event standard deviation (ln); for the range in Section 7.8.
     pub tau: f64,
 }
 
@@ -70,9 +70,10 @@ impl LnMotion {
     }
 }
 
-/// Tabloda olmayan SA periyodu için komşu periyotlardan log-log ara değer
-/// (Bölüm 7.4): ln y periyodun logaritmasında doğrusal. `periods` artan
-/// sırada; `at(k)` k. periyodun tahminidir. Tablo dışında `None`.
+/// Log-log interpolation from the neighbouring periods for an SA period not in
+/// the table (Section 7.4): ln y is linear in the logarithm of the period.
+/// `periods` in increasing order; `at(k)` is the prediction at the k-th period.
+/// `None` outside the table.
 pub(crate) fn interp_period(
     periods: &[f64],
     period: f64,

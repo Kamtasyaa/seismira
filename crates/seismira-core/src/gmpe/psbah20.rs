@@ -1,76 +1,80 @@
-//! Parker vd. (2020) NGA-Subduction modeli: dalma-batma arayüzü ve levha
-//! içi depremler, küresel model.
+//! Parker et al. (2020) NGA-Subduction model: subduction interface and
+//! intraslab earthquakes, global model.
 //!
-//! Künye: Parker, G.A., Stewart, J.P., Boore, D.M., Atkinson, G.M. &
-//! Hassani, B. (2020). NGA-Subduction global ground motion models with
-//! regional adjustment factors. PEER Report 2020/03, Pacific Earthquake
-//! Engineering Research Center, Berkeley. Dergi sürümü: Earthquake Spectra
-//! 38(1), 456-493 (2022), doi:10.1177/87552930211034889.
+//! Reference: Parker, G.A., Stewart, J.P., Boore, D.M., Atkinson, G.M. &
+//! Hassani, B. (2020). NGA-Subduction global ground motion models with regional
+//! adjustment factors. PEER Report 2020/03, Pacific Earthquake Engineering
+//! Research Center, Berkeley. Journal version: Earthquake Spectra 38(1),
+//! 456-493 (2022), doi:10.1177/87552930211034889.
 //!
-//! Denklemler raporun numaralarıyla (Eş. 4.1–4.10, 6.x); rapor metni okundu
-//! (2026-11-20). Katsayılar: USGS nshmp-lib `PSBAH20_interface.csv` ve
-//! `PSBAH20_slab.csv` (CC0), bkz. dosya başlıkları. Aktarım nshmp-lib
-//! `ParkerEtAl_2020.java` (kamu malı) küresel modeline göre yapıldı ve pygmm
-//! 0.9.1 ile karşılaştırılarak test edilir (`data/test/psbah20_ref.csv`).
+//! Equations carry the numbers of the report (Eqs. 4.1–4.10, 6.x); the report
+//! text was read (2026-11-20). Coefficients: USGS nshmp-lib
+//! `PSBAH20_interface.csv` and `PSBAH20_slab.csv` (CC0), see the file headers.
+//! The port follows the global model of nshmp-lib `ParkerEtAl_2020.java`
+//! (public domain) and is tested against pygmm 0.9.1
+//! (`data/test/psbah20_ref.csv`).
 //!
-//! Katsayı notu: PEER elektronik ekiyle (Tablo E1–E3) karşılaştırıldı; tek
-//! fark arayüz c6'sı. Ek, PGV ve 0.2–0.75 s'de c6 > c4 veriyor; bu, raporun
-//! "c6 ≤ c4" kısıtını (4.3.2: Mc üstünde ölçekleme yavaşlar) ihlal eder.
-//! nshmp-lib kısıta uyan c6 = c4 değerlerini kullanır; biz de (docs/bilim.md
-//! 7.4, açık konu). Test `c6_kisiti` bunu korur.
+//! Coefficient note: compared with the PEER electronic supplement (Tables
+//! E1–E3); the only difference is the interface c6. The supplement gives c6 >
+//! c4 for PGV and 0.2–0.75 s, which violates the report's "c6 ≤ c4" constraint
+//! (4.3.2: scaling slows down above Mc). nshmp-lib uses c6 = c4 values that
+//! satisfy the constraint, and so do we (docs/bilim.md 7.4, open issue). The
+//! test `c6_constraint` guards this.
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: RotD50.
-//! - Bölge ([`Region`]): küresel model ya da raporun bölgesel uyarlamaları
-//!   (c0, a0, s1, s2: elektronik ek Tablo E1/E2, `psbah20_regional.csv`,
-//!   `scripts/gen_psbah20_regional.py`; köşe büyüklüğü Mc: Tablo 4.1).
-//!   Bölgeye göre değişmeyen katsayılar nshmp-lib dosyalarından.
-//! - Epistemik dallar (Ek E) KULLANILMAZ: orta dal, yani modelin kendi
-//!   medyanı (nshmp-lib `*_NO_EPI` karşılığı). Senaryo için en olası değer
-//!   budur; dalları birleştirmek medyanı yukarı kaydırırdı.
-//! - Havza terimi yok (Z2.5 bilinmiyor; Cascadia'ya özgü).
-//! - Levha içi derinlik terimi (Eş. 4.6) odak derinliğiyle (Zhyp) hesaplanır;
-//!   model Zhyp ile kurulmuştur (rapor 4.3.3). nshmp-lib ise Ztor + 3.12 km
-//!   kullanır, çünkü nokta kaynakta Zhyp bilinmez.
-//! - Geçerlilik (rapor 8.2.1): arayüz M 4.5–9.5, Rrup 20–1000 km, Zhyp ≤ 40
-//!   km; levha içi M 4.5–8.5, Rrup 35–1000 km, Zhyp 0–200 km; ikisinde de
-//!   Vs30 150–2000 m/s. Yalnızca yay önü (forearc) sahalar.
-//!   Kısa mesafe (Rrup < 20 / 35 km) BİLİNÇLİ OLARAK hesaplanır: yakın
-//!   kaynak doygunluğu (h, Eş. 4.4) bu bölge için kurulmuştur; nshmp-lib ve
-//!   pygmm de hesaplar. Büyük arayüz depremlerinde kıyı şehirleri tam bu
-//!   mesafededir; onları boş bırakmak yanıltıcı olur (docs/bilim.md).
+//! Scope and choices:
+//! - Component: RotD50.
+//! - Region ([`Region`]): the global model or the report's regional adaptations
+//!   (c0, a0, s1, s2: electronic supplement Tables E1/E2,
+//!   `psbah20_regional.csv`, `scripts/gen_psbah20_regional.py`; corner
+//!   magnitude Mc: Table 4.1). Coefficients that do not vary by region come
+//!   from the nshmp-lib files.
+//! - The epistemic branches (App. E) are NOT USED: the middle branch, i.e. the
+//!   model's own median (counterpart of nshmp-lib `*_NO_EPI`). This is the most
+//!   likely value for a scenario; combining the branches would shift the median
+//!   upwards.
+//! - No basin term (Z2.5 unknown; specific to Cascadia).
+//! - The intraslab depth term (Eq. 4.6) is computed with the hypocentre depth
+//!   (Zhyp); the model was developed with Zhyp (report 4.3.3). nshmp-lib uses
+//!   Ztor + 3.12 km instead, because Zhyp is unknown for a point source.
+//! - Validity (report 8.2.1): interface M 4.5–9.5, Rrup 20–1000 km, Zhyp ≤ 40
+//!   km; intraslab M 4.5–8.5, Rrup 35–1000 km, Zhyp 0–200 km; Vs30 150–2000 m/s
+//!   in both. Forearc sites only. Short distances (Rrup < 20 / 35 km) are
+//!   DELIBERATELY computed: the near-source saturation (h, Eq. 4.4) was
+//!   developed for this region, and nshmp-lib and pygmm compute it too. In
+//!   great interface earthquakes the coastal cities are exactly at this
+//!   distance; leaving them empty would be misleading (docs/bilim.md).
 
 use super::{Imt, LnMotion};
 use std::sync::LazyLock;
 
-/// Olay tipi.
+/// Event type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventType {
     Interface,
     Intraslab,
 }
 
-/// Bölgesel uyarlama (rapor 4.3.4, 5.2.2, Tablo 4.1). NGA-Sub bölgeleri;
-/// listede olmayan dalma-batma zonları (ör. Yeni Zelanda, Akdeniz) küresel
-/// modeli kullanır.
+/// Regional adaptation (report 4.3.4, 5.2.2, Table 4.1). NGA-Sub regions;
+/// subduction zones not listed (e.g. New Zealand, Mediterranean) use the global
+/// model.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Region {
     Global,
     Alaska,
-    /// Aleut Adaları: c0 ve Mc ayrı; a0 ve s2 Alaska bölgesinden.
+    /// Aleutian Islands: own c0 and Mc; a0 and s2 from the Alaska region.
     Aleutian,
     Cascadia,
-    /// Orta Amerika ve Meksika, kuzey / güney.
+    /// Central America and Mexico, north / south.
     CamN,
     CamS,
-    /// Japonya, Kuril-Kamçatka ve Japonya hendekleri (Pasifik levhası).
+    /// Japan, Kuril-Kamchatka and Japan trenches (Pacific plate).
     JapanPac,
-    /// Japonya, Nankai-Ryukyu (Filipin Denizi levhası).
+    /// Japan, Nankai-Ryukyu (Philippine Sea plate).
     JapanPhi,
-    /// Güney Amerika, kuzey / güney.
+    /// South America, north / south.
     SaN,
     SaS,
-    /// Tayvan, doğu / batı.
+    /// Taiwan, east / west.
     TaiwanE,
     TaiwanW,
 }
@@ -91,7 +95,7 @@ impl Region {
         Region::TaiwanW,
     ];
 
-    /// `psbah20_regional.csv` içindeki ad (çeviri anahtarı için de).
+    /// Name in `psbah20_regional.csv` (also used as the translation key).
     pub fn key(self) -> &'static str {
         match self {
             Region::Global => "global",
@@ -109,9 +113,9 @@ impl Region {
         }
     }
 
-    /// Köşe (doygunluk) büyüklüğü Mc, rapor Tablo 4.1: arayüz Campbell
-    /// (2020), levha içi Ji & Archuleta (2018). Orta Amerika arayüzünde iki
-    /// alt bölge için ortak 7.4 (tablo dipnotu 1).
+    /// Corner (saturation) magnitude Mc, report Table 4.1: interface Campbell
+    /// (2020), intraslab Ji & Archuleta (2018). For the Central America
+    /// interface a common 7.4 for both subregions (table footnote 1).
     pub fn mc(self, event: EventType) -> f64 {
         let (interface, slab) = match self {
             Region::Global => (7.9, 7.6),
@@ -133,34 +137,34 @@ impl Region {
     }
 }
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fay düzlemine en kısa mesafe (km).
+    /// Shortest distance to the fault plane (km).
     pub rrup: f64,
-    /// Odak derinliği (km); yalnızca levha içinde kullanılır.
+    /// Hypocentre depth (km); used only for intraslab.
     pub zhyp: f64,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
     pub event: EventType,
     pub region: Region,
 }
 
-/// Modelin mesafe sınırı (km, Rrup), rapor 8.2.1.
+/// Distance limit of the model (km, Rrup), report 8.2.1.
 pub const MAX_RRUP_KM: f64 = 1000.0;
-/// Vs30 geçerlilik aralığı (m/s), rapor 8.2.1 (nshmp-lib 1500'de keser).
+/// Vs30 validity range (m/s), report 8.2.1 (nshmp-lib cuts at 1500).
 pub const VS30_MIN: f64 = 150.0;
 pub const VS30_MAX: f64 = 2000.0;
-/// Büyüklük aralığı, rapor 8.2.1.
+/// Magnitude range, report 8.2.1.
 pub const INTERFACE_MW: (f64, f64) = (4.5, 9.5);
 pub const INTRASLAB_MW: (f64, f64) = (4.5, 8.5);
-/// Odak derinliği sınırı (km), rapor 8.2.1.
+/// Hypocentre depth limit (km), report 8.2.1.
 pub const INTERFACE_ZHYP_MAX: f64 = 40.0;
 pub const INTRASLAB_ZHYP_MAX: f64 = 200.0;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi? (Kısa mesafe için
-/// modül notuna bakın.)
+/// Is it within the published validity range of the model? (For short distances
+/// see the module notes.)
 pub fn in_range(i: &Input) -> bool {
     let (mw, zmax) = match i.event {
         EventType::Interface => (INTERFACE_MW, INTERFACE_ZHYP_MAX),
@@ -172,14 +176,14 @@ pub fn in_range(i: &Input) -> bool {
         && (VS30_MIN..=VS30_MAX).contains(&i.vs30)
 }
 
-// Tüm periyotlar için sabitler (rapor Bölüm 4.1).
+// Constants for all periods (report Section 4.1).
 const B4: f64 = 0.1;
 const V1: f64 = 270.0;
 const VREF: f64 = 760.0;
 const F3: f64 = 0.05;
 const DB1: f64 = 20.0;
 const DB2: f64 = 67.0;
-// φ modeli (Eş. 6.x): mesafe ve Vs30 köşeleri.
+// φ model (Eqs. 6.x): distance and Vs30 corners.
 const PHI_R1: f64 = 200.0;
 const PHI_R2: f64 = 500.0;
 const PHI_V1: f64 = 200.0;
@@ -187,8 +191,8 @@ const PHI_V2: f64 = 500.0;
 
 #[derive(Clone, Debug)]
 struct Coeffs {
-    period: Option<f64>, // None: PGA veya PGV satırı
-    /// Köşe büyüklüğü (bölgeye göre, Tablo 4.1).
+    period: Option<f64>, // None: PGA or PGV row
+    /// Corner magnitude (by region, Table 4.1).
     mc: f64,
     c0: f64,
     c1: f64,
@@ -196,12 +200,12 @@ struct Coeffs {
     c4: f64,
     c5: f64,
     c6: f64,
-    /// Levha içi derinlik terimi (arayüzde 0).
+    /// Intraslab depth term (0 on the interface).
     d: f64,
     m: f64,
     v2: f64,
-    /// Doğrusal zemin eğimleri (Eş. 4.8); s1 yalnızca Japonya ve Tayvan'da
-    /// s2'den farklı.
+    /// Linear site slopes (Eq. 4.8); s1 differs from s2 only in Japan and
+    /// Taiwan.
     s1: f64,
     s2: f64,
     f4: f64,
@@ -215,12 +219,12 @@ struct Coeffs {
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
-/// Her (olay tipi, bölge) için tablo: önce olay tipi, sonra `Region::ALL`
-/// sırası.
+/// Table for each (event type, region): event type first, then the order of
+/// `Region::ALL`.
 static TABLES: LazyLock<Vec<Table>> = LazyLock::new(|| {
     let regional = include_str!("psbah20_regional.csv");
     [EventType::Interface, EventType::Intraslab]
@@ -251,8 +255,8 @@ fn table(event: EventType, region: Region) -> &'static Table {
     &TABLES[e * Region::ALL.len() + r]
 }
 
-/// Bölgesel c0, a0, s1, s2 ve Mc'yi tabloya yazar. Her periyot için satır
-/// bulunmazsa panikler (test `bolgesel_tablolar_tam` korur).
+/// Writes the regional c0, a0, s1, s2 and Mc into the table. Panics if a period
+/// has no row (guarded by the test `regional_tables_complete`).
 fn regionalize(t: &mut Table, csv: &str, event: EventType, region: Region) {
     let ev = match event {
         EventType::Interface => "interface",
@@ -328,7 +332,7 @@ fn parse(csv: &str, slab: bool) -> Table {
         let v = |k: usize| -> f64 { f[idx[k]].parse().expect("sayı") };
         let mut c = Coeffs {
             period: None,
-            mc: f64::NAN, // regionalize() yazar
+            mc: f64::NAN, // written by regionalize()
             c0: v(0),
             c1: v(1),
             a0: v(2),
@@ -364,13 +368,13 @@ fn parse(csv: &str, slab: bool) -> Table {
     }
 }
 
-/// Referans zemin (Vs30 = 760 m/s) için ln ortalama: Eş. 4.1, zemin terimi
-/// olmadan (kaynak + yol + derinlik).
+/// ln mean for the reference soil (Vs30 = 760 m/s): Eq. 4.1 without the site
+/// term (source + path + depth).
 fn ln_reference(c: &Coeffs, i: &Input) -> f64 {
     let m = i.mw;
     let slab = i.event == EventType::Intraslab;
     let mc = c.mc;
-    // Eş. 4.4a / 4.4b: yakın kaynak doygunluğu.
+    // Eqs. 4.4a / 4.4b: near-source saturation.
     let h = if !slab {
         10f64.powf(-0.82 + 0.252 * m)
     } else if m <= mc {
@@ -378,18 +382,18 @@ fn ln_reference(c: &Coeffs, i: &Input) -> f64 {
     } else {
         35.0
     };
-    // Eş. 4.2 ve 4.3: yol terimi.
+    // Eqs. 4.2 and 4.3: path term.
     let r = i.rrup.hypot(h);
     let r_ref = 1f64.hypot(h);
     let fp = c.c1 * r.ln() + B4 * m * (r / r_ref).ln() + c.a0 * r;
-    // Eş. 4.5: büyüklük terimi.
+    // Eq. 4.5: magnitude term.
     let dm = m - mc;
     let fm = if m <= mc {
         c.c4 * dm + c.c5 * dm * dm
     } else {
         c.c6 * dm
     };
-    // Eş. 4.6: kaynak derinliği (yalnızca levha içi; arayüzde d = m = 0).
+    // Eq. 4.6: source depth (intraslab only; d = m = 0 on the interface).
     let fd = if !slab {
         0.0
     } else if i.zhyp < DB1 {
@@ -402,9 +406,10 @@ fn ln_reference(c: &Coeffs, i: &Input) -> f64 {
     c.c0 + fp + fm + fd
 }
 
-/// Tek bir katsayı satırıyla hesap. `pga_ref`: Vs30 = 760 m/s'de PGA (g).
+/// Computation with a single coefficient row. `pga_ref`: PGA (g) at Vs30 = 760
+/// m/s.
 fn compute(c: &Coeffs, i: &Input, pga_ref: f64) -> LnMotion {
-    // Eş. 4.8: doğrusal zemin terimi.
+    // Eq. 4.8: linear site term.
     let flin = if i.vs30 <= V1 {
         c.s1 * (i.vs30 / V1).ln() + c.s2 * (V1 / VREF).ln()
     } else if i.vs30 > c.v2 {
@@ -412,12 +417,12 @@ fn compute(c: &Coeffs, i: &Input, pga_ref: f64) -> LnMotion {
     } else {
         c.s2 * (i.vs30 / VREF).ln()
     };
-    // Eş. 4.9 ve 4.10: doğrusal olmayan zemin terimi (f1 = 0).
+    // Eqs. 4.9 and 4.10: nonlinear site term (f1 = 0).
     let f2 = c.f4 * ((c.f5 * (i.vs30.min(VREF) - 200.0)).exp() - (c.f5 * (VREF - 200.0)).exp());
     let fnl = f2 * ((pga_ref + F3) / F3).ln();
     let mean = ln_reference(c, i) + flin + fnl;
 
-    // Belirsizlik (Bölüm 6): φ² mesafe ve Vs30'a bağlı; σ = √(τ² + φ²).
+    // Uncertainty (Section 6): φ² depends on distance and Vs30; σ = √(τ² + φ²).
     let ln_r = (PHI_R2 / PHI_R1).ln();
     let r_prime = i.rrup.clamp(PHI_R1, PHI_R2);
     let var_r = (PHI_R2 / r_prime).ln() / ln_r;
@@ -443,8 +448,8 @@ fn compute(c: &Coeffs, i: &Input, pga_ref: f64) -> LnMotion {
     }
 }
 
-/// Parker vd. (2020) tahmini. Model aralığı dışında `None` (sessiz
-/// ekstrapolasyon yok). Tabloda olmayan SA periyodu log-log ara değerle.
+/// Parker et al. (2020) prediction. `None` outside the model range (no silent
+/// extrapolation). An SA period not in the table is interpolated log-log.
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     if !in_range(input) {
         return None;
@@ -465,8 +470,9 @@ pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
 mod tests {
     use super::*;
 
-    /// Bölüm 14: referans uygulamayla fark %1'den az. Medyan için ln farkı
-    /// < ln(1.01); sigma için göreli fark < %1.
+    /// Section 14: difference from the reference implementation below 1%. For
+    /// the median, ln difference < ln(1.01); for sigma, relative difference <
+    /// 1%.
     #[test]
     fn pygmm_referansiyla_yuzde_birden_az_fark() {
         let path = concat!(
@@ -522,8 +528,8 @@ mod tests {
         assert!(worst_sd < 0.01, "en büyük σ göreli farkı {worst_sd}");
     }
 
-    /// Rapor 4.3.2: büyüklük eğimi Mc üstünde yavaşlar (c6 ≤ c4), her iki
-    /// olay tipinde ve her ölçüde.
+    /// Report 4.3.2: the magnitude slope flattens above Mc (c6 ≤ c4), for both
+    /// event types and every measure.
     #[test]
     fn c6_kisiti() {
         for t in TABLES.iter() {
@@ -544,8 +550,8 @@ mod tests {
         }
     }
 
-    /// Bölgesel model ↔ OpenQuake (yalnızca çıktı karşılaştırması; kod
-    /// kopyalanmadı). Arayüzde M ≤ Mc (c6 farkı, modül notu). Ölçüt %1.
+    /// Regional model ↔ OpenQuake (output comparison only; no code was copied).
+    /// On the interface M ≤ Mc (c6 difference, module notes). Criterion 1%.
     #[test]
     fn openquake_bolgesel_referansla_yuzde_birden_az_fark() {
         let path = concat!(
@@ -598,8 +604,9 @@ mod tests {
         assert!(worst_sd < 0.01, "en büyük σ göreli farkı {worst_sd}");
     }
 
-    /// Her (olay tipi, bölge) tablosu kurulabiliyor: bölgesel dosyada her
-    /// periyot için satır var (yoksa `regionalize` panikler) ve Mc yazılmış.
+    /// The table of every (event type, region) can be built: the regional file
+    /// has a row for every period (otherwise `regionalize` panics) and Mc is
+    /// written.
     #[test]
     fn bolgesel_tablolar_tam() {
         assert_eq!(TABLES.len(), 2 * Region::ALL.len());
@@ -608,7 +615,7 @@ mod tests {
                 assert!(c.mc.is_finite() && c.c0.is_finite() && c.s1.is_finite());
             }
         }
-        // Rapor 5.2.2: s1 yalnızca Japonya ve Tayvan'da s2'den farklı.
+        // Report 5.2.2: s1 differs from s2 only in Japan and Taiwan.
         for ev in [EventType::Interface, EventType::Intraslab] {
             for r in Region::ALL {
                 let t = table(ev, r);
@@ -625,8 +632,8 @@ mod tests {
         }
     }
 
-    /// Ekteki örnek değerler (Tablo E1, PGV satırı) ve Tablo 4.1 doğru
-    /// okunuyor: Japonya-Pasifik arayüzü.
+    /// Sample values of the supplement (Table E1, PGV row) and Table 4.1 are
+    /// read correctly: Japan-Pacific interface.
     #[test]
     fn japonya_pasifik_katsayilari() {
         let t = table(EventType::Interface, Region::JapanPac);
@@ -634,13 +641,14 @@ mod tests {
         assert_eq!(t.pgv.a0, -2.39e-3);
         assert_eq!((t.pgv.s1, t.pgv.s2), (-0.738, -0.738));
         assert_eq!(t.pgv.mc, 8.5);
-        // Bölgeye göre değişmeyenler küresel tablodan.
+        // Values that do not vary by region come from the global table.
         let g = table(EventType::Interface, Region::Global);
         assert_eq!(
             (t.pgv.c1, t.pgv.c4, t.pgv.c6),
             (g.pgv.c1, g.pgv.c4, g.pgv.c6)
         );
-        // Levha içinde Japonya tek sabitli; Mc alt bölgeye göre.
+        // Japan has a single constant for intraslab; Mc depends on the
+        // subregion.
         let p = table(EventType::Intraslab, Region::JapanPac);
         let f = table(EventType::Intraslab, Region::JapanPhi);
         assert_eq!(p.pgv.c0, f.pgv.c0);
@@ -662,8 +670,8 @@ mod tests {
         assert!(predict(Imt::Pgv, &i).is_none(), "Vs30 < 150");
     }
 
-    /// Fiziksel tutarlılık: mesafeyle azalır, büyüklükle artar, yumuşak
-    /// zemin (Vs30 küçük) zayıf sarsıntıda büyütür.
+    /// Physical consistency: decreases with distance, increases with magnitude,
+    /// soft soil (low Vs30) amplifies weak shaking.
     #[test]
     fn monoton_davranis() {
         for ev in [EventType::Interface, EventType::Intraslab] {

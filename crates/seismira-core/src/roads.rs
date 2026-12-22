@@ -1,50 +1,54 @@
-//! Yol ağı, deprem sonrası yol kapanması ve hastaneye erişim (v0.1.5).
+//! Road network, post-earthquake road closure and access to hospitals (v0.1.5).
 //!
-//! Veri: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), AYRI dosya
-//! (`data/roads/roads.sroad`), ana veri paketinin içinde (kritik tesislerle
-//! aynı karar, docs/veri.md). Üretim: `scripts/fetch_roads.py` →
-//! `scripts/gen_roads.py` → `seismira-data roads`.
+//! Data: OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0), a SEPARATE
+//! file (`data/roads/roads.sroad`) inside the main data package (same decision
+//! as for critical facilities, docs/veri.md). Production:
+//! `scripts/fetch_roads.py` → `scripts/gen_roads.py` → `seismira-data roads`.
 //!
-//! Kapanma modeli (docs/bilim.md 7.11):
-//! Kaynak: Hazus Earthquake Model Technical Manual, Hazus 4.2 SP3 (FEMA,
-//! Ekim 2020), Bölüm 7.1; eğri değerleri Tablo 7-5, 7-6, 7-9'dan doğrulandı
-//! (2026-11-30). SimCenter DLML'nin "Hazus v5.1" kopyası aynı değerleri
-//! verir; 5.1 deprem el kitabı görülmedi.
-//! - Kapalı = Hazus "orta" (moderate) ya da daha ağır hasar. Gerekçe: Tablo
-//!   7-4 işlevsellik yüzdeleri, 1. gün: orta hasarlı köprü %30, yol %25,
-//!   tünel %25 kullanılabilir; hafif hasarda %70–90. İlk günlerdeki erişim
-//!   için orta hasar kapalı, hafif hasar açık sayılır (SEÇİM).
-//! - Köprü (≥ [`MIN_BRIDGE_M`]): Hazus HWB28 ("HWB1–HWB27 dışında kalan
-//!   köprü"; OSM'de köprü sınıfı bilinmiyor), SA(1,0 s) orta hasar medyanı
-//!   1,0 g, β 0,6 (Tablo 7-6). K_skew / K_3D düzeltmeleri bilinmeyen geometri
-//!   için 1.
-//! - Tünel: Hazus HTU1 (delme / açma tünel), PGA orta hasar medyanı 0,8 g,
-//!   β 0,6 (Tablo 7-9).
-//! - Zemin yenilmesi (sıvılaşma + heyelan alansal kaplaması c): yol boyunca
-//!   ~[`GF_STEP_KM`] aralıklı her örnekte c, o noktanın göçen zeminde olma
-//!   olasılığı; göçen zemin üstündeki yol kapalı sayılır (VARSAYIM; Hazus
-//!   yol eğrileri kalıcı yer değiştirme ister, modellerimiz yalnızca
-//!   kaplama verir). Örnekler bağımsız: P = 1 − Π(1 − c).
-//! - Yüzey faylanması: kırığın üst kenarı yüzeydeyse (ztor ≤
-//!   [`SURFACE_ZTOR_KM`], SEÇİM; Mw ≥ [`SURFACE_MIN_MW`]) izi kesen kenarlarda kalıcı yer değiştirme = ortalama
-//!   atım (Wells & Coppersmith 1994, Tablo 2B, log AD = a + b·M), Hazus PGD
-//!   eğrileriyle: büyük yol HRD1 (orta 24 inç), diğer yol HRD2 (orta 12
-//!   inç), β 0,7 (Tablo 7-5); köprü (orta = ağır 3,9 inç, β 0,2; Tablo 7-6);
-//!   tünel HTU1 (orta 12 inç, β 0,5; Tablo 7-9). Dağılım √(β² + σ_ln AD²).
-//! - Kenar: P = 1 − (1 − P_yapı)(1 − P_zemin)(1 − P_fay).
+//! Closure model (docs/bilim.md 7.11):
+//! Source: Hazus Earthquake Model Technical Manual, Hazus 4.2 SP3 (FEMA,
+//! October 2020), Section 7.1; the curve values were verified from Tables 7-5,
+//! 7-6 and 7-9 (2026-11-30). SimCenter DLML's "Hazus v5.1" copy gives the same
+//! values; the 5.1 earthquake manual itself was not seen.
+//! - Closed = Hazus "moderate" or worse damage. Rationale: functionality
+//!   percentages in Table 7-4 on day 1: with moderate damage a bridge is 30%, a
+//!   road 25% and a tunnel 25% usable; with slight damage 70–90%. For access in
+//!   the first days moderate damage counts as closed and slight damage as open
+//!   (CHOICE).
+//! - Bridge (≥ [`MIN_BRIDGE_M`]): Hazus HWB28 ("bridges other than HWB1–HWB27";
+//!   the bridge class is unknown in OSM), SA(1.0 s) moderate damage median 1.0
+//!   g, β 0.6 (Table 7-6). The K_skew / K_3D corrections are 1 for unknown
+//!   geometry.
+//! - Tunnel: Hazus HTU1 (bored / drilled tunnel), PGA moderate damage median
+//!   0.8 g, β 0.6 (Table 7-9).
+//! - Ground failure (areal coverage c of liquefaction + landslide): at each
+//!   sample ~[`GF_STEP_KM`] apart along the road, c is the probability that the
+//!   point lies on failed ground; a road on failed ground counts as closed
+//!   (ASSUMPTION; the Hazus road curves need permanent displacement, our models
+//!   give only coverage). Samples are independent: P = 1 − Π(1 − c).
+//! - Surface faulting: if the top edge of the rupture is at the surface (ztor ≤
+//!   [`SURFACE_ZTOR_KM`], CHOICE; Mw ≥ [`SURFACE_MIN_MW`]), the permanent
+//!   displacement on edges crossing the trace = average displacement (Wells &
+//!   Coppersmith 1994, Table 2B, log AD = a + b·M), with the Hazus PGD curves:
+//!   major road HRD1 (moderate 24 inches), other road HRD2 (moderate 12
+//!   inches), β 0.7 (Table 7-5); bridge (moderate = extensive 3.9 inches, β
+//!   0.2; Table 7-6); tunnel HTU1 (moderate 12 inches, β 0.5; Table 7-9).
+//!   Dispersion √(β² + σ_ln AD²).
+//! - Edge: P = 1 − (1 − P_structure)(1 − P_ground)(1 − P_fault).
 //!
-//! Erişim: hastanelerden çok kaynaklı Dijkstra (süre), önce tüm yollar
-//! açık, sonra P ≥ [`CLOSED_P`] kenarlar kapalı. Hız: OSRM araç profili
-//! (gen_roads.py). Tek yönlü yollar iki yönlü sayılır (acil durum aracı).
+//! Access: multi-source Dijkstra (time) from the hospitals, first with all
+//! roads open, then with edges of P ≥ [`CLOSED_P`] closed. Speed: OSRM car
+//! profile (gen_roads.py). One-way roads count as two-way (emergency vehicle).
 //!
-//! Biçim (`.sroad`, küçük sonlu): "SROD", sürüm u32, döşeme boyu (derece)
-//! f32; ardından 360/boy × 180/boy döşeme için dizin (ofset u64,
-//! sıkıştırılmış uzunluk u32, açık uzunluk u32; satır satır, kuzeyden,
-//! batıdan); sonra zstd döşeme gövdeleri. Gövde: kenar sayısı u32; her
-//! kenar: sınıf u8, bayrak u8, hız u8 (km/sa), uzunluk f32 (m), köşe sayısı
-//! (varint), köşeler mikroderece; ilk köşe bir önceki kenarın ilk köşesine
-//! (gövdenin ilk kenarında döşemenin batı-kuzey köşesine), sonrakiler bir
-//! öncekine göre zigzag varint fark. Kenar, ilk köşesinin döşemesindedir.
+//! Format (`.sroad`, little-endian): "SROD", version u32, tile size (degrees)
+//! f32; then an index for the 360/size × 180/size tiles (offset u64, compressed
+//! length u32, uncompressed length u32; row by row, from the north, from the
+//! west); then the zstd tile bodies. Body: edge count u32; per edge: class u8,
+//! flags u8, speed u8 (km/h), length f32 (m), vertex count (varint), vertices
+//! in microdegrees; the first vertex relative to the first vertex of the
+//! previous edge (for the first edge of the body, to the north-west corner of
+//! the tile), the others relative to the previous one, as zigzag varint
+//! differences. An edge belongs to the tile of its first vertex.
 
 use crate::exposure::normal_cdf;
 use crate::gmpe::Imt;
@@ -55,40 +59,43 @@ use std::io::{self, Write};
 
 const MAGIC: &[u8; 4] = b"SROD";
 const VERSION: u32 = 1;
-/// Kısa köprüler (menfez, kısa geçit) yapısal hasara sokulmaz (kritik
-/// tesislerdeki 20 m ayıklamasıyla aynı).
+/// Short bridges (culvert, short overpass) are not given structural damage
+/// (same as the 20 m filter for critical facilities).
 pub const MIN_BRIDGE_M: f32 = 20.0;
-/// Zemin yenilmesi örnek aralığı (km): 30″ zemin hücresi ~0,9 km.
+/// Ground failure sample spacing (km): a 30″ ground cell is ~0.9 km.
 pub const GF_STEP_KM: f64 = 1.0;
-/// Erişim hesabında kapalı sayılan olasılık (medyan hasar durumu).
+/// Probability counted as closed in the access computation (median damage
+/// state).
 pub const CLOSED_P: f32 = 0.5;
-/// Şehir / hastane en yakın yol köşesine en çok bu kadar uzak olabilir (km).
+/// A city / hospital may be at most this far from the nearest road vertex (km).
 pub const SNAP_KM: f64 = 5.0;
-/// Bir kenarın en uzun boyu için sorgu payı (derece): gen_roads kenarları
-/// kavşakta böler; çok uzun kenarlar (çöl yolları) kutunun dışından başlasa
-/// da içeriye ulaşabilir.
+/// Query margin for the longest possible edge (degrees): gen_roads splits edges
+/// at junctions; very long edges (desert roads) may start outside the box and
+/// still reach into it.
 pub const EDGE_MARGIN_DEG: f64 = 0.5;
 
-/// Hazus 4.2 SP3 Tablo 7-6, HWB28 orta hasar medyanı, SA(1,0 s) (g) ve β.
+/// Hazus 4.2 SP3 Table 7-6, HWB28 moderate damage median, SA(1.0 s) (g) and β.
 pub const HWB28_MODERATE_SA10_G: f64 = 1.0;
 pub const HWB28_BETA: f64 = 0.6;
-/// Hazus 4.2 SP3 Tablo 7-9, HTU1 orta hasar medyanı, PGA (g) ve β.
+/// Hazus 4.2 SP3 Table 7-9, HTU1 moderate damage median, PGA (g) and β.
 pub const HTU1_MODERATE_PGA_G: f64 = 0.8;
 pub const HTU1_BETA: f64 = 0.6;
 
-/// Yüzeye ulaşan kırık: parça üst kenarı en çok bu derinlikte (km). SEÇİM
-/// (kaynaklı bir eşik değil): kırık geometrisi üst kenarı hiposantr
-/// derinliğinden kurar (ztor = derinlik − ½·genişlik·sin eğim); 2023
-/// Kahramanmaraş Mw 7,8 yüzeyi yırttığı halde modelde ztor ≈ 1 km çıkıyor.
-/// Birkaç km'lik sığ örtüde atım yüzeye taşınır kabul edilir.
+/// Rupture reaching the surface: segment top edge at most at this depth (km).
+/// CHOICE (not a sourced threshold): the rupture geometry derives the top edge
+/// from the hypocentre depth (ztor = depth − ½·width·sin dip); the 2023
+/// Kahramanmaraş Mw 7.8 earthquake broke the surface, yet ztor ≈ 1 km in the
+/// model. Through a shallow cover of a few km the slip is assumed to reach the
+/// surface.
 pub const SURFACE_ZTOR_KM: f64 = 2.0;
-/// Wells & Coppersmith (1994) ortalama atım bağıntısının veri aralığının
-/// altı (Tablo 2B, M 5,6): daha küçük depremlerde yüzey faylanması
-/// hesaplanmaz (ekstrapolasyon yok).
+/// Lower end of the data range of the Wells & Coppersmith (1994) average
+/// displacement relation (Table 2B, M 5.6): no surface faulting is computed for
+/// smaller earthquakes (no extrapolation).
 pub const SURFACE_MIN_MW: f64 = 5.6;
-/// Hazus 4.2 SP3 PGD orta hasar medyanları (m; inç × 0,0254) ve β: yollar
-/// Tablo 7-5, köprü Tablo 7-6 (zemin yenilmesinde yalnızca ağır ve göçme
-/// tanımlı; orta = ağır 3,9 inç, β 0,2 metinde), tünel Tablo 7-9.
+/// Hazus 4.2 SP3 PGD moderate damage medians (m; inches × 0.0254) and β: roads
+/// Table 7-5, bridge Table 7-6 (for ground failure only extensive and complete
+/// are defined; moderate = extensive 3.9 inches, β 0.2 in the text), tunnel
+/// Table 7-9.
 pub const HRD_MAJOR_MODERATE_M: f64 = 24.0 * 0.0254;
 pub const HRD_URBAN_MODERATE_M: f64 = 12.0 * 0.0254;
 pub const HRD_BETA: f64 = 0.7;
@@ -97,10 +104,10 @@ pub const HWB_GF_BETA: f64 = 0.2;
 pub const HTU_GF_MODERATE_M: f64 = 12.0 * 0.0254;
 pub const HTU_GF_BETA: f64 = 0.5;
 
-/// Wells & Coppersmith (1994) Tablo 2B, log10 AD (m) = a + b·M, s (log10).
-/// Doğrultu atımlı: a −6,32, b 0,90, s 0,28 (29 deprem, M 5,6–8,1); normal:
-/// −4,45, 0,63, 0,33; ters fay bağıntısı %95 düzeyinde anlamlı değil →
-/// "All": −4,80, 0,69, 0,36.
+/// Wells & Coppersmith (1994) Table 2B, log10 AD (m) = a + b·M, s (log10).
+/// Strike-slip: a −6.32, b 0.90, s 0.28 (29 earthquakes, M 5.6–8.1); normal:
+/// −4.45, 0.63, 0.33; the reverse fault relation is not significant at the 95%
+/// level → "All": −4.80, 0.69, 0.36.
 pub fn wc94_average_displacement(fault: crate::quake::FaultType, mw: f64) -> (f64, f64) {
     use crate::quake::FaultType;
     let (a, b, s) = match fault {
@@ -111,8 +118,8 @@ pub fn wc94_average_displacement(fault: crate::quake::FaultType, mw: f64) -> (f6
     (10f64.powf(a + b * mw), s * std::f64::consts::LN_10)
 }
 
-/// Fay izini kesen kenarın kapanma olasılığı (Hazus PGD eğrisi, medyan
-/// atım ve dağılımıyla).
+/// Closure probability of an edge crossing the fault trace (Hazus PGD curve,
+/// with the median displacement and its dispersion).
 pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
     let (median, beta) = if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
         (HWB_GF_MODERATE_M, HWB_GF_BETA)
@@ -129,8 +136,8 @@ pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
     normal_cdf((ad_m / median).ln() / (beta * beta + ln_sd * ln_sd).sqrt())
 }
 
-/// İki doğru parçası kesişiyor mu (düzlemde; kısa parçalar için boylam,
-/// enlem yeterli).
+/// Do two line segments intersect (in the plane; longitude and latitude suffice
+/// for short segments).
 fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
     let o = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
         (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
@@ -140,12 +147,12 @@ fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) ->
     d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
-/// Bayraklar.
+/// Flags.
 pub const FLAG_LINK: u8 = 1;
 pub const FLAG_BRIDGE: u8 = 2;
 pub const FLAG_TUNNEL: u8 = 4;
 
-/// Yol sınıfı (OSM highway).
+/// Road class (OSM highway).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Class {
     Motorway = 0,
@@ -170,7 +177,7 @@ impl Class {
         Class::ALL.get(usize::from(v)).copied()
     }
 
-    /// Kısa kod (dışa aktarma; arayüz metni değil).
+    /// Short code (for export; not interface text).
     pub fn code(self) -> &'static str {
         match self {
             Class::Motorway => "motorway",
@@ -183,16 +190,16 @@ impl Class {
     }
 }
 
-/// Bir yol kenarı (iki köşe arası yol parçası).
+/// A road edge (the piece of road between two vertices).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edge {
     pub class: Class,
     pub flags: u8,
     pub speed_kmh: u8,
-    /// Sadeleştirme öncesi uzunluk (m).
+    /// Length before simplification (m).
     pub length_m: f32,
-    /// Köşeler (boylam, enlem; mikroderece). İlk ve son köşe grafiğin
-    /// köşeleridir (aynı mikroderece = aynı köşe).
+    /// Vertices (longitude, latitude; microdegrees). The first and last are the
+    /// graph nodes (same microdegrees = same node).
     pub pts: Vec<[i32; 2]>,
 }
 
@@ -203,14 +210,14 @@ impl Edge {
     pub fn is_tunnel(&self) -> bool {
         self.flags & FLAG_TUNNEL != 0
     }
-    /// Geçiş süresi (s).
+    /// Traversal time (s).
     pub fn travel_s(&self) -> f64 {
         f64::from(self.length_m) / (f64::from(self.speed_kmh.max(1)) / 3.6)
     }
     pub fn lonlat(p: [i32; 2]) -> (f64, f64) {
         (f64::from(p[0]) * 1e-6, f64::from(p[1]) * 1e-6)
     }
-    /// Polilinyenin uzunluk ortasındaki nokta.
+    /// Point at half the length of the polyline.
     pub fn midpoint(&self) -> (f64, f64) {
         let pts: Vec<(f64, f64)> = self.pts.iter().map(|&p| Self::lonlat(p)).collect();
         let seg: Vec<f64> = pts.windows(2).map(|w| approx_km(w[0], w[1])).collect();
@@ -228,10 +235,10 @@ impl Edge {
     }
 }
 
-/// Kısa mesafeler için eşdikdörtgen yaklaşık (km); örnekleme ve yakalamada
-/// yeterli.
+/// Equirectangular approximation for short distances (km); sufficient for
+/// sampling and snapping.
 fn approx_km(a: (f64, f64), b: (f64, f64)) -> f64 {
-    let k = 111.194_93; // km/derece, R = 6371,0088 km
+    let k = 111.194_93; // km/degree, R = 6371.0088 km
     let mut dx = b.0 - a.0;
     if dx > 180.0 {
         dx -= 360.0;
@@ -249,8 +256,8 @@ struct Entry {
     raw_len: u32,
 }
 
-/// Bellekteki ya da belleğe eşlenmiş `.sroad` dosyası; yalnızca sorulan
-/// döşemeler açılır (CLAUDE.md Bölüm 11).
+/// An `.sroad` file in memory or memory-mapped; only the requested tiles are
+/// decompressed (CLAUDE.md Section 11).
 pub struct RoadFile<B> {
     bytes: B,
     tile_deg: f64,
@@ -317,9 +324,9 @@ impl<B: AsRef<[u8]>> RoadFile<B> {
         )
     }
 
-    /// Kutudaki kenarlar (batı, güney, doğu, kuzey; derece; batı > doğu ise
-    /// 180° meridyenini aşan kutu): en az bir köşesi kutuda olanlar. Kutu
-    /// [`EDGE_MARGIN_DEG`] genişletilerek okunur.
+    /// Edges in the box (west, south, east, north; degrees; west > east means a
+    /// box crossing the 180° meridian): those with at least one vertex in the
+    /// box. The box is read expanded by [`EDGE_MARGIN_DEG`].
     pub fn query(&self, west: f64, south: f64, east: f64, north: f64) -> io::Result<Vec<Edge>> {
         let ranges: Vec<(f64, f64)> = if west <= east {
             vec![(west, east)]
@@ -439,7 +446,7 @@ fn parse_tile(b: &[u8], origin: [i32; 2]) -> io::Result<Vec<Edge>> {
     Ok(out)
 }
 
-/// Dosyayı yazar. `compress`: döşeme gövdesini zstd ile sıkıştıran işlev.
+/// Writes the file. `compress`: function that compresses a tile body with zstd.
 pub fn write(
     edges: &[Edge],
     tile_deg: f64,
@@ -498,7 +505,7 @@ pub fn write(
     Ok(())
 }
 
-/// Köprü: Hazus HWB28, P(orta ve üstü | SA(1,0 s)).
+/// Bridge: Hazus HWB28, P(moderate or worse | SA(1.0 s)).
 pub fn bridge_p_closed(sa10_g: f64) -> f64 {
     if sa10_g <= 0.0 {
         return 0.0;
@@ -506,7 +513,7 @@ pub fn bridge_p_closed(sa10_g: f64) -> f64 {
     normal_cdf((sa10_g / HWB28_MODERATE_SA10_G).ln() / HWB28_BETA)
 }
 
-/// Tünel: Hazus HTU1, P(orta ve üstü | PGA).
+/// Tunnel: Hazus HTU1, P(moderate or worse | PGA).
 pub fn tunnel_p_closed(pga_g: f64) -> f64 {
     if pga_g <= 0.0 {
         return 0.0;
@@ -514,24 +521,25 @@ pub fn tunnel_p_closed(pga_g: f64) -> f64 {
     normal_cdf((pga_g / HTU1_MODERATE_PGA_G).ln() / HTU1_BETA)
 }
 
-/// Bir kenarın değerlendirmesi.
+/// Evaluation of one edge.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EdgeState {
-    /// Kapanma olasılığı (0–1).
+    /// Closure probability (0–1).
     pub p_closed: f32,
-    /// Yapısal (köprü / tünel), zemin yenilmesi ve yüzey faylanması kısımları.
+    /// Structural (bridge / tunnel), ground failure and surface faulting parts.
     pub p_struct: f32,
     pub p_ground: f32,
     pub p_fault: f32,
-    /// Köprü / tünelde medyan SA(1,0) ya da PGA (g); diğerlerinde 0.
+    /// Median SA(1.0) or PGA (g) for a bridge / tunnel; 0 for the others.
     pub im_g: f32,
-    /// Kenar ortasında ilk S varışı (s); haritada kenar bu anda belirir.
+    /// First S arrival (s) at the middle of the edge; the edge appears on the
+    /// map at that moment.
     pub t_s: f32,
 }
 
-/// Kenarları değerlendirir. `site`: zemin (uygulamada kullanıcı Vs30 →
-/// harita → referans). `coverage(boylam, enlem)`: zemin yenilmesi alansal
-/// kaplaması (sıvılaşma ve heyelan birleşik, 0–1; bilinmiyorsa 0). Paralel.
+/// Evaluates the edges. `site`: ground (in the application user Vs30 → map →
+/// reference). `coverage(longitude, latitude)`: areal coverage of ground
+/// failure (liquefaction and landslide combined, 0–1; 0 if unknown). Parallel.
 pub fn assess(
     sc: &Scenario,
     edges: &[Edge],
@@ -540,7 +548,7 @@ pub fn assess(
 ) -> Vec<EdgeState> {
     use rayon::prelude::*;
     let max = sc.max_rrup_km();
-    // Yüzeye ulaşan kırık parçalarının izi.
+    // Trace of the rupture segments that reach the surface.
     let trace = sc.fault.trace_lonlat();
     let surface: Vec<((f64, f64), (f64, f64))> = sc
         .fault
@@ -575,7 +583,7 @@ pub fn assess(
                 im_g = m.pga.median();
                 p_struct = tunnel_p_closed(im_g);
             }
-            // Zemin yenilmesi: köşeler arasında ~GF_STEP_KM aralıkla.
+            // Ground failure: ~GF_STEP_KM spacing between vertices.
             let mut keep = 1.0f64;
             let pts: Vec<(f64, f64)> = e.pts.iter().map(|&p| Edge::lonlat(p)).collect();
             let mut carry = GF_STEP_KM / 2.0;
@@ -593,7 +601,7 @@ pub fn assess(
                 }
                 carry = s - d;
             }
-            // Kısa kenar hiç örneklenmediyse ortası.
+            // If a short edge was never sampled, its middle.
             if carry >= GF_STEP_KM / 2.0 && keep == 1.0 && pts.len() >= 2 {
                 keep = 1.0 - f64::from(coverage(mid.0, mid.1).clamp(0.0, 1.0));
             }
@@ -619,10 +627,10 @@ pub fn assess(
         .collect()
 }
 
-/// Yol grafiği: köşeler mikroderece konumla tanımlı.
+/// Road graph: nodes are identified by their microdegree position.
 pub struct Graph {
     pub nodes: Vec<[i32; 2]>,
-    /// Kenarın uç köşeleri.
+    /// End nodes of the edge.
     pub ends: Vec<(u32, u32)>,
     adj_start: Vec<u32>,
     adj: Vec<(u32, u32)>,
@@ -675,9 +683,8 @@ impl Graph {
         &self.adj[self.adj_start[v as usize] as usize..self.adj_start[v as usize + 1] as usize]
     }
 
-    /// Çok kaynaklı Dijkstra: her köşede en yakın kaynağa süre (s).
-    /// `open(kenar)`: kenar geçilebilir mi. `sources`: (köşe, başlangıç
-    /// süresi).
+    /// Multi-source Dijkstra: time (s) from every node to the nearest source.
+    /// `open(edge)`: can the edge be traversed. `sources`: (node, start time).
     pub fn travel_times(
         &self,
         edges: &[Edge],
@@ -724,7 +731,7 @@ impl Graph {
     }
 }
 
-/// Köşeler için kaba ızgara dizini (en yakın köşe sorgusu).
+/// Coarse grid index of the nodes (nearest node query).
 pub struct SnapIndex {
     cell_deg: f64,
     cells: HashMap<(i32, i32), Vec<u32>>,
@@ -744,13 +751,14 @@ impl SnapIndex {
         Self { cell_deg, cells }
     }
 
-    /// En yakın köşe ve uzaklığı (km), [`SNAP_KM`] içinde.
+    /// Nearest node and its distance (km), within [`SNAP_KM`].
     pub fn nearest(&self, g: &Graph, lonlat: (f64, f64)) -> Option<(u32, f64)> {
         let reach = (crate::geo::km_to_deg(SNAP_KM) / self.cell_deg).ceil() as i32 + 1;
         let cx = (lonlat.0 / self.cell_deg).floor() as i32;
         let cy = (lonlat.1 / self.cell_deg).floor() as i32;
         let mut best: Option<(u32, f64)> = None;
-        // Yüksek enlemde boylam hücreleri daralır: tarama genişliği buna göre.
+        // Longitude cells get narrower at high latitudes: the search width
+        // follows.
         let kx = (1.0 / lonlat.1.to_radians().cos().max(0.05)).ceil() as i32;
         for dy in -reach..=reach {
             for dx in -reach * kx..=reach * kx {
@@ -768,33 +776,35 @@ impl SnapIndex {
     }
 }
 
-/// Bir noktanın en yakın hastaneye süresi (s): önce (tüm yollar açık) ve
-/// sonra (P ≥ [`CLOSED_P`] kenarlar kapalı). Yola bağlanamayan noktada
-/// `None`; ulaşılamıyorsa sonsuz.
+/// Time (s) from a point to the nearest hospital: before (all roads open) and
+/// after (edges with P ≥ [`CLOSED_P`] closed). `None` for a point that cannot
+/// be snapped to a road; infinite if unreachable.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Access {
     pub before_s: f64,
     pub after_s: f64,
 }
 
-/// Hastaneye erişim sonucu.
+/// Result of the hospital access computation.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccessResult {
-    /// `origins` sırasıyla; yola bağlanamayan noktada `None`.
+    /// In the order of `origins`; `None` for a point that cannot be snapped to
+    /// a road.
     pub origins: Vec<Option<Access>>,
-    /// Yol ağı ölçüsü (km): deprem öncesi bir hastaneye ulaşan yollar;
-    /// bunlardan süresi en az [`DELAY_S`] uzayanlar ve hastaneden kopanlar.
-    /// Her kenarın yarısı bir ucunun durumuna sayılır.
+    /// Road network measure (km): roads that reach a hospital before the
+    /// earthquake; of these, those whose time grows by at least [`DELAY_S`] and
+    /// those cut off from hospitals. Half of each edge counts towards the state
+    /// of one of its ends.
     pub km_reachable: f64,
     pub km_delayed: f64,
     pub km_cut: f64,
 }
 
-/// "Süresi uzayan" yol eşiği (s).
+/// Threshold for a road with "increased travel time" (s).
 pub const DELAY_S: f64 = 600.0;
 
-/// Hastaneye erişim. `hospitals` ve `origins`: (boylam, enlem). Yaklaşma
-/// (nokta → en yakın köşe) [`APPROACH_KMH`] hızla eklenir.
+/// Access to hospitals. `hospitals` and `origins`: (longitude, latitude). The
+/// approach (point → nearest node) is added at [`APPROACH_KMH`].
 pub fn access(
     edges: &[Edge],
     states: &[EdgeState],
@@ -844,12 +854,12 @@ pub fn access(
     }
 }
 
-/// Nokta ile yol köşesi arasındaki yaklaşma hızı (km/sa; OSRM'in
-/// sınıflandırılmamış / yerleşim yolu hızı 25).
+/// Approach speed between a point and the road node (km/h; OSRM's unclassified
+/// / residential road speed is 25).
 pub const APPROACH_KMH: f64 = 25.0;
 
-/// Depremin yol sorgu kutusu: kritik tesislerle aynı (modelin mesafe sınırı)
-/// artı hastane erişimi için pay (derece).
+/// Road query box of the earthquake: same as for critical facilities (distance
+/// limit of the model) plus a margin for hospital access (degrees).
 pub const ACCESS_MARGIN_DEG: f64 = 0.5;
 
 #[cfg(test)]
@@ -875,7 +885,7 @@ mod tests {
     }
 
     fn zstd_store(b: &[u8]) -> io::Result<Vec<u8>> {
-        // Test: ruzstd ile sıkıştırılmamış çerçeve.
+        // Test: uncompressed frame with ruzstd.
         let mut out = Vec::new();
         ruzstd::encoding::compress(
             b,
@@ -902,16 +912,15 @@ mod tests {
         let got = f.query(32.0, 39.0, 34.0, 41.0).unwrap();
         assert_eq!(got.len(), 2);
         assert!(got.contains(&edges[0]) && got.contains(&edges[1]));
-        // 180° meridyeni aşan kutu.
+        // Box crossing the 180° meridian.
         let got = f.query(179.0, -17.0, -179.0, -16.0).unwrap();
         assert_eq!(got, vec![edges[2].clone()]);
         assert!(f.query(10.0, 10.0, 11.0, 11.0).unwrap().is_empty());
     }
 
-    /// Hazus 4.2 SP3 Tablo 7-6 HWB28 orta hasar medyanı 1,0 g: medyanda %50;
-    /// β 0,6: SA = 1,0·e^0,6 ≈ 1,822 g'de Φ(1) ≈ 0,8413. Tablo 7-9 HTU1
-    /// medyan 0,8 g.
-    /// (normal_cdf yaklaşık erfc'den, hata ~1e−7.)
+    /// Hazus 4.2 SP3 Table 7-6 HWB28 moderate damage median 1.0 g: 50% at the
+    /// median; β 0.6: at SA = 1.0·e^0.6 ≈ 1.822 g Φ(1) ≈ 0.8413. Table 7-9 HTU1
+    /// median 0.8 g. (normal_cdf comes from an approximate erfc, error ~1e−7.)
     #[test]
     fn hazus_egrileri() {
         assert!((bridge_p_closed(1.0) - 0.5).abs() < 1e-6);
@@ -921,8 +930,9 @@ mod tests {
         assert!(bridge_p_closed(0.3) < 0.03);
     }
 
-    /// Kare ağ: A–B–C kısa yolu ve A–D–C uzun yolu; B–C kapanınca süre
-    /// uzun yola geçer; tek bağlantı kapanınca ulaşılamaz.
+    /// Square network: short path A–B–C and long path A–D–C; when B–C closes
+    /// the time switches to the long path; when the only connection closes it
+    /// is unreachable.
     #[test]
     fn erisim_kapali_kenarda_uzar() {
         let a = (30.0, 40.0);
@@ -949,18 +959,20 @@ mod tests {
         let full = access(&edges, &st, &[a], &[c, e]);
         let r3 = &full.origins;
         assert!(r3[1].unwrap().after_s.is_infinite());
-        // E ucu kopuk: C–E kenarının yarısı; toplam ağ önceden ulaşılabilir.
+        // End E is cut off: half of edge C–E; the total network is what was
+        // reachable before.
         assert!((full.km_cut - f64::from(edges[4].length_m) / 2000.0).abs() < 1e-9);
         let total: f64 = edges.iter().map(|e| f64::from(e.length_m) / 1000.0).sum();
         assert!((full.km_reachable - total).abs() < 1e-9);
-        // 5 km'den uzak nokta yola bağlanmaz.
+        // A point farther than 5 km is not snapped to a road.
         assert!(access(&edges, &st, &[a], &[(31.0, 41.0)]).origins[0].is_none());
     }
 
-    /// WC94 Tablo 2B doğrultu atımlı: M 7,8'de log AD = −6,32 + 0,90·7,8 =
-    /// 0,70 → 5,01 m; Hazus büyük yol orta hasar medyanı 0,61 m, dağılım
-    /// √(0,7² + 0,645²): Φ(2,24) ≈ 0,987. M 6,0: AD 0,12 m → büyük yolda
-    /// ≈ 0,044, şehir yolunda (0,30 m) ≈ 0,164 (bağımsız hesap, Python).
+    /// WC94 Table 2B strike-slip: at M 7.8 log AD = −6.32 + 0.90·7.8 = 0.70 →
+    /// 5.01 m; Hazus major road moderate damage median 0.61 m, dispersion
+    /// √(0.7² + 0.645²): Φ(2.24) ≈ 0.987. M 6.0: AD 0.12 m → ≈ 0.044 on a major
+    /// road, ≈ 0.164 on an urban road (0.30 m) (independent computation,
+    /// Python).
     #[test]
     fn fay_kesen_yol() {
         use crate::quake::FaultType;
@@ -971,11 +983,11 @@ mod tests {
         assert!((fault_crossing_p_closed(&e, ad, sd) - 0.986_577).abs() < 1e-5);
         let (ad6, sd6) = wc94_average_displacement(FaultType::StrikeSlip, 6.0);
         assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.044_015).abs() < 1e-5);
-        // Şehir yolu daha düşük eşikte (12 inç).
+        // An urban road has a lower threshold (12 inches).
         e.class = Class::Tertiary;
         assert!((fault_crossing_p_closed(&e, ad6, sd6) - 0.164_154).abs() < 1e-5);
-        // Tünel (Hazus 4.2 SP3 Tablo 7-9 HTU1: orta 12 inç, β 0,5):
-        // √(0,5² + 0,645²); M 7,8 Φ(3,43) ≈ 0,99970, M 6,0 ≈ 0,12710 (Python).
+        // Tunnel (Hazus 4.2 SP3 Table 7-9 HTU1: moderate 12 inches, β 0.5):
+        // √(0.5² + 0.645²); M 7.8 Φ(3.43) ≈ 0.99970, M 6.0 ≈ 0.12710 (Python).
         e.flags |= FLAG_TUNNEL;
         assert!(e.is_tunnel());
         assert!((fault_crossing_p_closed(&e, ad, sd) - 0.999_700).abs() < 1e-5);

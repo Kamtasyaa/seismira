@@ -1,14 +1,16 @@
-//! Tek serbestlik dereceli sönümlü salınıcının tepkisi ve tepki spektrumu.
+//! Response of a damped single-degree-of-freedom oscillator and the response
+//! spectrum.
 //!
-//! Kaynak: Nigam, N.C. & Jennings, P.C. (1969), "Calculation of response
+//! Source: Nigam, N.C. & Jennings, P.C. (1969), "Calculation of response
 //! spectra from strong-motion earthquake records", BSSA 59(2), 909–922
-//! (CaltechAUTHORS 4v0yw-dax32, data/raw/refs/synthetic/; birincil metinden
-//! okundu 2026-11-26). Taban ivmesi parça parça doğrusal kabul edilir; her
-//! adımda kesin çözüm (Eş. 4–6): x_{i+1} = A x_i + B a_i, x = (yer
-//! değiştirme, hız), a_i = (a_i, a_{i+1}); A ve B Eş. 6d–6e. Mutlak ivme
-//! Eş. 7: z̈ = −(2βω ẋ + ω² x). Spektral ivme Sa = max |z̈| (Eş. 8c).
+//! (CaltechAUTHORS 4v0yw-dax32, data/raw/refs/synthetic/; read from the primary
+//! text 2026-11-26). The base acceleration is taken as piecewise linear; exact
+//! solution at each step (Eqs. 4–6): x_{i+1} = A x_i + B a_i, x =
+//! (displacement, velocity), a_i = (a_i, a_{i+1}); A and B from Eqs. 6d–6e.
+//! Absolute acceleration Eq. 7: z̈ = −(2βω ẋ + ω² x). Spectral acceleration Sa
+//! = max |z̈| (Eq. 8c).
 
-/// Eş. 6d–6e katsayıları (β sönüm oranı, ω doğal frekans, Δt adım).
+/// Coefficients of Eqs. 6d–6e (β damping ratio, ω natural frequency, Δt step).
 fn coeffs(beta: f64, w: f64, dt: f64) -> ([[f64; 2]; 2], [[f64; 2]; 2]) {
     let wd = w * (1.0 - beta * beta).sqrt();
     let e = (-beta * w * dt).exp();
@@ -28,8 +30,9 @@ fn coeffs(beta: f64, w: f64, dt: f64) -> ([[f64; 2]; 2], [[f64; 2]; 2]) {
     ([[a11, a12], [a21, a22]], [[b11, b12], [b21, b22]])
 }
 
-/// Mutlak ivme spektrumu (taban ivmesiyle aynı birim), `periods` (s) için,
-/// sönüm oranı `beta` (ör. 0,05). `acc`: sabit `dt` aralıklı taban ivmesi.
+/// Absolute acceleration spectrum (in the unit of the base acceleration) for
+/// `periods` (s) and damping ratio `beta` (e.g. 0.05). `acc`: base acceleration
+/// at a constant interval `dt`.
 pub fn spectral_acceleration(acc: &[f64], dt: f64, periods: &[f64], beta: f64) -> Vec<f64> {
     periods
         .iter()
@@ -55,9 +58,9 @@ pub fn spectral_acceleration(acc: &[f64], dt: f64, periods: &[f64], beta: f64) -
 mod tests {
     use super::*;
 
-    /// Rezonansta harmonik taban ivmesi A sin(ωt): kararlı durumda göreli
-    /// yer değiştirme genliği A / (2βω²) → mutlak ivme genliği
-    /// ≈ A·√(1 + 4β²) / (2β) (β = 0,05 → 10,05 A). Uzun kayıtta yakınsar.
+    /// Harmonic base acceleration A sin(ωt) at resonance: steady-state relative
+    /// displacement amplitude A / (2βω²) → absolute acceleration amplitude ≈
+    /// A·√(1 + 4β²) / (2β) (β = 0.05 → 10.05 A). Converges for a long record.
     #[test]
     fn rezonans() {
         let (t, beta, dt) = (1.0, 0.05, 0.005);
@@ -70,8 +73,8 @@ mod tests {
         assert!((sa / want - 1.0).abs() < 0.01, "{sa} {want}");
     }
 
-    /// Çok kısa periyotta (rijit salınıcı) Sa ≈ en büyük taban ivmesi; çok
-    /// uzun periyotta Sa → 0 (statik değil, yalnızca küçük).
+    /// At a very short period (rigid oscillator) Sa ≈ peak base acceleration;
+    /// at a very long period Sa → 0 (not static, just small).
     #[test]
     fn uclar() {
         let dt = 0.01;

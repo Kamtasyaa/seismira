@@ -1,35 +1,37 @@
-//! Yatay bileşen tanımları arasında dönüşüm (PGV).
+//! Conversion between definitions of the horizontal component (PGV).
 //!
-//! GMPE'ler RotD50 verir; şiddet dönüşümleri başka tanımlar bekler:
-//! - JMA aletsel şiddeti (Midorikawa vd. 1999): iki yatay bileşenin
-//!   vektörel bileşkesinin tepesi = RotD100.
-//! - MMI (Worden vd. 2012): iki yatay bileşenin büyüğü (USGS ShakeMap
-//!   uzlaşımı; ShakeMap GMPE çıktısını bu tanıma çevirip dönüştürür).
+//! The GMPEs give RotD50; the intensity conversions expect other definitions:
+//! - JMA instrumental intensity (Midorikawa et al. 1999): peak of the vector
+//!   resultant of the two horizontal components = RotD100.
+//! - MMI (Worden et al. 2012): the larger of the two horizontal components
+//!   (USGS ShakeMap convention; ShakeMap converts the GMPE output to this
+//!   definition first).
 //!
 //! Model: Boore, D. M. & Kishida, T. (2017). Relations between some
-//! horizontal-component ground-motion intensity measures used in practice.
-//! BSSA 107(1), 334-343, doi:10.1785/0120160250.
+//! horizontal-component ground-motion intensity measures used in practice. BSSA
+//! 107(1), 334-343, doi:10.1785/0120160250.
 //!
 //! ```text
 //! ln(Y_a / Y_b) = c0 + r1·ln(Rrup / 50) + m1·(M − 5.5) + m2·(M − 5.5)²
 //! ```
-//! Rrup 0,01–400 km ve M 2–9 aralığına çekilir (veri aralığı).
+//! Clamped to Rrup 0.01–400 km and M 2–9 (data range).
 //!
-//! Katsayılar: makaleye erişilemedi (yazar sitesinin sertifikası süresi
-//! dolmuş); USGS ShakeMap'in (kamu malı / CC0) `shakelib/conversions/imc`
-//! modülündeki makale veri dosyalarından alındı (2026-11-15), PGV satırı
-//! (`per = −1`), ShakeMap'in kullandığı "smooth" sütunları (PGV için ham
-//! değerlerle aynı): `nga-w2.lmR1M2_D100D50…csv` ve `…_LargerD50…csv`.
-//! Formül ve kırpma sınırları aynı modülden (`boore_kishida_2017.py`).
+//! Coefficients: the paper could not be accessed (the certificate of the
+//! author's site has expired); they were taken from the paper's data files in
+//! USGS ShakeMap's (public domain / CC0) `shakelib/conversions/imc` module
+//! (2026-11-15), PGV row (`per = −1`), the "smooth" columns used by ShakeMap
+//! (for PGV the same as the raw values): `nga-w2.lmR1M2_D100D50…csv` and
+//! `…_LargerD50…csv`. The formula and the clamping limits are from the same
+//! module (`boore_kishida_2017.py`).
 
-/// Bir oran modelinin katsayıları.
+/// Coefficients of a ratio model.
 #[derive(Clone, Copy, Debug)]
 struct Coeffs {
     c0: f64,
     r1: f64,
     m1: f64,
     m2: f64,
-    /// Oranın ln standart sapması (kayıttan kayda saçılım).
+    /// ln standard deviation of the ratio (record-to-record scatter).
     sigma: f64,
 }
 
@@ -42,7 +44,7 @@ const D100_D50_PGV: Coeffs = Coeffs {
     sigma: 0.0855527068392153,
 };
 
-/// İki yatay bileşenin büyüğü / RotD50, PGV.
+/// Larger of the two horizontal components / RotD50, PGV.
 const LARGER_D50_PGV: Coeffs = Coeffs {
     c0: 0.124576699819479,
     r1: -0.010187072147666,
@@ -62,13 +64,13 @@ pub fn ln_rotd100_per_rotd50_pgv(mw: f64, rrup_km: f64) -> f64 {
     ln_ratio(&D100_D50_PGV, mw, rrup_km)
 }
 
-/// ln(büyük bileşen / RotD50), PGV.
+/// ln(larger component / RotD50), PGV.
 pub fn ln_larger_per_rotd50_pgv(mw: f64, rrup_km: f64) -> f64 {
     ln_ratio(&LARGER_D50_PGV, mw, rrup_km)
 }
 
-/// Dönüşümün eklediği ln standart sapması (GMPE σ'sıyla karesel toplanır;
-/// ShakeMap `convertSigmasOnce` ile aynı kural).
+/// ln standard deviation added by the conversion (summed in quadrature with the
+/// GMPE σ; the same rule as ShakeMap's `convertSigmasOnce`).
 pub const SIGMA_ROTD100_PGV: f64 = D100_D50_PGV.sigma;
 pub const SIGMA_LARGER_PGV: f64 = LARGER_D50_PGV.sigma;
 
@@ -76,10 +78,11 @@ pub const SIGMA_LARGER_PGV: f64 = LARGER_D50_PGV.sigma;
 mod tests {
     use super::*;
 
-    /// Referans: aynı CSV satırlarından bağımsız (Python) hesap, 2026-11-15.
+    /// Reference: independent (Python) computation from the same CSV rows,
+    /// 2026-11-15.
     #[test]
     fn boore_kishida_oranlari() {
-        // (Mw, Rrup, RotD100/RotD50, büyük/RotD50)
+        // (Mw, Rrup, RotD100/RotD50, larger/RotD50)
         for (m, r, d100, larger) in [
             (5.5, 50.0, 1.2272, 1.1327),
             (6.5, 20.0, 1.2413, 1.1438),
@@ -93,7 +96,7 @@ mod tests {
             assert!((a - d100).abs() < 6e-5, "M{m} R{r}: {a}");
             assert!((b - larger).abs() < 6e-5, "M{m} R{r}: {b}");
         }
-        // Merkez noktada (M 5.5, 50 km) oran exp(c0).
+        // At the central point (M 5.5, 50 km) the ratio is exp(c0).
         assert_eq!(ln_rotd100_per_rotd50_pgv(5.5, 50.0), D100_D50_PGV.c0);
     }
 
@@ -107,7 +110,7 @@ mod tests {
             ln_larger_per_rotd50_pgv(1.0, 0.0),
             ln_larger_per_rotd50_pgv(2.0, 0.01)
         );
-        // RotD100 ≥ büyük bileşen ≥ RotD50 (tanım gereği).
+        // RotD100 ≥ larger component ≥ RotD50 (by definition).
         for (m, r) in [(4.0, 5.0), (6.0, 60.0), (8.5, 300.0)] {
             let (a, b) = (
                 ln_rotd100_per_rotd50_pgv(m, r),

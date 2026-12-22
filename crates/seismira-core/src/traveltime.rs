@@ -1,16 +1,16 @@
-//! ak135 ilk P / ilk S varış süreleri (CLAUDE.md Bölüm 7.2).
+//! ak135 first P / first S arrival times (CLAUDE.md Section 7.2).
 //!
 //! Model: ak135 (Kennett, Engdahl & Buland 1995, "Constraints on seismic
-//! velocities in the Earth from traveltimes", GJI 122, 108-124). Tablo
-//! ObsPy TauP ile çevrimdışı üretilir (scripts/gen_traveltime.py); burada
-//! yalnızca okunur ve çift doğrusal ara değerle sorgulanır.
+//! velocities in the Earth from traveltimes", GJI 122, 108-124). The table is
+//! produced offline with ObsPy TauP (scripts/gen_traveltime.py); here it is
+//! only read and queried with bilinear interpolation.
 //!
-//! Dosya biçimi (`.ttt`, little-endian):
+//! File format (`.ttt`, little-endian):
 //! ```text
-//! "STTT"  u32 sürüm  u32 n_mesafe  u32 n_derinlik
-//! f32 × n_mesafe (derece)  f32 × n_derinlik (km)
-//! f32 × n_derinlik × n_mesafe  ilk P (s), satır = derinlik
-//! f32 × n_derinlik × n_mesafe  ilk S (s)
+//! "STTT"  u32 version  u32 n_distance  u32 n_depth
+//! f32 × n_distance (degrees)  f32 × n_depth (km)
+//! f32 × n_depth × n_distance  first P (s), row = depth
+//! f32 × n_depth × n_distance  first S (s)
 //! ```
 
 use std::io::{self, Read};
@@ -61,8 +61,8 @@ impl TravelTimes {
         Ok(Self { dist, depth, p, s })
     }
 
-    /// Tablonun mesafe sınırı (derece). Ötesinde halka çizilmez (P gölge
-    /// bölgesi, Bölüm 7.2).
+    /// Distance limit of the table (degrees). No ring is drawn beyond it (P
+    /// shadow zone, Section 7.2).
     pub fn max_distance(&self) -> f64 {
         f64::from(*self.dist.last().expect("en az 2 nokta"))
     }
@@ -78,8 +78,8 @@ impl TravelTimes {
         }
     }
 
-    /// İlk varış süresi (s). Tablo dışındaysa `None` (sessiz ekstrapolasyon
-    /// yok).
+    /// First arrival time (s). `None` outside the table (no silent
+    /// extrapolation).
     pub fn time(&self, phase: Phase, depth_km: f64, dist_deg: f64) -> Option<f64> {
         let (i, fi) = locate(&self.depth, depth_km)?;
         let (j, fj) = locate(&self.dist, dist_deg)?;
@@ -91,14 +91,15 @@ impl TravelTimes {
         Some(top * (1.0 - fi) + bottom * fi)
     }
 
-    /// Sabit bir odak derinliği için mesafeye göre varış eğrisi; halka
-    /// yarıçapının ters aramasında kullanılır.
+    /// Arrival curve by distance for a fixed hypocentre depth; used in the
+    /// inverse search for the ring radius.
     pub fn curve(&self, phase: Phase, depth_km: f64) -> Option<Curve> {
         let mut times = Vec::with_capacity(self.dist.len());
         for &d in &self.dist {
             times.push(self.time(phase, depth_km, f64::from(d))?);
         }
-        // İlk varış mesafeyle azalmaz; ara değer gürültüsüne karşı garanti.
+        // The first arrival does not decrease with distance; a guarantee
+        // against interpolation noise.
         for k in 1..times.len() {
             times[k] = times[k].max(times[k - 1]);
         }
@@ -109,26 +110,26 @@ impl TravelTimes {
     }
 }
 
-/// Bir derinlik için t(Δ) eğrisi.
+/// t(Δ) curve for one depth.
 #[derive(Clone, Debug)]
 pub struct Curve {
     dist: Vec<f64>,
     times: Vec<f64>,
 }
 
-/// t anında dalga cephesinin konumu.
+/// Position of the wavefront at time t.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Front {
-    /// Dalga henüz yüzeye ulaşmadı (derin deprem, Bölüm 7.2).
+    /// The wave has not reached the surface yet (deep earthquake, Section 7.2).
     NotYet,
-    /// Yüzeydeki cephe bu episantr açısında (derece).
+    /// The front on the surface is at this epicentral angle (degrees).
     At(f64),
-    /// Cephe tablonun sınırını geçti; halka çizilmez.
+    /// The front has passed the table limit; no ring is drawn.
     Beyond,
 }
 
 impl Curve {
-    /// Varışın yüzeye ilk çıktığı an (episantrda, s).
+    /// Moment the arrival first emerges at the surface (at the epicentre, s).
     pub fn first_time(&self) -> f64 {
         self.times[0]
     }
@@ -137,7 +138,7 @@ impl Curve {
         *self.times.last().expect("boş değil")
     }
 
-    /// t anındaki cephe: t(Δ) = t denkleminin ters çözümü (doğrusal ara değer).
+    /// Front at time t: inverse solution of t(Δ) = t (linear interpolation).
     pub fn front(&self, t: f64) -> Front {
         if t < self.times[0] {
             return Front::NotYet;
@@ -145,7 +146,7 @@ impl Curve {
         if t > self.last_time() {
             return Front::Beyond;
         }
-        // times[k] > t olan ilk k.
+        // The first k with times[k] > t.
         let k = self.times.partition_point(|&x| x <= t);
         if k == 0 {
             return Front::At(self.dist[0]);
@@ -159,7 +160,8 @@ impl Curve {
     }
 }
 
-/// Eksende değerin yeri: (alt indeks, kesir). Aralık dışıysa `None`.
+/// Location of a value on the axis: (lower index, fraction). `None` if out of
+/// range.
 fn locate(axis: &[f32], v: f64) -> Option<(usize, f64)> {
     let first = f64::from(axis[0]);
     let last = f64::from(*axis.last()?);
@@ -198,8 +200,9 @@ mod tests {
         TravelTimes::load(&Path::new(DIR).join("ak135.ttt")).expect("tablo")
     }
 
-    /// Bölüm 14 kabul ölçütü: referans ak135 (TauP) değerinden sapma < 1 s.
-    /// Kontrol noktaları ızgaraya denk gelmeyen rastgele noktalardır.
+    /// Section 14 acceptance criterion: deviation from the reference ak135
+    /// (TauP) value < 1 s. The check points are random points that do not
+    /// coincide with the grid.
     #[test]
     fn taup_referansina_gore_hata_1_saniyeden_az() {
         let tt = table();
@@ -234,8 +237,9 @@ mod tests {
                 for &d in &[0.3, 5.0, 25.0, 77.7, 99.0] {
                     let t = tt.time(phase, h, d).unwrap();
                     match c.front(t) {
-                        // Ters arama, t'ye ulaşılan ilk mesafeyi verir;
-                        // aynı mesafeye geri dönmeli (düz bölge yoksa).
+                        // The inverse search gives the first distance at which
+                        // t is reached; it must return the same distance (if
+                        // there is no flat region).
                         Front::At(d2) => assert!((d2 - d).abs() < 0.05, "{h} {phase:?} {d} {d2}"),
                         f => panic!("{h} {phase:?} {d}: {f:?}"),
                     }
@@ -248,10 +252,10 @@ mod tests {
     fn derin_depremde_dalga_gecikmeli_yuzeye_cikar() {
         let tt = table();
         let c = tt.curve(Phase::P, 600.0).unwrap();
-        assert!(c.first_time() > 60.0); // 600 km'yi P ile aşmak ~1 dakikadan uzun
+        assert!(c.first_time() > 60.0); // crossing 600 km with P takes longer than ~1 minute
         assert_eq!(c.front(1.0), Front::NotYet);
         assert_eq!(c.front(1e5), Front::Beyond);
-        // Yüzey kaynağında ilk an 0 s'dir.
+        // For a surface source the first moment is 0 s.
         assert_eq!(tt.curve(Phase::S, 0.0).unwrap().first_time(), 0.0);
     }
 }

@@ -1,7 +1,7 @@
-//! Deprem simülasyon çekirdeği.
+//! Earthquake simulation core.
 //!
-//! Bu crate arayüzden tamamen bağımsızdır: egui, eframe, wgpu veya
-//! herhangi bir pencere / çizim kütüphanesine bağımlılık EKLENMEZ.
+//! This crate is fully independent of the user interface: NO dependency on
+//! egui, eframe, wgpu or any other windowing / drawing library may be added.
 
 pub mod batch;
 pub mod cities;
@@ -42,7 +42,7 @@ pub mod tsunami;
 pub mod vulnerability;
 pub mod warning;
 
-/// Çekirdek sürümü (Cargo.toml'dan).
+/// Core version (from Cargo.toml).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[cfg(test)]

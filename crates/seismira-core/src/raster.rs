@@ -1,26 +1,26 @@
-//! Döşemeli, kuantalanmış coğrafi raster biçimi (`.sras`).
+//! Tiled, quantized geographic raster format (`.sras`).
 //!
-//! Enlem-boylam ızgarası (eşit açılı), her hücre bir `u8` kod. Kodlar
-//! `0..n_degerli` aralığında katmanın değer aralığına (doğrusal ya da
-//! logaritmik) eşlenir; kalan kodlar katmana özel "özel değerler"dir
-//! (ör. Vs30'da okyanus, göl). Raster `tile × tile` döşemelere bölünür ve
-//! her döşeme ayrı bir zstd çerçevesi olarak saklanır; tamamı aynı koddan
-//! oluşan döşeme (ör. açık deniz) hiç yazılmaz, yalnızca dizinde kodu tutulur.
-//! Böylece uygulama dosyanın tamamını belleğe almadan yalnızca ilgili
-//! bölgenin döşemelerini açar.
+//! Latitude-longitude grid (equal angle), one `u8` code per cell. Codes in
+//! `0..n_valid` map to the layer's value range (linear or logarithmic); the
+//! remaining codes are layer-specific "special values" (e.g. ocean and lake in
+//! Vs30). The raster is divided into `tile × tile` tiles and each tile is
+//! stored as a separate zstd frame; a tile consisting of a single code (e.g.
+//! open sea) is not written at all, only its code is kept in the index. The
+//! application can thus decompress only the tiles of the relevant region
+//! without loading the whole file into memory.
 //!
-//! Biçim (little-endian):
+//! Format (little-endian):
 //! ```text
-//! "SRAS"  u32 sürüm
-//! f64 batı  f64 kuzey  f64 hücre (derece)
-//! u32 genişlik  u32 yükseklik  u32 döşeme  u32 katman sayısı
-//! her katman: u8 ölçek (0 doğrusal, 1 log), u8 n_degerli, 2 bayt boşluk,
-//!             f32 alt, f32 üst, u32 ad uzunluğu, ad (UTF-8, 4'e tamamlanır)
-//! dizin: katman → döşeme satırı → döşeme sütunu sırasıyla,
-//!        her giriş u64 konum, u32 uzunluk, u8 dolgu kodu, 3 bayt boşluk
-//!        (uzunluk 0 ise döşemenin tamamı dolgu kodudur)
-//! döşeme verisi: zstd çerçeveleri, her biri tile × tile bayt (kenar
-//!        döşemeleri de tam boyutta, taşan kısım dolgu)
+//! "SRAS"  u32 version
+//! f64 west  f64 north  f64 cell (degrees)
+//! u32 width  u32 height  u32 tile  u32 layer count
+//! per layer: u8 scale (0 linear, 1 log), u8 n_valid, 2 bytes padding,
+//!            f32 lower, f32 upper, u32 name length, name (UTF-8, padded to 4)
+//! index: in the order layer → tile row → tile column,
+//!        each entry u64 position, u32 length, u8 fill code, 3 bytes padding
+//!        (if the length is 0 the whole tile is the fill code)
+//! tile data: zstd frames, each tile × tile bytes (edge tiles are full size
+//!        too, the overflow is fill)
 //! ```
 
 use std::collections::HashMap;
@@ -38,19 +38,20 @@ pub enum Scale {
     Log = 1,
 }
 
-/// Bir katmanın kod → değer eşlemesi.
+/// Code → value mapping of a layer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayerInfo {
     pub name: String,
     pub scale: Scale,
-    /// `0..n_valid` kodları değerdir; `n_valid..=255` özel kodlardır.
+    /// Codes `0..n_valid` are values; `n_valid..=255` are special codes.
     pub n_valid: u8,
     pub lo: f32,
     pub hi: f32,
 }
 
 impl LayerInfo {
-    /// Değeri en yakın koda çevirir; aralık dışı değerler uca kırpılır.
+    /// Converts a value to the nearest code; out-of-range values are clamped to
+    /// the ends.
     pub fn quantize(&self, v: f32) -> u8 {
         let n = f32::from(self.n_valid - 1);
         let t = match self.scale {
@@ -60,7 +61,7 @@ impl LayerInfo {
         (t.clamp(0.0, 1.0) * n).round() as u8
     }
 
-    /// Kodu değere çevirir; özel kodlarda `None`.
+    /// Converts a code to a value; `None` for special codes.
     pub fn value(&self, code: u8) -> Option<f32> {
         if code >= self.n_valid {
             return None;
@@ -73,9 +74,9 @@ impl LayerInfo {
     }
 }
 
-/// Izgara geometrisi. `west`/`north` sol üst köşenin KENARIDIR (hücre
-/// merkezi değil); hücre (sütun, satır) `west + sütun·cell` ile
-/// `west + (sütun+1)·cell` arasını kaplar.
+/// Grid geometry. `west`/`north` is the EDGE of the top-left corner (not the
+/// cell centre); cell (column, row) spans from `west + column·cell` to `west +
+/// (column+1)·cell`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
     pub west: f64,
@@ -95,12 +96,12 @@ impl Grid {
         self.height.div_ceil(self.tile)
     }
 
-    /// Izgara boylamda tüm dünyayı kaplıyor mu (yatay sarma)?
+    /// Does the grid cover the whole world in longitude (horizontal wrap)?
     pub fn wraps(&self) -> bool {
         (f64::from(self.width) * self.cell - 360.0).abs() < self.cell * 0.5
     }
 
-    /// Noktanın hücresi (sütun, satır); ızgara dışındaysa `None`.
+    /// Cell of a point (column, row); `None` if outside the grid.
     pub fn cell_of(&self, lon: f64, lat: f64) -> Option<(u32, u32)> {
         let mut dx = lon - self.west;
         if self.wraps() {
@@ -114,17 +115,17 @@ impl Grid {
     }
 }
 
-/// Yazmaya hazır döşeme.
+/// A tile ready to be written.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Encoded {
-    /// Tamamı aynı kod; dosyaya yazılmaz.
+    /// All the same code; not written to the file.
     Fill(u8),
-    /// zstd çerçevesi (açılınca tile² bayt).
+    /// zstd frame (tile² bytes when decompressed).
     Zstd(Vec<u8>),
 }
 
-/// Döşemeyi (tile² kod) kodlar. `compress` bir zstd çerçevesi üretmelidir
-/// (veri aracı C zstd kullanır, çekirdek yalnızca çözer).
+/// Encodes a tile (tile² codes). `compress` must produce a zstd frame (the data
+/// tool uses C zstd, the core only decompresses).
 pub fn encode(
     codes: &[u8],
     compress: impl FnOnce(&[u8]) -> io::Result<Vec<u8>>,
@@ -135,7 +136,7 @@ pub fn encode(
     }
 }
 
-/// Yazma: `tiles[katman][ty * tiles_x + tx]`.
+/// Writing: `tiles[layer][ty * tiles_x + tx]`.
 pub fn write(
     w: &mut impl Write,
     grid: &Grid,
@@ -197,9 +198,9 @@ pub fn write(
     Ok(())
 }
 
-/// Okuyucu. `B` dosyanın tamamı (ör. memmap) ya da test için bir `Vec`.
-/// Açılan döşemeler sınırlı bir önbellekte tutulur; iş parçacıkları
-/// arasında paylaşılabilir.
+/// Reader. `B` is the whole file (e.g. a memmap) or a `Vec` for tests.
+/// Decompressed tiles are kept in a bounded cache; it can be shared between
+/// threads.
 pub struct Raster<B> {
     bytes: B,
     pub grid: Grid,
@@ -211,7 +212,7 @@ pub struct Raster<B> {
 
 #[derive(Clone)]
 pub enum Tile {
-    /// Tamamı aynı kod.
+    /// All the same code.
     Fill(u8),
     Data(Arc<[u8]>),
 }
@@ -284,7 +285,7 @@ impl<B: AsRef<[u8]>> Raster<B> {
             layers,
             index_start,
             cache: Mutex::new(HashMap::new()),
-            // 240² bayt × 512 ≈ 30 MB
+            // 240² bytes × 512 ≈ 30 MB
             cache_cap: 512,
         })
     }
@@ -293,7 +294,7 @@ impl<B: AsRef<[u8]>> Raster<B> {
         self.layers.iter().position(|l| l.name == name)
     }
 
-    /// Döşemeyi açar (önbellekten ya da zstd çözerek).
+    /// Opens a tile (from the cache or by decompressing zstd).
     pub fn tile(&self, layer: usize, tx: u32, ty: u32) -> io::Result<Tile> {
         let n = u64::from(self.grid.tiles_x() * self.grid.tiles_y());
         let key = layer as u64 * n + u64::from(ty * self.grid.tiles_x() + tx);
@@ -320,10 +321,10 @@ impl<B: AsRef<[u8]>> Raster<B> {
         Ok(Tile::Data(data))
     }
 
-    /// Dikdörtgen pencere: sol üst hücre (`col0`, `row0`), `w × h` hücre,
-    /// satır satır kodlar. Izgara yatayda sarıyorsa sütunlar sarılır;
-    /// ızgara dışındaki hücreler `outside` kodunu alır. Her döşeme bir kez
-    /// açılır (nokta nokta okumaktan çok daha hızlı).
+    /// Rectangular window: top-left cell (`col0`, `row0`), `w × h` cells, codes
+    /// row by row. If the grid wraps horizontally the columns wrap too; cells
+    /// outside the grid get the `outside` code. Each tile is opened once (much
+    /// faster than reading point by point).
     pub fn window(
         &self,
         layer: usize,
@@ -337,7 +338,7 @@ impl<B: AsRef<[u8]>> Raster<B> {
         let t = i64::from(g.tile);
         let (gw, gh) = (i64::from(g.width), i64::from(g.height));
         let mut out = vec![outside; w as usize * h as usize];
-        // Sütun → kaynak sütun (sarma / dışarı).
+        // Column → source column (wrap / outside).
         let src_col = |c: i64| -> Option<i64> {
             if g.wraps() {
                 Some(c.rem_euclid(gw))
@@ -365,7 +366,7 @@ impl<B: AsRef<[u8]>> Raster<B> {
         Ok(out)
     }
 
-    /// Noktadaki kod (en yakın hücre); ızgara dışındaysa `None`.
+    /// Code at a point (nearest cell); `None` if outside the grid.
     pub fn code_at(&self, layer: usize, lon: f64, lat: f64) -> io::Result<Option<u8>> {
         let Some((col, row)) = self.grid.cell_of(lon, lat) else {
             return Ok(None);
@@ -493,7 +494,7 @@ mod tests {
 
     #[test]
     fn yaz_oku_gidis_donus() {
-        // 5×3 ızgara, döşeme 2 → 3×2 döşeme; kenar döşemeleri dolgulu.
+        // 5×3 grid, tile 2 → 3×2 tiles; the edge tiles are padded.
         let grid = Grid {
             west: 10.0,
             north: 50.0,
@@ -518,7 +519,8 @@ mod tests {
                 tiles.push(t);
             }
         }
-        // İkinci katman: tamamen tek kod (yazılmaz, dizinde dolgu).
+        // Second layer: a single code throughout (not written, fill in the
+        // index).
         let fill = vec![vec![7u8; 4]; tiles.len()];
         let layers = [
             vs30_layer(),
@@ -546,7 +548,7 @@ mod tests {
             }
         }
         assert_eq!(r.code_at(0, 9.9, 49.0).unwrap(), None);
-        // Pencere: ızgaradan taşan kısım `outside`.
+        // Window: the part beyond the grid is `outside`.
         let win = r.window(0, 3, 1, 3, 3, 99).unwrap();
         assert_eq!(
             win,

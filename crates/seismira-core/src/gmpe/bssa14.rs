@@ -1,47 +1,48 @@
-//! Boore, Stewart, Seyhan & Atkinson (2014) NGA-West2 modeli, sığ kabuk.
+//! Boore, Stewart, Seyhan & Atkinson (2014) NGA-West2 model, shallow crust.
 //!
-//! Künye: Boore, D.M., Stewart, J.P., Seyhan, E. & Atkinson, G.M. (2014).
-//! NGA-West2 equations for predicting PGA, PGV, and 5% damped PSA for
-//! shallow crustal earthquakes. Earthquake Spectra 30(3), 1057–1085.
+//! Reference: Boore, D.M., Stewart, J.P., Seyhan, E. & Atkinson, G.M. (2014).
+//! NGA-West2 equations for predicting PGA, PGV, and 5% damped PSA for shallow
+//! crustal earthquakes. Earthquake Spectra 30(3), 1057–1085.
 //! doi:10.1193/070113EQS184M
 //!
-//! Denklemler: PEER Report 2013/05 (aynı yazarlar, açık erişim; SHA256
-//! c22c5ac1…), Eş. 3.1–3.11 (ortalama) ve 4.11–4.14 (standart sapma).
-//! Katsayılar: USGS nshmp-lib `BSSA14.csv` (CC0; dergi sürümünün tablosu),
-//! bkz. `bssa14.csv` başlığı. pygmm 0.9.1 ile karşılaştırılarak test edilir
+//! Equations: PEER Report 2013/05 (same authors, open access; SHA256
+//! c22c5ac1…), Eqs. 3.1–3.11 (mean) and 4.11–4.14 (standard deviation).
+//! Coefficients: USGS nshmp-lib `BSSA14.csv` (CC0; the table of the journal
+//! version), see the header of `bssa14.csv`. Tested against pygmm 0.9.1
 //! (`data/test/bssa14_ref.csv`).
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: RotD50.
-//! - Bölgesel anelastik düzeltme Δc3 (Eş. 3.7): "global/CATW" (Kaliforniya,
-//!   Tayvan ve diğer her yer), "China/Turkey", "Italy/Japan" sütunları.
-//! - Havza terimi yok (δz1 = 0; rapor bu varsayılanı öneriyor, s. 19).
-//! - Geçerlilik (rapor özeti, s. iii): Mw 3–8.5 doğrultu atımlı ve ters,
-//!   3–7 normal; mesafe ≤ 400 km; Vs30 150–1500 m/s. Sınır dışı `None`.
+//! Scope and choices:
+//! - Component: RotD50.
+//! - Regional anelastic adjustment Δc3 (Eq. 3.7): columns "global/CATW"
+//!   (California, Taiwan and everywhere else), "China/Turkey", "Italy/Japan".
+//! - No basin term (δz1 = 0; the report recommends this default, p. 19).
+//! - Validity (report abstract, p. iii): Mw 3–8.5 strike-slip and reverse, 3–7
+//!   normal; distance ≤ 400 km; Vs30 150–1500 m/s. Outside the limits `None`.
 
 use super::{CrustRegion, Imt, LnMotion};
 use crate::quake::FaultType;
 use std::sync::LazyLock;
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fayın yüzey izdüşümüne en kısa yatay mesafe (km).
+    /// Shortest horizontal distance to the surface projection of the fault
+    /// (km).
     pub rjb: f64,
     pub fault: FaultType,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
     pub region: CrustRegion,
 }
 
-/// Modelin mesafe sınırı (km, Rjb), rapor özeti.
+/// Distance limit of the model (km, Rjb), report abstract.
 pub const MAX_RJB_KM: f64 = 400.0;
-/// Vs30 geçerlilik aralığı (m/s), uçlar dahil.
+/// Vs30 validity range (m/s), ends included.
 pub const VS30_MIN: f64 = 150.0;
 pub const VS30_MAX: f64 = 1500.0;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi?
+/// Is it within the published validity range of the model?
 pub fn in_range(i: &Input) -> bool {
     let mw_max = if i.fault == FaultType::Normal {
         7.0
@@ -55,7 +56,7 @@ pub fn in_range(i: &Input) -> bool {
 
 #[derive(Clone, Debug)]
 struct Coeffs {
-    period: Option<f64>, // None: PGA veya PGV satırı
+    period: Option<f64>, // None: PGA or PGV row
     e1: f64,
     e2: f64,
     e3: f64,
@@ -94,7 +95,7 @@ struct Coeffs {
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
@@ -177,7 +178,7 @@ fn parse(csv: &str) -> Table {
     }
 }
 
-/// Bölgenin Δc3 sütunu (Eş. 3.7; rapor Bölüm 4.4 ve tablo başlığı:
+/// Δc3 column of the region (Eq. 3.7; report Section 4.4 and table heading:
 /// "global/CATW", "China/Turkey", "Italy/Japan").
 fn dc3(c: &Coeffs, region: CrustRegion) -> f64 {
     match region {
@@ -187,10 +188,10 @@ fn dc3(c: &Coeffs, region: CrustRegion) -> f64 {
     }
 }
 
-/// Kaynak + yol terimi, zemin terimi olmadan: Eş. 3.3–3.5 ve 3.7.
+/// Source + path term, without the site term: Eqs. 3.3–3.5 and 3.7.
 fn ln_rock(c: &Coeffs, i: &Input) -> f64 {
     let m = i.mw;
-    // Eş. 3.5 (Tablo 3.1: tip belirtilmemiş kolu kullanılmaz).
+    // Eq. 3.5 (Table 3.1: the unspecified-type branch is not used).
     let mech = match i.fault {
         FaultType::StrikeSlip => c.e1,
         FaultType::Normal => c.e2,
@@ -201,24 +202,24 @@ fn ln_rock(c: &Coeffs, i: &Input) -> f64 {
     } else {
         mech + c.e6 * (m - c.mh)
     };
-    // Eş. 3.3, 3.4 ve 3.7.
+    // Eqs. 3.3, 3.4 and 3.7.
     let r = (i.rjb * i.rjb + c.h * c.h).sqrt();
     let fp =
         (c.c1 + c.c2 * (m - c.mref)) * (r / c.rref).ln() + (c.c3 + dc3(c, i.region)) * (r - c.rref);
     fe + fp
 }
 
-/// Tek bir katsayı satırıyla hesap. `pga_r`: referans kaya (Vs30 =
-/// 760 m/s) PGA'sı (g), Eş. 3.10 için.
+/// Computation with a single coefficient row. `pga_r`: PGA (g) on reference
+/// rock (Vs30 = 760 m/s), for Eq. 3.10.
 fn compute(c: &Coeffs, i: &Input, pga_r: f64) -> LnMotion {
-    // Eş. 3.9: doğrusal zemin terimi.
+    // Eq. 3.9: linear site term.
     let flin = c.c * (i.vs30.min(c.vc) / c.vref).ln();
-    // Eş. 3.10–3.11: doğrusal olmayan zemin terimi.
+    // Eqs. 3.10–3.11: nonlinear site term.
     let f2 = c.f4 * ((c.f5 * (i.vs30.min(760.0) - 360.0)).exp() - (c.f5 * (760.0 - 360.0)).exp());
     let fnl = c.f1 + f2 * ((pga_r + c.f3) / c.f3).ln();
     let mean = ln_rock(c, i) + flin + fnl;
 
-    // Eş. 4.11–4.14: standart sapmalar.
+    // Eqs. 4.11–4.14: standard deviations.
     let m = i.mw;
     let ramp = |a: f64, b: f64| {
         if m <= 4.5 {
@@ -248,16 +249,16 @@ fn compute(c: &Coeffs, i: &Input, pga_r: f64) -> LnMotion {
     }
 }
 
-/// BSSA14 tahmini. Model aralığı dışında `None` (sessiz ekstrapolasyon yok).
-/// Tabloda olmayan SA periyodu, komşu periyotlardan log-log ara değerle
-/// bulunur (Bölüm 7.4).
+/// BSSA14 prediction. `None` outside the model range (no silent extrapolation).
+/// An SA period not in the table is interpolated log-log from the neighbouring
+/// periods (Section 7.4).
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     if !in_range(input) {
         return None;
     }
     let t = &*TABLE;
-    // Referans kaya PGA'sı: Eş. 3.1, Vs30 = 760 m/s'de zemin terimi sıfır
-    // (Eş. 3.9'da ln(760/760) = 0, Eş. 3.11'de f2 = 0); bölge terimi dahil.
+    // Reference rock PGA: Eq. 3.1; at Vs30 = 760 m/s the site term is zero
+    // (ln(760/760) = 0 in Eq. 3.9, f2 = 0 in Eq. 3.11); regional term included.
     let pga_r = ln_rock(&t.pga, input).exp();
     match imt {
         Imt::Pga => Some(compute(&t.pga, input, pga_r)),
@@ -291,8 +292,8 @@ mod tests {
         }
     }
 
-    /// pygmm 0.9.1 ile karşılaştırma (scripts/gen_gmpe_ref.py): ortalama ve
-    /// standart sapma ln biriminde 0,01 içinde (≈ %1, CLAUDE.md Bölüm 14).
+    /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py): mean and standard
+    /// deviation within 0.01 in ln units (≈ 1%, CLAUDE.md Section 14).
     #[test]
     fn pygmm_ile_ayni() {
         let path = concat!(
@@ -332,8 +333,9 @@ mod tests {
         assert!(worst_sd < 0.01, "en büyük σ farkı {worst_sd}");
     }
 
-    /// Bölgesel Δc3 yalnızca uzak alanda etkili: Türkiye (yavaş sönüm) daha
-    /// güçlü, Japonya (hızlı sönüm) daha zayıf; R = Rref'te fark yok.
+    /// The regional Δc3 matters only in the far field: Türkiye (slow
+    /// attenuation) is stronger, Japan (fast attenuation) weaker; no difference
+    /// at R = Rref.
     #[test]
     fn bolgesel_sonum() {
         let base = Input {
@@ -362,7 +364,7 @@ mod tests {
             vs30: 400.0,
             region: CrustRegion::Global,
         };
-        assert!(predict(Imt::Pga, &i).is_none()); // normal fay Mw ≤ 7
+        assert!(predict(Imt::Pga, &i).is_none()); // normal fault Mw ≤ 7
         let ok = Input { mw: 7.0, ..i };
         assert!(predict(Imt::Pga, &ok).is_some());
         assert!(predict(Imt::Pga, &Input { rjb: 401.0, ..ok }).is_none());

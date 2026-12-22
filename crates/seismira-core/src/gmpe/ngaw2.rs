@@ -1,34 +1,33 @@
-//! Sığ kabuk için model ortalaması (mantık ağacı): varsayılan dört
-//! NGA-West2 modelinin eşit ağırlıklı ortalaması, ASK14, BSSA14, CB14, CY14
-//! (CLAUDE.md Bölüm 7.4 ve 15 "model ortalaması"; kullanıcı kararı
-//! 2026-11-24, gerekçe docs/dogrulama.md "dört NGA-West2 modeli").
-//! Kullanıcı ağırlıkları değiştirebilir ve Akkar, Sandıkkaya & Bommer
-//! (2014) Avrupa–Orta Doğu modelini ([`asb14`]) ekleyebilir ([`Weights`];
-//! varsayılan ağırlığı 0, yani varsayılan sonuçlar değişmez).
+//! Model average (logic tree) for shallow crust: by default the equally
+//! weighted average of the four NGA-West2 models, ASK14, BSSA14, CB14, CY14
+//! (CLAUDE.md Sections 7.4 and 15 on the model average; user decision
+//! 2026-11-24, rationale in docs/dogrulama.md on the four NGA-West2 models).
+//! The user can change the weights and add the Akkar, Sandıkkaya & Bommer
+//! (2014) Europe–Middle East model ([`asb14`]) ([`Weights`]; its default weight
+//! is 0, so the default results do not change).
 //!
-//! Modeller ln uzayında ağırlıklarla ortalanır (varsayılan eşit ağırlıklar
-//! SEÇİM; veriye göre ayarlanmadı). Ağırlıklar, o sahada geçerli olan
-//! modeller arasında yeniden normalleştirilir. Bölgesel düzeltmeler her
-//! modelin kendi tanımladığı bölgelerle ([`CrustRegion`]; ASB14'ün bölge
-//! terimi yok).
+//! The models are averaged in ln space with the weights (the default equal
+//! weights are a CHOICE; not tuned to data). The weights are renormalized among
+//! the models valid at the site. Regional adjustments use the regions each
+//! model defines ([`CrustRegion`]; ASB14 has no regional term).
 //!
-//! Standart sapma: karışım dağılımının varyansı,
-//! σ² = Σ wᵢ (σᵢ² + (μᵢ − μ̄)²); aynı biçimde τ² = Σ wᵢ (τᵢ² + (μᵢ − μ̄)²).
-//! Modeller arası fark (epistemik) tüm sahalarda ortak olduğu için olaylar
-//! arası (τ) kısma da eklenir. SEÇİM (kaynakta reçete yok); belirsizlik
-//! aralığını biraz genişletir.
+//! Standard deviation: variance of the mixture distribution, σ² = Σ wᵢ (σᵢ² +
+//! (μᵢ − μ̄)²); likewise τ² = Σ wᵢ (τᵢ² + (μᵢ − μ̄)²). The difference between
+//! models (epistemic) is common to all sites, so it is also added to the
+//! between-event part (τ). CHOICE (no recipe in the sources); it widens the
+//! uncertainty range slightly.
 //!
-//! Aralık: her model kendi yayımlanmış aralığıyla çağrılır; Vs30 her modelin
-//! aralığına çekilir (ASK14 1000 m/s üstünde 1000 ile). Aralığı dışında
-//! kalan model (ör. BSSA14 normal fay Mw > 7, CB14 odak > 20 km ya da eğim
-//! < 15°, ASB14 Rjb > 200 km ya da Mw > 8) ortalamaya katılmaz; hiçbiri
-//! geçerli değilse `None`. Bir modelin düşmesi, düştüğü sınırda ortalamada
-//! küçük bir sıçrama yaratır (docs/bilim.md 7.4).
+//! Range: each model is called with its own published range; Vs30 is clamped to
+//! each model's range (ASK14 uses 1000 above 1000 m/s). A model outside its
+//! range (e.g. BSSA14 normal fault Mw > 7, CB14 hypocentre > 20 km or dip <
+//! 15°, ASB14 Rjb > 200 km or Mw > 8) does not take part in the average; if
+//! none is valid, `None`. When a model drops out, the average has a small jump
+//! at that limit (docs/bilim.md 7.4).
 
 use super::{CrustRegion, Imt, LnMotion, asb14, ask14, bssa14, cb14, cy14};
 use crate::quake::FaultType;
 
-/// Bir saha için girdi (dört modelin ortak kümesi).
+/// Input for one site (the union needed by the four models).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
@@ -36,29 +35,30 @@ pub struct Input {
     pub rjb: f64,
     pub rx: f64,
     pub ztor: f64,
-    /// Odak derinliği (km), CB14 için.
+    /// Hypocentre depth (km), for CB14.
     pub zhyp: f64,
     pub dip: f64,
-    /// Kırılma genişliği (km), ASK14 ve CB14 tavan bloğu terimi için.
+    /// Rupture width (km), for the hanging wall term of ASK14 and CB14.
     pub width: f64,
     pub fault: FaultType,
     pub vs30: f64,
     pub region: CrustRegion,
-    /// Merkezlenmiş DPP (yönelim; yalnızca CY14 kullanır, diğer üç modelde
-    /// yönelim terimi yok). 0: ortalama yönelim.
+    /// Centred DPP (directivity; used only by CY14, the other three models have
+    /// no directivity term). 0: average directivity.
     pub dpp: f64,
-    /// Model ağırlıkları (mantık ağacı).
+    /// Model weights (logic tree).
     pub weights: Weights,
 }
 
-/// Mesafe sınırı (km, Rrup): dört modelin ortak sınırı (BSSA14 Rjb ≤ 400).
+/// Distance limit (km, Rrup): common limit of the four models (BSSA14 Rjb ≤
+/// 400).
 pub const MAX_RRUP_KM: f64 = 300.0;
-/// Vs30 aralığı (m/s): harita değeri buna çekilir (CY14 ve ASK14'ün alt
-/// sınırı 180; üst sınır CY14 / BSSA14 / CB14'ün 1500'ü).
+/// Vs30 range (m/s): the map value is clamped to it (the lower limit of CY14
+/// and ASK14 is 180; the upper limit is the 1500 of CY14 / BSSA14 / CB14).
 pub const VS30_MIN: f64 = 180.0;
 pub const VS30_MAX: f64 = 1500.0;
 
-/// Ortalamadaki modeller.
+/// Models in the average.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Model {
     Ask14,
@@ -77,7 +77,7 @@ pub const MODELS: [Model; 5] = [
 ];
 
 impl Model {
-    /// Kısa ad (kod ve dışa aktarma; arayüz metni değil).
+    /// Short name (code and export; not interface text).
     pub fn code(self) -> &'static str {
         match self {
             Model::Ask14 => "ASK14",
@@ -93,9 +93,9 @@ impl Model {
     }
 }
 
-/// Mantık ağacı ağırlıkları, [`MODELS`] sırasıyla. Negatif olamaz; toplam
-/// bire normalleştirilmek zorunda değil (her sahada geçerli modeller
-/// arasında normalleştirilir). Varsayılan: dört NGA-West2 eşit, ASB14 0.
+/// Logic tree weights, in the order of [`MODELS`]. Cannot be negative; the sum
+/// need not be one (normalized at each site among the valid models). Default:
+/// the four NGA-West2 models equal, ASB14 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Weights(pub [f64; 5]);
 
@@ -114,19 +114,19 @@ impl Weights {
         self.0[m.index()] = w.max(0.0);
     }
 
-    /// En az bir model sıfırdan büyük ağırlıkta mı?
+    /// Does at least one model have a weight above zero?
     pub fn any(&self) -> bool {
         MODELS.iter().any(|&m| self.get(m) > 0.0)
     }
 
-    /// Toplamı bire normalleştirilmiş ağırlık (gösterim için); hepsi sıfırsa 0.
+    /// Weight normalized to a sum of one (for display); 0 if all are zero.
     pub fn share(&self, m: Model) -> f64 {
         let sum: f64 = MODELS.iter().map(|&k| self.get(k)).sum();
         if sum > 0.0 { self.get(m) / sum } else { 0.0 }
     }
 }
 
-/// Tek bir modelin tahmini (Vs30 modelin aralığına çekilir).
+/// Prediction of a single model (Vs30 is clamped to the model's range).
 pub fn predict_one(model: Model, imt: Imt, i: &Input) -> Option<LnMotion> {
     let vs = |lo: f64, hi: f64| i.vs30.clamp(lo, hi);
     match model {
@@ -171,7 +171,8 @@ pub fn predict_one(model: Model, imt: Imt, i: &Input) -> Option<LnMotion> {
                 region: i.region,
             },
         ),
-        // CY14 bölgesel kolu: Japonya / İtalya / Çin (cy14.rs modül notu).
+        // CY14 regional branch: Japan / Italy / China (module notes of
+        // cy14.rs).
         Model::Cy14 => cy14::predict(
             imt,
             &cy14::Input {
@@ -201,7 +202,7 @@ pub fn predict_one(model: Model, imt: Imt, i: &Input) -> Option<LnMotion> {
     }
 }
 
-/// Ağırlıklı ortalama (modül notu). Hiçbir model geçerli değilse `None`.
+/// Weighted average (module notes). `None` if no model is valid.
 pub fn predict(imt: Imt, i: &Input) -> Option<LnMotion> {
     if i.rrup > MAX_RRUP_KM {
         return None;
@@ -228,7 +229,7 @@ pub fn predict(imt: Imt, i: &Input) -> Option<LnMotion> {
     combine(&ms[..n])
 }
 
-/// Karışım: ln ortalamaların ağırlıklı ortalaması ve karışım varyansı.
+/// Mixture: weighted mean of the ln means and the mixture variance.
 fn combine(ms: &[(f64, LnMotion)]) -> Option<LnMotion> {
     let total: f64 = ms.iter().map(|(w, _)| w).sum();
     if ms.is_empty() || total <= 0.0 {
@@ -268,8 +269,8 @@ mod tests {
         }
     }
 
-    /// Ortalama, tek tek model tahminlerinin ln ortalamasıdır; σ en küçük
-    /// model σ'sından küçük olamaz.
+    /// The average is the ln mean of the individual model predictions; σ cannot
+    /// be smaller than the smallest model σ.
     #[test]
     fn esit_agirlikli_ortalama() {
         let i = input();
@@ -287,8 +288,9 @@ mod tests {
         }
     }
 
-    /// Aralığı dışındaki model düşer: normal fay Mw 7.5'te BSSA14 (≤ 7) yok,
-    /// CB14 (≤ 7.5) var; 25 km odakta CB14 yok.
+    /// A model outside its range drops out: for a normal fault Mw 7.5, BSSA14
+    /// (≤ 7) is absent and CB14 (≤ 7.5) is present; with the hypocentre at 25
+    /// km CB14 is absent.
     #[test]
     fn aralik_disi_model_duser() {
         let i = Input {
@@ -320,7 +322,7 @@ mod tests {
         );
     }
 
-    /// Vs30 1500'de ASK14 1000'e çekilerek katılır.
+    /// At Vs30 1500, ASK14 takes part clamped to 1000.
     #[test]
     fn ask14_vs30_cekilir() {
         let i = Input {
@@ -330,8 +332,8 @@ mod tests {
         assert!(predict_one(Model::Ask14, Imt::Pga, &i).is_some());
     }
 
-    /// Ağırlıklar: tek modele tam ağırlık o modeli verir; ASB14 eklenince
-    /// ortalama ağırlığıyla kayar; 200 km ötesinde ASB14 düşer.
+    /// Weights: full weight on one model gives that model; adding ASB14 shifts
+    /// the average by its weight; beyond 200 km ASB14 drops out.
     #[test]
     fn agirliklar() {
         let base = input();
@@ -349,11 +351,11 @@ mod tests {
         let nga = predict(Imt::Pga, &base).unwrap();
         let asb = predict_one(Model::Asb14, Imt::Pga, &base).unwrap();
         let mut w = Weights::default();
-        w.set(Model::Asb14, 4.0); // NGA toplamı 4: yarı yarıya
+        w.set(Model::Asb14, 4.0); // NGA total 4: half and half
         let mixed = predict(Imt::Pga, &Input { weights: w, ..base }).unwrap();
         assert!((mixed.mean - 0.5 * (nga.mean + asb.mean)).abs() < 1e-9);
         assert!((w.share(Model::Asb14) - 0.5).abs() < 1e-12);
-        // 250 km'de ASB14 yok: yalnızca dört NGA-West2.
+        // No ASB14 at 250 km: only the four NGA-West2 models.
         let far = Input {
             rrup: 250.0,
             rjb: 250.0,
@@ -366,7 +368,7 @@ mod tests {
             ..far
         };
         assert_eq!(predict(Imt::Pga, &far), predict(Imt::Pga, &far_nga));
-        // Yalnızca ASB14 seçiliyse 250 km model dışı.
+        // If only ASB14 is selected, 250 km is outside the model.
         assert!(
             predict(
                 Imt::Pga,
@@ -378,7 +380,7 @@ mod tests {
             )
             .is_none()
         );
-        // Hepsi sıfır: tahmin yok.
+        // All zero: no prediction.
         assert!(
             predict(
                 Imt::Pga,

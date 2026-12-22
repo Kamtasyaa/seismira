@@ -1,22 +1,23 @@
-//! Şehir listesi (GeoNames, CC BY 4.0), ikili biçim `.scty`.
+//! City list (GeoNames, CC BY 4.0), binary format `.scty`.
 //!
-//! Biçim (little-endian):
+//! Format (little-endian):
 //! ```text
-//! "SCTY"  u32 sürüm  u32 şehir sayısı
-//! her şehir: f32 boylam, f32 enlem, u32 nüfus, [u8; 2] ülke kodu,
-//!            u8 başkent mi, u8 boşluk, u16 ad uzunluğu, ad (UTF-8),
-//!            u16 il/eyalet adı uzunluğu, il/eyalet adı (UTF-8)
+//! "SCTY"  u32 version  u32 city count
+//! per city: f32 longitude, f32 latitude, u32 population, [u8; 2] country code,
+//!           u8 is capital, u8 padding, u16 name length, name (UTF-8),
+//!           u16 province/state name length, province/state name (UTF-8)
 //! ```
-//! Şehirler nüfusa göre azalan sırada saklanır (gösterim önceliği).
+//! Cities are stored in decreasing order of population (display priority).
 
 use std::io::{self, Read, Write};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct City {
     pub name: String,
-    /// Birinci düzey idari bölge adı (İngilizce, GeoNames admin1).
+    /// Name of the first-level administrative region (English, GeoNames
+    /// admin1).
     pub admin1: String,
-    /// ISO 3166-1 alfa-2.
+    /// ISO 3166-1 alpha-2.
     pub country: [u8; 2],
     pub lon: f64,
     pub lat: f64,

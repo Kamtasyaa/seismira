@@ -1,52 +1,52 @@
-//! Olasılıksal sismik tehlike haritaları: ESHM20 hazır sonuçları (README
-//! "Olasılıksal tehlike"; kullanıcı kararı 2026-11-27: önce toplu senaryo,
-//! sonra ESHM20; modeli yeniden hesaplamak yerine resmi haritalar,
-//! docs/bilim.md "ESHM20").
+//! Probabilistic seismic hazard maps: ready-made ESHM20 results (README on
+//! probabilistic hazard; user decision 2026-11-27: batch scenarios first, then
+//! ESHM20; official maps instead of recomputing the model, docs/bilim.md on
+//! ESHM20).
 //!
-//! Kaynak: Danciu vd. (2021), The 2020 update of the European Seismic Hazard
+//! Source: Danciu et al. (2021), The 2020 update of the European Seismic Hazard
 //! Model (ESHM20), EFEHR Technical Report 001, doi:10.12686/a15; CC BY 4.0.
-//! Değerler: referans kaya (Vs30 800 m/s), dallar üzerinden aritmetik
-//! ortalama; g. Üretim: `scripts/fetch_eshm20.py` → `seismira-data hazard`.
+//! Values: reference rock (Vs30 800 m/s), arithmetic mean over the branches; g.
+//! Production: `scripts/fetch_eshm20.py` → `seismira-data hazard`.
 //!
-//! Biçim (`.shaz`, küçük sonlu): "SHAZ", sürüm u32; ızgara: batı boylamı
-//! f64, güney enlemi f64, adım f64, nx u32, ny u32 (satır 0 = güney);
-//! katman sayısı u32; her katman: periyot f32 (0 = PGA), yıllık aşılma
-//! olasılığı f64, ofset u64, sıkıştırılmış uzunluk u32; sonra zstd ile
-//! sıkıştırılmış katmanlar: nx·ny u16, değer = kod · [`SCALE_G`] g, 0 = veri
-//! yok (deniz, model dışı). Katmanlar ilk kullanımda açılır.
+//! Format (`.shaz`, little-endian): "SHAZ", version u32; grid: west longitude
+//! f64, south latitude f64, step f64, nx u32, ny u32 (row 0 = south); layer
+//! count u32; per layer: period f32 (0 = PGA), annual exceedance probability
+//! f64, offset u64, compressed length u32; then the layers compressed with
+//! zstd: nx·ny u16, value = code · [`SCALE_G`] g, 0 = no data (sea, outside the
+//! model). Layers are decompressed on first use.
 
 use std::io::{self, Write};
 use std::sync::OnceLock;
 
 const MAGIC: &[u8; 4] = b"SHAZ";
 const VERSION: u32 = 1;
-/// Kodlama adımı (g): 0,0001 g; en büyük ~6,55 g.
+/// Encoding step (g): 0.0001 g; maximum ~6.55 g.
 pub const SCALE_G: f64 = 1e-4;
 
-/// Bir katman: şiddet ölçüsü ve olasılık.
+/// A layer: intensity measure and probability.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayerInfo {
-    /// Spektral periyot (s); PGA için 0.
+    /// Spectral period (s); 0 for PGA.
     pub period: f64,
-    /// Yıllık aşılma olasılığı.
+    /// Annual exceedance probability.
     pub annual_poe: f64,
 }
 
 impl LayerInfo {
-    /// `years` yıl içinde aşılma olasılığı (Poisson): 1 − exp(−λ·t),
-    /// λ = −ln(1 − p_yıllık).
+    /// Exceedance probability within `years` years (Poisson): 1 − exp(−λ·t), λ
+    /// = −ln(1 − p_annual).
     pub fn poe_in(&self, years: f64) -> f64 {
         let rate = -(1.0 - self.annual_poe).ln();
         1.0 - (-rate * years).exp()
     }
 
-    /// Ortalama dönüş periyodu (yıl) ≈ 1 / λ.
+    /// Mean return period (years) ≈ 1 / λ.
     pub fn return_period(&self) -> f64 {
         1.0 / -(1.0 - self.annual_poe).ln()
     }
 }
 
-/// Izgara geometrisi.
+/// Grid geometry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
     pub west: f64,
@@ -63,7 +63,7 @@ struct Layer {
     data: OnceLock<Vec<u16>>,
 }
 
-/// Tehlike haritası dosyası.
+/// Hazard map file.
 pub struct HazardMap<B> {
     bytes: B,
     pub grid: Grid,
@@ -123,7 +123,7 @@ impl<B: AsRef<[u8]>> HazardMap<B> {
         self.layers.iter().map(|l| l.info).collect()
     }
 
-    /// Katmanın açılmış kodları (ilk çağrıda açılır).
+    /// Decompressed codes of the layer (decompressed on the first call).
     pub fn codes(&self, layer: usize) -> io::Result<&[u16]> {
         let l = self.layers.get(layer).ok_or_else(|| bad("katman yok"))?;
         if let Some(d) = l.data.get() {
@@ -144,9 +144,9 @@ impl<B: AsRef<[u8]>> HazardMap<B> {
         Ok(l.data.get_or_init(|| codes))
     }
 
-    /// Noktadaki değer (g): komşu dört düğümden çift doğrusal ara değer;
-    /// biri eksikse (kıyı) mevcutların ağırlıklı ortalaması. Izgara dışı
-    /// ya da dört düğüm de boşsa `None`.
+    /// Value at a point (g): bilinear interpolation of the four neighbouring
+    /// nodes; if one is missing (coast), the weighted mean of those present.
+    /// `None` outside the grid or if all four nodes are empty.
     pub fn value(&self, layer: usize, lon: f64, lat: f64) -> Option<f64> {
         let codes = self.codes(layer).ok()?;
         let g = self.grid;
@@ -178,8 +178,8 @@ impl<B: AsRef<[u8]>> HazardMap<B> {
         (wsum > 1e-9).then(|| sum / wsum)
     }
 
-    /// Bir olasılıkta eş tehlike spektrumu (UHS): (periyot, g), periyoda göre
-    /// artan; PGA periyot 0'da. Veri yoksa boş.
+    /// Uniform hazard spectrum (UHS) for one probability: (period, g), in
+    /// increasing order of period; PGA at period 0. Empty if there is no data.
     pub fn uhs(&self, annual_poe: f64, lon: f64, lat: f64) -> Vec<(f64, f64)> {
         let mut out: Vec<(f64, f64)> = self
             .layers
@@ -193,8 +193,8 @@ impl<B: AsRef<[u8]>> HazardMap<B> {
     }
 }
 
-/// Dosyayı yazar. `layers`: bilgi ve nx·ny değer (g; NaN = veri yok).
-/// `compress`: zstd (veri aracı yüksek düzey, testler ruzstd).
+/// Writes the file. `layers`: information and nx·ny values (g; NaN = no data).
+/// `compress`: zstd (the data tool uses a high level, the tests ruzstd).
 pub fn write(
     grid: Grid,
     layers: &[(LayerInfo, Vec<f32>)],
@@ -256,7 +256,8 @@ mod tests {
         ))
     }
 
-    /// 50 yılda %10 ↔ yıllık 0,002103 ↔ 475 yıl (ESHM20 / EC8 uzlaşımı).
+    /// 10% in 50 years ↔ 0.002103 per year ↔ 475 years (ESHM20 / EC8
+    /// convention).
     #[test]
     fn olasilik_donusumu() {
         let l = LayerInfo {
@@ -272,10 +273,11 @@ mod tests {
         assert!((l2.poe_in(50.0) - 0.0198).abs() < 0.001);
     }
 
-    /// Depodaki GEM GSHM 2023.1 dosyası (`seismira-data hazard-gem`):
-    /// kaynak rasterdan (v2023_1_pga_475_rock_3min.tif) okunan değerlerle
-    /// tutarlı ve bilinen tehlike düzeyleriyle uyumlu (2026-12-11; ESHM20
-    /// karşılaştırması docs/dogrulama.md "GEM küresel tehlike").
+    /// GEM GSHM 2023.1 file in the repository (`seismira-data hazard-gem`):
+    /// consistent with the values read from the source raster
+    /// (v2023_1_pga_475_rock_3min.tif) and with known hazard levels
+    /// (2026-12-11; ESHM20 comparison in docs/dogrulama.md on GEM global
+    /// hazard).
     #[test]
     fn gem_kuresel_harita() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/gem/gshm2023.shaz");
@@ -289,8 +291,8 @@ mod tests {
         );
         assert_eq!((m.grid.nx, m.grid.ny), (3600, 1500));
         let v = |lon, lat| m.value(0, lon, lat);
-        // Yüksek tehlike: Tokyo, Lima, İzmir; düşük: Paris; çok düşük ama
-        // kapsamda: Berlin; kapsam dışı: Grönland; deniz: Atlantik.
+        // High hazard: Tokyo, Lima, İzmir; low: Paris; very low but covered:
+        // Berlin; not covered: Greenland; sea: Atlantic.
         let near = |x: Option<f64>, want: f64| {
             let x = x.expect("değer yok");
             assert!((x - want).abs() < want * 0.1 + 0.005, "{x} ≠ {want}");
@@ -303,7 +305,7 @@ mod tests {
         assert!(v(13.4, 52.52).unwrap() < 0.002);
         assert!(v(-42.0, 72.0).is_none());
         assert!(v(-30.0, 30.0).is_none());
-        // 180° meridyeninin iki yanı (Fiji, ~178° D / −178°).
+        // Both sides of the 180° meridian (Fiji, ~178°E / −178°).
         assert!(v(179.9, -17.0).is_some() || v(-179.9, -17.0).is_some());
     }
 
@@ -316,8 +318,8 @@ mod tests {
             nx: 3,
             ny: 2,
         };
-        // Satır 0 güney: (29.0,40.0)=0.2, (29.1,40.0)=0.4, (29.2,40.0)=yok;
-        // satır 1: 0.3, 0.5, 0.6.
+        // Row 0 is south: (29.0,40.0)=0.2, (29.1,40.0)=0.4, (29.2,40.0)=none;
+        // row 1: 0.3, 0.5, 0.6.
         let a = vec![0.2, 0.4, f32::NAN, 0.3, 0.5, 0.6];
         let b: Vec<f32> = a.iter().map(|v| v * 2.0).collect();
         let pga = LayerInfo {
@@ -334,9 +336,9 @@ mod tests {
         assert_eq!(m.layers(), vec![pga, sa1]);
         let v = |l, lon, lat| m.value(l, lon, lat);
         assert!((v(0, 29.0, 40.0).unwrap() - 0.2).abs() < 1e-4);
-        // Hücre ortası: dört düğümün ortalaması.
+        // Cell centre: mean of the four nodes.
         assert!((v(0, 29.05, 40.05).unwrap() - 0.35).abs() < 1e-4);
-        // Eksik düğüm: mevcutlarla.
+        // Missing node: with those present.
         let e = v(0, 29.15, 40.05).unwrap();
         assert!((e - (0.4 + 0.5 + 0.6) / 3.0).abs() < 1e-4, "{e}");
         assert!(v(0, 28.9, 40.0).is_none());

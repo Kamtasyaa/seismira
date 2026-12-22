@@ -1,68 +1,70 @@
-//! Kırılma: bir ya da birkaç bitişik düzlem parçası (çok parçalı fay,
-//! ör. 6 Şubat 2023 Pazarcık). Tek düzlem, tek parçalı özel haldir ve
-//! sonuçları [`Fault`] ile birebir aynıdır (testler).
+//! Rupture: one or several adjoining plane segments (multi-segment fault, e.g.
+//! Pazarcık, 6 February 2023). A single plane is the one-segment special case
+//! and its results are identical to [`Fault`] (tests).
 //!
-//! Tanımlar (PEER Report 2013/03, Ancheta vd., NGA-West2 Database,
-//! Bölüm 2.3 ve 4.2; birincil kaynaktan okundu 2026-11-25):
-//! - Uzunluk ve alan parçaların TOPLAMI; genişlik parçaların EN BÜYÜĞÜ
-//!   (Ek D "Total Fault Width: the maximum width").
-//! - Doğrultu parça uzunluğuyla, eğim parça genişliğiyle ağırlıklı
-//!   ("The fault strike and dip reported was based on a weighted sum of the
-//!   segment length and width, respectively"). Doğrultu dairesel ortalama.
-//! - Ztor: kırılma modelinin üst kenarı ("Depth to the top of the finite
-//!   rupture model") → parçaların en sığı.
-//! - Rx (ve Ry): GC2 ile; diğer mesafeler en yakın parçaya göre ("RX and
-//!   RY were estimated using the GC2 methodology ... All other distances
-//!   were based on the closest segment or minimum distance").
+//! Definitions (PEER Report 2013/03, Ancheta et al., NGA-West2 Database,
+//! Sections 2.3 and 4.2; read from the primary source 2026-11-25):
+//! - Length and area are the SUM over the segments; width is the LARGEST
+//!   segment width (App. D "Total Fault Width: the maximum width").
+//! - Strike is weighted by segment length and dip by segment width ("The fault
+//!   strike and dip reported was based on a weighted sum of the segment length
+//!   and width, respectively"). Strike is a circular mean.
+//! - Ztor: top edge of the rupture model ("Depth to the top of the finite
+//!   rupture model") → the shallowest segment.
+//! - Rx (and Ry): with GC2; other distances relative to the nearest segment
+//!   ("RX and RY were estimated using the GC2 methodology ... All other
+//!   distances were based on the closest segment or minimum distance").
 //!
-//! GC2: Spudich & Chiou (2015), "Strike-parallel and strike-normal
-//! coordinate system around geometrically complicated rupture traces—Use
-//! by NGA-West2 and further improvements", USGS Open-File Report 2015-1028,
-//! doi:10.3133/ofr20151028 (kamu malı). Tek iz denklemleri 1–10 (s. 3–5):
-//! T = Σ wᵢtᵢ / Σ wᵢ, U = Σ wᵢ(uᵢ + sᵢ) / Σ wᵢ, wᵢ = ∫ r⁻² du (kapalı biçim
-//! Eş. 4–5); iz üzerinde T = 0, U = uᵢ + sᵢ. "|T| = Rx" (s. 4), U ortak
-//! orijin izin başındayken Ry. Çok izli (kopuk) kırılma uygulanmadı: iz
-//! tek ve kesintisiz.
+//! GC2: Spudich & Chiou (2015), "Strike-parallel and strike-normal coordinate
+//! system around geometrically complicated rupture traces—Use by NGA-West2 and
+//! further improvements", USGS Open-File Report 2015-1028,
+//! doi:10.3133/ofr20151028 (public domain). Single trace equations 1–10 (pp.
+//! 3–5): T = Σ wᵢtᵢ / Σ wᵢ, U = Σ wᵢ(uᵢ + sᵢ) / Σ wᵢ, wᵢ = ∫ r⁻² du (closed
+//! form Eqs. 4–5); on the trace T = 0, U = uᵢ + sᵢ. "|T| = Rx" (p. 4); U is Ry
+//! when the common origin is at the start of the trace. Multiple-trace
+//! (disconnected) rupture is not implemented: the trace is single and
+//! continuous.
 //!
-//! Basitleştirme (BELGELENDİ): parçalar üst kenarlarından birleşik
-//! dikdörtgenlerdir; dirseklerde aşağıda boşluk/örtüşme kalır (NGA-West2
-//! bunları yamuklarla birleştirdi, s. 68). Mesafe en yakın parçaya göre
-//! olduğundan etkisi dirsek çevresiyle sınırlı.
+//! Simplification (DOCUMENTED): the segments are rectangles joined at their top
+//! edges; at the bends a gap/overlap remains at depth (NGA-West2 joined them
+//! with trapezoids, p. 68). Since distance is relative to the nearest segment,
+//! the effect is limited to the surroundings of the bend.
 
 use crate::geo;
 use crate::quake::{FaultType, Quake};
 use crate::source::{self, Distances, Fault, PeakPath};
 
-/// Kurulmuş kırılma. Yerel koordinatlar [`Fault`] ile aynı (km; x doğu,
-/// y kuzey; orijin merkez üssü).
+/// A constructed rupture. Same local coordinates as [`Fault`] (km; x east, y
+/// north; origin at the epicentre).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rupture {
     pub segments: Vec<Fault>,
     pub epicenter: (f64, f64),
     pub fault: FaultType,
-    /// Uzunlukla ağırlıklı doğrultu (dairesel ortalama).
+    /// Length-weighted strike (circular mean).
     pub strike: f64,
-    /// Genişlikle ağırlıklı eğim.
+    /// Width-weighted dip.
     pub dip: f64,
-    /// Toplam uzunluk (km).
+    /// Total length (km).
     pub length: f64,
-    /// En büyük genişlik (km).
+    /// Largest width (km).
     pub width: f64,
-    /// En sığ üst kenar (km).
+    /// Shallowest top edge (km).
     pub ztor: f64,
-    /// Üst kenar izinin noktaları (yerel km), parça sayısı + 1.
+    /// Points of the top edge trace (local km), number of segments + 1.
     trace: Vec<[f64; 2]>,
-    /// Hiposantr: iz boyunca (km, izin başından) ve eğim boyunca (km).
+    /// Hypocentre: along the trace (km, from the start of the trace) and along
+    /// dip (km).
     hypo_u: f64,
     hypo_v: f64,
-    /// Yönelim (CY14 ΔDPP); yalnızca hesap bağlamında eklenir
-    /// ([`Rupture::with_directivity`]), yoksa ΔDPP = 0.
+    /// Directivity (CY14 ΔDPP); only added in a computation context
+    /// ([`Rupture::with_directivity`]), otherwise ΔDPP = 0.
     directivity: Option<Box<crate::directivity::Directivity>>,
 }
 
 impl Rupture {
-    /// Depremden kırılma: iz varsa çok parçalı, yoksa tek düzlem
-    /// ([`Fault::from_quake`]).
+    /// Rupture from the earthquake: multi-segment if there is a trace,
+    /// otherwise a single plane ([`Fault::from_quake`]).
     pub fn from_quake(q: &Quake) -> Self {
         match q.trace {
             Some(t) if t.segments() >= 1 => Self::from_trace(q, &t),
@@ -70,7 +72,7 @@ impl Rupture {
         }
     }
 
-    /// Tek düzlemli kırılma.
+    /// Single-plane rupture.
     pub fn single(f: Fault) -> Self {
         let (s, _) = Fault::axes(f.strike);
         let a = f.top_start();
@@ -106,11 +108,12 @@ impl Rupture {
             .map(|i| t.segment_dip(i).unwrap_or(q.dip).clamp(1.0, 90.0))
             .collect();
         let length: f64 = lens.iter().sum();
-        // Genişlik: elle verilmişse o, değilse tek düzlemdeki gibi √A_WC94
-        // (tabana ve TMG17 normal sınırına kırpılmış). Uzunluk kullanıcının
-        // çizdiği; alan korunmaz, büyüklükle uyumsuzsa denetim "olağan dışı
-        // alan" der (2026-11-25: önce A / L idi; Mw 7, 326 km iz → 3 km
-        // genişlik, uyarısız).
+        // Width: the manual one if given, otherwise √A_WC94 as for a single
+        // plane (clipped at the bottom and at the TMG17 normal limit). The
+        // length is what the user drew; the area is not preserved, and if it
+        // does not suit the magnitude validation says "unusual area"
+        // (2026-11-25: it used to be A / L; Mw 7, 326 km trace → 3 km width,
+        // without a warning).
         let w_max = dips
             .iter()
             .map(|&d| source::width_limit(q, d))
@@ -121,8 +124,9 @@ impl Rupture {
                 .sqrt()
                 .min(source::auto_width_cap(q, w_max)),
         };
-        // Ztor: tek düzlemdeki gibi hiposantrın eğim boyunca konumundan
-        // (ortak eğimle); en dik parça tabana sığacak şekilde kırpılır.
+        // Ztor: from the hypocentre's position along dip, as for a single plane
+        // (with the common dip); clipped so that the steepest segment fits
+        // above the bottom.
         let sin_q = q.dip.clamp(1.0, 90.0).to_radians().sin();
         let max_vertical = dips
             .iter()
@@ -141,7 +145,7 @@ impl Rupture {
                 Fault::plane(q, strike, dips[i], lens[i], width, ztor, a, [0.0, 0.0])
             })
             .collect();
-        // Uzunlukla ağırlıklı dairesel doğrultu ortalaması.
+        // Length-weighted circular mean strike.
         let (se, ce) = segments.iter().fold((0.0, 0.0), |(se, ce), f| {
             let a = f.strike.to_radians();
             (se + f.length * a.sin(), ce + f.length * a.cos())
@@ -150,7 +154,7 @@ impl Rupture {
             epicenter: q.epicenter,
             fault: q.fault,
             strike: se.atan2(ce).to_degrees().rem_euclid(360.0),
-            // Genişlikler eşit: genişlikle ağırlıklı = aritmetik ortalama.
+            // The widths are equal: width-weighted = arithmetic mean.
             dip: dips.iter().sum::<f64>() / n as f64,
             length,
             width,
@@ -161,30 +165,30 @@ impl Rupture {
             segments,
             directivity: None,
         };
-        // Hiposantr iz boyunca: merkez üssünün GC2 U koordinatı (izin
-        // dışındaysa uca çekilir).
+        // Hypocentre along the trace: GC2 U coordinate of the epicentre (moved
+        // to the end if it is beyond the trace).
         r.hypo_u = r.gc2([0.0, 0.0]).1.clamp(0.0, length);
         r
     }
 
-    /// Yönelim hesabını ekler (CY14 ΔDPP; merkezleme tablosu ~10–50 ms).
-    /// Yalnızca sığ kabukta ve Mw > 5,5'te anlamlı (CY14 f_M = 0 altında);
-    /// çağıran karar verir ([`crate::shaking::Scenario`]).
+    /// Adds the directivity computation (CY14 ΔDPP; centring table ~10–50 ms).
+    /// Meaningful only in shallow crust and for Mw > 5.5 (CY14 f_M = 0 below);
+    /// the caller decides ([`crate::shaking::Scenario`]).
     pub fn with_directivity(mut self, rake: f64) -> Self {
         let d = crate::directivity::Directivity::new(&self, rake);
         self.directivity = Some(Box::new(d));
         self
     }
 
-    /// Hiposantrın iz boyunca (km, izin başından) ve eğim boyunca (km)
-    /// konumu.
+    /// Position of the hypocentre along the trace (km, from the start of the
+    /// trace) and along dip (km).
     pub fn hypocenter_plane(&self) -> (f64, f64) {
         (self.hypo_u, self.hypo_v)
     }
 
-    /// GC2 (T, U) koordinatları, yerel yatay konum için (Spudich & Chiou
-    /// 2015, Eş. 1–10). T eğim yönünde pozitif (tavan bloğu), U izin
-    /// başından iz boyunca.
+    /// GC2 (T, U) coordinates for a local horizontal position (Spudich & Chiou
+    /// 2015, Eqs. 1–10). T is positive in the dip direction (hanging wall), U
+    /// runs along the trace from its start.
     pub fn gc2(&self, y: [f64; 2]) -> (f64, f64) {
         let (mut sw, mut swt, mut swu, mut s) = (0.0, 0.0, 0.0, 0.0);
         for k in 0..self.trace.len() - 1 {
@@ -193,20 +197,21 @@ impl Rupture {
             if l <= 0.0 {
                 continue;
             }
-            // ûᵢ doğrultu, t̂ᵢ = ûᵢ × ẑ (doğrultunun 90° saat yönü: eğim yönü).
+            // ûᵢ strike, t̂ᵢ = ûᵢ × ẑ (90° clockwise from strike: the dip
+            // direction).
             let uh = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
             let th = [uh[1], -uh[0]];
             let rel = [y[0] - p[0], y[1] - p[1]];
             let t = rel[0] * th[0] + rel[1] * th[1];
             let u = rel[0] * uh[0] + rel[1] * uh[1];
             let w = if t.abs() > 1e-9 {
-                // Eş. 4 (−π/2 < tan⁻¹ < π/2).
+                // Eq. 4 (−π/2 < tan⁻¹ < π/2).
                 (((l - u) / t).atan() - (-u / t).atan()) / t
             } else if !(0.0..=l).contains(&u) {
-                // Eş. 5: segmentin uzantısında.
+                // Eq. 5: on the extension of the segment.
                 1.0 / (u - l) - 1.0 / u
             } else {
-                // İz üzerinde: T = 0, U = uᵢ + sᵢ.
+                // On the trace: T = 0, U = uᵢ + sᵢ.
                 return (0.0, u + s);
             };
             sw += w;
@@ -217,8 +222,8 @@ impl Rupture {
         (swt / sw, swu / sw)
     }
 
-    /// Yerel yatay konumdaki saha için mesafeler: Rrup ve Rjb en yakın
-    /// parçaya, Rx GC2 T'ye göre; yönelim eklendiyse ΔDPP.
+    /// Distances for a site at a local horizontal position: Rrup and Rjb to the
+    /// nearest segment, Rx from GC2 T; ΔDPP if directivity was added.
     pub fn distances_local(&self, p: [f64; 2], repi: f64) -> Distances {
         let mut d = self.distances_local_raw_repi(p, repi);
         if let Some(dir) = &self.directivity {
@@ -227,7 +232,7 @@ impl Rupture {
         d
     }
 
-    /// Yönelimsiz mesafeler (repi 0; merkezleme tablosu için).
+    /// Distances without directivity (repi 0; for the centring table).
     pub(crate) fn distances_local_raw(&self, p: [f64; 2]) -> Distances {
         self.distances_local_raw_repi(p, 0.0)
     }
@@ -240,7 +245,7 @@ impl Rupture {
             rjb = rjb.min(d.rjb);
         }
         let rx = if self.segments.len() == 1 {
-            // Tek düzlem: T = t (Eş. 2, tek ağırlık); doğrudan.
+            // Single plane: T = t (Eq. 2, a single weight); directly.
             self.segments[0].distances_local(p, repi).rx
         } else {
             self.gc2(p).0
@@ -254,9 +259,10 @@ impl Rupture {
         }
     }
 
-    /// Sahaya en yakın kırılma noktası ve hiposantrdan oraya kırılma yolu:
-    /// iz boyunca (U farkı) ve eğim boyunca uzaklığın bileşkesi (kırılma
-    /// hiposantrdan iki yöne iz boyunca yayılır).
+    /// Rupture point nearest the site and the rupture path from the hypocentre
+    /// to it: resultant of the distances along the trace (U difference) and
+    /// along dip (the rupture spreads from the hypocentre both ways along the
+    /// trace).
     pub fn peak_path_local(&self, p: [f64; 2]) -> PeakPath {
         if self.segments.len() == 1 {
             return self.segments[0].peak_path_local(p);
@@ -287,7 +293,7 @@ impl Rupture {
         self.peak_path_local(p)
     }
 
-    /// Mesafeler ve tepe yolu birlikte (jeodezik dönüşüm bir kez).
+    /// Distances and peak path together (a single geodesic conversion).
     pub fn distances_and_peak(&self, site: (f64, f64)) -> (Distances, PeakPath) {
         let (p, repi) = self.lonlat_to_local(site);
         (self.distances_local(p, repi), self.peak_path_local(p))
@@ -299,8 +305,8 @@ impl Rupture {
         ([km * a.sin(), km * a.cos()], km)
     }
 
-    /// Merkez üssünden kırılmanın en uzak yüzey izdüşümü köşesine uzaklık
-    /// (km).
+    /// Distance from the epicentre to the farthest corner of the rupture's
+    /// surface projection (km).
     pub fn max_extent_km(&self) -> f64 {
         self.segments
             .iter()
@@ -309,10 +315,10 @@ impl Rupture {
             .fold(0.0, f64::max)
     }
 
-    /// Rrup = `limit_km` eş-uzaklık eğrisi (boylam, enlem), `n` azimutta;
-    /// kapalı. Her azimutta merkez üssünden dışa adımlanır, Rrup'un sınırı
-    /// SON kez geçtiği yer ikiye bölmeyle bulunur (çok parçalı izde Rrup ışın
-    /// boyunca tekdüze olmayabilir).
+    /// Rrup = `limit_km` equidistance curve (longitude, latitude) at `n`
+    /// azimuths; closed. On each azimuth it steps outwards from the epicentre,
+    /// and the LAST place where Rrup crosses the limit is found by bisection
+    /// (with a multi-segment trace Rrup may not be monotonic along the ray).
     pub fn rrup_contour(&self, limit_km: f64, n: usize) -> Vec<(f64, f64)> {
         if self.segments.len() == 1 {
             return self.segments[0].rrup_contour(limit_km, n);
@@ -346,7 +352,7 @@ impl Rupture {
             .collect()
     }
 
-    /// Üst kenar izi (boylam, enlem).
+    /// Top edge trace (longitude, latitude).
     pub fn trace_lonlat(&self) -> Vec<(f64, f64)> {
         self.trace
             .iter()
@@ -355,7 +361,8 @@ impl Rupture {
     }
 }
 
-/// Merkez üssüne göre yerel yatay konum (km; azimutal eş uzaklık).
+/// Local horizontal position relative to the epicentre (km; azimuthal
+/// equidistant).
 fn local(epicenter: (f64, f64), site: (f64, f64)) -> [f64; 2] {
     let (km, az) = geo::distance_azimuth(epicenter, site);
     let a = az.to_radians();
@@ -388,7 +395,7 @@ mod tests {
         v
     }
 
-    /// Tek düzlem: Rupture, Fault ile birebir aynı.
+    /// Single plane: Rupture is identical to Fault.
     #[test]
     fn tek_parca_fault_ile_ayni() {
         let q = quake(40.0, 35.0);
@@ -401,15 +408,16 @@ mod tests {
         assert_eq!(r.rrup_contour(300.0, 36), f.rrup_contour(300.0, 36));
     }
 
-    /// Düz bir izi aynı doğru üstünde parçalara bölmek sonucu değiştirmez
-    /// (GC2'nin "non-strike-related within-segment subdivision"a
-    /// değişmezliği, s. 5; Rrup/Rjb da aynı dikdörtgen birleşimi).
+    /// Splitting a straight trace into collinear segments does not change the
+    /// result (invariance of GC2 to "non-strike-related within-segment
+    /// subdivision", p. 5; Rrup/Rjb are the same union of rectangles).
     #[test]
     fn dogrusal_bolme_degismez() {
         let base = quake(30.0, 60.0);
         let f = Fault::from_quake(&base);
         let [a, b] = f.top_edge_lonlat();
-        // İzi 3 parçaya böl (aynı doğru üzerinde, jeodezik ara noktalar).
+        // Split the trace into 3 segments (on the same line, geodesic
+        // intermediate points).
         let (km, az) = geo::distance_azimuth(a, b);
         let pts = [
             a,
@@ -442,29 +450,31 @@ mod tests {
         }
     }
 
-    /// GC2 sağduyu: dirsekli izde T, dirseğin açıortayında sıçramaz; eğim
-    /// yönünde pozitif; iz üzerinde 0 ve U = iz boyunca uzaklık.
+    /// GC2 sanity: with a bent trace T does not jump on the bisector of the
+    /// bend; it is positive in the dip direction; on the trace it is 0 and U =
+    /// distance along the trace.
     #[test]
     fn gc2_dirsek() {
         let mut q = quake(0.0, 90.0);
         q.fault = FaultType::StrikeSlip;
-        // Kuzeye 50 km, sonra kuzeydoğuya 50 km (yerel km'den boylam/enlem).
+        // 50 km north, then 50 km north-east (longitude/latitude from local
+        // km).
         let e = q.epicenter;
         let p0 = geo::destination(e, 180.0, 50.0);
         let p1 = e;
         let p2 = geo::destination(e, 45.0, 50.0);
         q.trace = Trace::new(&[p0, p1, p2]);
         let r = Rupture::from_quake(&q);
-        // İz üzerinde.
+        // On the trace.
         let (t, u) = r.gc2([0.0, 0.0]);
         assert_eq!(t, 0.0);
         assert!((u - 50.0).abs() < 0.1, "{u}");
-        // Eğim yönü (doğrultunun sağı: doğu) pozitif, batı negatif.
+        // Dip direction (right of strike: east) positive, west negative.
         assert!(r.gc2([10.0, -30.0]).0 > 0.0);
         assert!(r.gc2([-10.0, -30.0]).0 < 0.0);
-        // Dirsek çevresinde T sürekli: açıortay boyunca küçük adımlarda
-        // komşu değerler arasında sıçrama yok.
-        let bis = (-67.5f64).to_radians(); // dışbükey taraf açıortayı (yerel)
+        // T is continuous around the bend: no jump between neighbouring values
+        // in small steps along the bisector.
+        let bis = (-67.5f64).to_radians(); // bisector on the convex side (local)
         let mut prev = None::<f64>;
         for k in 1..200 {
             let rr = 0.25 * f64::from(k);
@@ -475,13 +485,13 @@ mod tests {
             }
             prev = Some(t);
         }
-        // Mesafeler: en yakın parçaya Rrup; iz üzerinde 0.
+        // Distances: Rrup to the nearest segment; 0 on the trace.
         let d = r.distances_local([0.0, -20.0], 20.0);
         assert!(d.rrup < 1e-9 + r.ztor, "{d:?}");
     }
 
-    /// Kırılma zamanı: hiposantr izin başındaysa uzak uçtaki sahaya kırılma
-    /// yolu ~ iz uzunluğu.
+    /// Rupture time: if the hypocentre is at the start of the trace, the
+    /// rupture path to a site at the far end ~ trace length.
     #[test]
     fn kirilma_yolu_iz_boyunca() {
         let mut q = quake(0.0, 90.0);
@@ -494,13 +504,13 @@ mod tests {
         let end = geo::destination(p2, 60.0, 5.0);
         let path = r.peak_path(end);
         assert!((path.rupture_km - 200.0).abs() < 2.0, "{path:?}");
-        // Başlangıca yakın saha: kırılma yolu ~0.
+        // Site near the start: rupture path ~0.
         let near = geo::destination(e, 90.0, 5.0);
         assert!(r.peak_path(near).rupture_km < 2.0 * r.width);
     }
 
-    /// Çok parçalı özet parametreler (PEER 2013/03): uzunluk toplam,
-    /// genişlik en büyük, eğim genişlikle ağırlıklı, Ztor en sığ.
+    /// Multi-segment summary parameters (PEER 2013/03): total length, largest
+    /// width, width-weighted dip, shallowest Ztor.
     #[test]
     fn ozet_parametreler() {
         let mut q = quake(0.0, 60.0);
@@ -514,11 +524,11 @@ mod tests {
         assert!((r.length - 100.0).abs() < 0.1, "{}", r.length);
         assert!((r.dip - 70.0).abs() < 1e-9);
         assert_eq!(r.segments[1].dip, 80.0);
-        // Genişlik √A, tabana kırpılmış: Mw 7.6 → √(10^((7.6−4.07)/0.98))
-        // ≈ 63 km; eğim 80° parça 20 / sin 80° ≈ 20.3 km'ye sınırlar.
+        // Width √A, clipped at the bottom: Mw 7.6 → √(10^((7.6−4.07)/0.98)) ≈
+        // 63 km; the 80° segment limits it to 20 / sin 80° ≈ 20.3 km.
         let w_max = 20.0 / 80f64.to_radians().sin();
         assert!((r.width - w_max).abs() < 1e-9, "{}", r.width);
-        // Uç noktalar izde.
+        // The end points are on the trace.
         let tr = r.trace_lonlat();
         assert!(geo::distance_azimuth(tr[2], p2).0 < 0.01);
     }

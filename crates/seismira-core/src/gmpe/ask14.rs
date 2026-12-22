@@ -1,71 +1,74 @@
-//! Abrahamson, Silva & Kamai (2014) NGA-West2 modeli, sığ kabuk.
+//! Abrahamson, Silva & Kamai (2014) NGA-West2 model, shallow crust.
 //!
-//! Künye: Abrahamson, N.A., Silva, W.J. & Kamai, R. (2014). Summary of the
-//! ASK14 ground motion relation for active crustal regions. Earthquake
-//! Spectra 30(3), 1025–1055. doi:10.1193/070913EQS198M
+//! Reference: Abrahamson, N.A., Silva, W.J. & Kamai, R. (2014). Summary of the
+//! ASK14 ground motion relation for active crustal regions. Earthquake Spectra
+//! 30(3), 1025–1055. doi:10.1193/070913EQS198M
 //!
-//! Denklemler: PEER Report 2013/04 (aynı yazarlar, açık erişim; SHA256
-//! 84f2ee74…), Eş. 4.1–4.24 (ortalama) ve 7.1–7.10 (standart sapma). Dergi
-//! sürümü görülmedi (kapalı erişim); rapordan şu üç farkı pygmm 0.9.1 ve
-//! OpenQuake `abrahamson_2014.py` (yalnızca değer / biçim karşılaştırma)
-//! aynı biçimde uyguluyor, dergi biçimi olarak onlar izlendi:
-//! - Referans kaya Vs30 = 1180 m/s (raporda 1100): Sa1180.
-//! - Japonya zemin terimi (rapor Eş. 4.24 basamak fonksiyonu) Vs30 bin
-//!   merkezleri 150, 250, 350, 450, 600, 850, 1150 m/s arasında doğrusal ara
-//!   değer, uçlarda sabit.
-//! - Tayvan Vs30 terimi (Eş. 4.23) min(Vs30, V1) ile.
+//! Equations: PEER Report 2013/04 (same authors, open access; SHA256
+//! 84f2ee74…), Eqs. 4.1–4.24 (mean) and 7.1–7.10 (standard deviation). The
+//! journal version was not seen (closed access); pygmm 0.9.1 and OpenQuake
+//! `abrahamson_2014.py` (compared for values / form only) both implement the
+//! following three differences from the report in the same way, and they were
+//! followed as the journal form:
+//! - Reference rock Vs30 = 1180 m/s (1100 in the report): Sa1180.
+//! - The Japan site term (a step function in Eq. 4.24 of the report) is
+//!   linearly interpolated between the Vs30 bin centres 150, 250, 350, 450,
+//!   600, 850, 1150 m/s and constant at the ends.
+//! - The Taiwan Vs30 term (Eq. 4.23) uses min(Vs30, V1).
 //!
-//! Katsayılar: USGS nshmp-lib `ASK14.csv` (CC0), bkz. `ask14.csv` başlığı.
-//! pygmm 0.9.1 ile karşılaştırılarak test edilir (`data/test/ask14_ref.csv`).
+//! Coefficients: USGS nshmp-lib `ASK14.csv` (CC0), see the header of
+//! `ask14.csv`. Tested against pygmm 0.9.1 (`data/test/ask14_ref.csv`).
 //!
-//! Kapsam ve seçimler:
-//! - Bileşen: RotD50.
-//! - Bölge (Eş. 4.22): Tayvan, Çin, Japonya; diğerleri temel model.
-//! - Havza terimi yok (Z1 = Z1,ref → f10 = 0); artçı şok terimi yok.
-//! - Tavan bloğu T5 kesmesi Rjb ile (Eş. 4.15b; Ry0 hesaplanmıyor, rapor bu
-//!   seçeneği veriyor).
-//! - Vs30 "tahmini" kabul edilir (haritadan; s1e, s2e).
-//! - Geçerlilik: Mw 3–8.5, Rrup 0–300 km (rapor özeti); Vs30 180–1000 m/s
-//!   (alt sınır rapor s. 59: "180 m/s ve altında kullanılmamalı"; üst sınır
-//!   pygmm'in önerdiği aralık, birincil kaynakta görülmedi).
+//! Scope and choices:
+//! - Component: RotD50.
+//! - Region (Eq. 4.22): Taiwan, China, Japan; the base model for the others.
+//! - No basin term (Z1 = Z1,ref → f10 = 0); no aftershock term.
+//! - The hanging wall T5 taper uses Rjb (Eq. 4.15b; Ry0 is not computed, the
+//!   report offers this option).
+//! - Vs30 is taken as "estimated" (from the map; s1e, s2e).
+//! - Validity: Mw 3–8.5, Rrup 0–300 km (report abstract); Vs30 180–1000 m/s
+//!   (lower limit: report p. 59, not to be used at or below 180 m/s; the upper
+//!   limit is the range suggested by pygmm, not seen in the primary source).
 
 use super::{CrustRegion, Imt, LnMotion};
 use crate::quake::FaultType;
 use std::sync::LazyLock;
 
-/// Bir saha için girdi.
+/// Input for one site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Input {
     pub mw: f64,
-    /// Fay düzlemine en kısa mesafe (km).
+    /// Shortest distance to the fault plane (km).
     pub rrup: f64,
-    /// Fayın yüzey izdüşümüne en kısa yatay mesafe (km).
+    /// Shortest horizontal distance to the surface projection of the fault
+    /// (km).
     pub rjb: f64,
-    /// Üst kenar izine dik yatay mesafe (km); tavan bloğu tarafı pozitif.
+    /// Horizontal distance perpendicular to the top edge trace (km); positive
+    /// on the hanging wall side.
     pub rx: f64,
-    /// Fayın üst kenar derinliği (km).
+    /// Top edge depth of the fault (km).
     pub ztor: f64,
-    /// Eğim (derece).
+    /// Dip (degrees).
     pub dip: f64,
-    /// Kırılma genişliği (km), tavan bloğu terimi için.
+    /// Rupture width (km), for the hanging wall term.
     pub width: f64,
     pub fault: FaultType,
-    /// Üst 30 m ortalama kayma dalgası hızı (m/s).
+    /// Average shear-wave velocity of the upper 30 m (m/s).
     pub vs30: f64,
     pub region: CrustRegion,
 }
 
-/// Modelin mesafe sınırı (km, Rrup).
+/// Distance limit of the model (km, Rrup).
 pub const MAX_RRUP_KM: f64 = 300.0;
-/// Vs30 geçerlilik aralığı (m/s), uçlar dahil.
+/// Vs30 validity range (m/s), ends included.
 pub const VS30_MIN: f64 = 180.0;
 pub const VS30_MAX: f64 = 1000.0;
-/// Referans kaya (dergi sürümü; bkz. modül notu).
+/// Reference rock (journal version; see the module notes).
 const VS30_REF: f64 = 1180.0;
-/// Eş. 4.2'deki ikinci büyüklük kırılması.
+/// Second magnitude break in Eq. 4.2.
 const M2: f64 = 5.0;
 
-/// Modelin yayımlanmış geçerlilik aralığı içinde mi?
+/// Is it within the published validity range of the model?
 pub fn in_range(i: &Input) -> bool {
     (3.0..=8.5).contains(&i.mw)
         && (0.0..=MAX_RRUP_KM).contains(&i.rrup)
@@ -74,7 +77,7 @@ pub fn in_range(i: &Input) -> bool {
 
 #[derive(Clone, Debug)]
 struct Coeffs {
-    /// Periyot (s); PGA 0, PGV için `None`.
+    /// Period (s); 0 for PGA, `None` for PGV.
     period: Option<f64>,
     vlin: f64,
     b: f64,
@@ -82,7 +85,7 @@ struct Coeffs {
     m1: f64,
     c: f64,
     c4: f64,
-    a: [f64; 9], // a1..a8 (indeks 1..8; 0 kullanılmaz)
+    a: [f64; 9], // a1..a8 (indices 1..8; 0 is unused)
     a10: f64,
     a11: f64,
     a12: f64,
@@ -93,7 +96,7 @@ struct Coeffs {
     a28: f64,
     a29: f64,
     a31: f64,
-    /// a36..a42 (Japonya Vs30 binleri).
+    /// a36..a42 (Japan Vs30 bins).
     jp: [f64; 7],
     s1e: f64,
     s2e: f64,
@@ -106,7 +109,7 @@ struct Coeffs {
 struct Table {
     pga: Coeffs,
     pgv: Coeffs,
-    /// Periyoda göre artan sırada.
+    /// In increasing order of period.
     sa: Vec<Coeffs>,
 }
 
@@ -182,8 +185,8 @@ fn parse(csv: &str) -> Table {
     }
 }
 
-/// Eş. 4.9: Vs30 ölçeklemesinin durduğu hız (m/s). PGV: 1500 (pygmm ve
-/// OpenQuake; rapor yalnızca periyoda göre veriyor).
+/// Eq. 4.9: velocity at which the Vs30 scaling stops (m/s). PGV: 1500 (pygmm
+/// and OpenQuake; the report gives it only by period).
 fn v1(c: &Coeffs) -> f64 {
     match c.period {
         Some(t) if t >= 3.0 => 800.0,
@@ -192,7 +195,7 @@ fn v1(c: &Coeffs) -> f64 {
     }
 }
 
-/// Eş. 4.2–4.4: büyüklük ve mesafe ölçeklemesi.
+/// Eqs. 4.2–4.4: magnitude and distance scaling.
 fn f1(c: &Coeffs, m: f64, rrup: f64) -> f64 {
     let a = &c.a;
     let c4m = c.c4 - (c.c4 - 1.0) * (5.0 - m).clamp(0.0, 1.0);
@@ -210,8 +213,8 @@ fn f1(c: &Coeffs, m: f64, rrup: f64) -> f64 {
     a[1] + base + c.a17 * rrup
 }
 
-/// Eş. 4.10–4.15b: tavan bloğu terimi. Taraf Rx'in işaretinden: −0 (taban
-/// bloğu tarafında, izin hemen üstü) taban bloğudur.
+/// Eqs. 4.10–4.15b: hanging wall term. The side comes from the sign of Rx: −0
+/// (on the footwall side, right above the trace) is the footwall.
 fn f4(c: &Coeffs, i: &Input) -> f64 {
     if i.rx.is_sign_negative() {
         return 0.0;
@@ -241,19 +244,19 @@ fn f4(c: &Coeffs, i: &Input) -> f64 {
     c.a13 * t1 * t2 * t3 * t4 * t5
 }
 
-/// Zemin dışı terimler (kaynak + yol + tavan bloğu + Ztor + fay tipi).
+/// Non-site terms (source + path + hanging wall + Ztor + fault type).
 fn ln_source(c: &Coeffs, i: &Input) -> f64 {
-    let taper = (i.mw - 4.0).clamp(0.0, 1.0); // Eş. 4.5–4.6
+    let taper = (i.mw - 4.0).clamp(0.0, 1.0); // Eqs. 4.5–4.6
     let sof = match i.fault {
         FaultType::Reverse => c.a11 * taper,
         FaultType::Normal => c.a12 * taper,
         FaultType::StrikeSlip => 0.0,
     };
-    let f6 = c.a15 * (i.ztor / 20.0).clamp(0.0, 1.0); // Eş. 4.16
+    let f6 = c.a15 * (i.ztor / 20.0).clamp(0.0, 1.0); // Eq. 4.16
     f1(c, i.mw, i.rrup) + f4(c, i) + f6 + sof
 }
 
-/// Eş. 4.22–4.24: bölgesel terim (Vs30'a bağlı kısım dahil).
+/// Eqs. 4.22–4.24: regional term (including the Vs30-dependent part).
 fn regional(c: &Coeffs, i: &Input, vs30: f64) -> f64 {
     match i.region {
         CrustRegion::Taiwan => c.a31 * (vs30.min(v1(c)) / c.vlin).ln() + c.a25 * i.rrup,
@@ -275,7 +278,7 @@ fn regional(c: &Coeffs, i: &Input, vs30: f64) -> f64 {
     }
 }
 
-/// Eş. 4.7–4.8: zemin terimi. `sa_ref`: referans kayada tahmin (Sa1180).
+/// Eqs. 4.7–4.8: site term. `sa_ref`: prediction on reference rock (Sa1180).
 fn f5(c: &Coeffs, vs30: f64, sa_ref: f64) -> f64 {
     let ratio = vs30.min(v1(c)) / c.vlin;
     if ratio < 1.0 {
@@ -287,11 +290,12 @@ fn f5(c: &Coeffs, vs30: f64, sa_ref: f64) -> f64 {
 
 fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     let src = ln_source(c, i);
-    // Referans kaya: zemin terimi doğrusal (Vs30 ≥ Vlin), bölge terimi dahil.
+    // Reference rock: the site term is linear (Vs30 ≥ Vlin), regional term
+    // included.
     let sa_ref = (src + regional(c, i, VS30_REF) + f5(c, VS30_REF, f64::NAN)).exp();
     let mean = src + regional(c, i, i.vs30) + f5(c, i.vs30, sa_ref);
 
-    // Eş. 7.1–7.3 ve 7.7–7.10.
+    // Eqs. 7.1–7.3 and 7.7–7.10.
     let m = i.mw;
     let phi_al = if i.region == CrustRegion::Japan {
         c.s5 + (c.s6 - c.s5) * ((i.rrup - 30.0) / 50.0).clamp(0.0, 1.0)
@@ -315,9 +319,9 @@ fn compute(c: &Coeffs, i: &Input) -> LnMotion {
     }
 }
 
-/// ASK14 tahmini. Model aralığı dışında `None` (sessiz ekstrapolasyon yok).
-/// Tabloda olmayan SA periyodu, komşu periyotlardan log-log ara değerle
-/// bulunur (Bölüm 7.4).
+/// ASK14 prediction. `None` outside the model range (no silent extrapolation).
+/// An SA period not in the table is interpolated log-log from the neighbouring
+/// periods (Section 7.4).
 pub fn predict(imt: Imt, input: &Input) -> Option<LnMotion> {
     if !in_range(input) {
         return None;
@@ -356,8 +360,8 @@ mod tests {
         }
     }
 
-    /// pygmm 0.9.1 ile karşılaştırma (scripts/gen_gmpe_ref.py): ortalama ve
-    /// standart sapma ln biriminde 0,01 içinde (≈ %1, CLAUDE.md Bölüm 14).
+    /// Comparison with pygmm 0.9.1 (scripts/gen_gmpe_ref.py): mean and standard
+    /// deviation within 0.01 in ln units (≈ 1%, CLAUDE.md Section 14).
     #[test]
     fn pygmm_ile_ayni() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/test/ask14_ref.csv");

@@ -1,24 +1,25 @@
-//! Deprem tanımı ve girdi geçerlilik kuralları (CLAUDE.md Bölüm 6).
+//! Earthquake definition and input validity rules (CLAUDE.md Section 6).
 //!
-//! Aralıklar yer hareketi modellerinin yayımlanmış geçerlilik aralıklarından
-//! gelir: sığ kabukta CY14 (Faz 3), dalma-batmada Parker vd. (2020) (Faz 5,
-//! [`crate::gmpe::psbah20`]). Ortamların ALT derinlik sınırları (arayüz 5 km,
-//! levha içi 30 km) modelden değil sınıflandırmadan gelen yaklaşık
-//! değerlerdir (docs/arayuz.md, "Geçerlilik kuralları"). Sessiz
-//! ekstrapolasyon yapılmaz: aralık dışı girdi engellenir ya da açıkça uyarılır.
+//! The ranges come from the published validity ranges of the ground motion
+//! models: CY14 in shallow crust (Phase 3), Parker et al. (2020) in subduction
+//! (Phase 5, [`crate::gmpe::psbah20`]). The LOWER depth limits of the settings
+//! (interface 5 km, intraslab 30 km) are approximate values that come from
+//! classification, not from the model (docs/arayuz.md, validity rules). No
+//! silent extrapolation: out-of-range input is blocked or explicitly warned
+//! about.
 
-/// Tektonik ortam.
+/// Tectonic setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Setting {
-    /// Sığ kabuk (aktif tektonik bölge).
+    /// Shallow crust (active tectonic region).
     ShallowCrust,
-    /// Dalma-batma arayüzü.
+    /// Subduction interface.
     Interface,
-    /// Levha içi (dalan levha içinde).
+    /// Intraslab (inside the subducting slab).
     Intraslab,
 }
 
-/// Fay tipi.
+/// Fault type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultType {
     StrikeSlip,
@@ -27,13 +28,13 @@ pub enum FaultType {
 }
 
 impl FaultType {
-    /// Varsayılan (eğim, kayma açısı), derece. Eğim: Kaklamanos, Boore,
-    /// Thompson & Campbell (2010, sürüm 1.1 2011), USGS Open-File Report
-    /// 2010-1296, Tablo 2 "Estimation of dip angle from style of faulting"
-    /// (Kaklamanos vd. 2011, Earthquake Spectra 27(4), doi:10.1193/1.3650372
-    /// önerisi): doğrultu atımlı 90°, ters 40°, normal 50° (2026-11-24
-    /// doğrulandı; önce normal 55° idi). Kayma açısı: saf mekanizma
-    /// (0°, +90°, −90°; uzlaşım).
+    /// Default (dip, rake), degrees. Dip: Kaklamanos, Boore, Thompson &
+    /// Campbell (2010, version 1.1 2011), USGS Open-File Report 2010-1296,
+    /// Table 2 "Estimation of dip angle from style of faulting" (recommendation
+    /// of Kaklamanos et al. 2011, Earthquake Spectra 27(4),
+    /// doi:10.1193/1.3650372): strike-slip 90°, reverse 40°, normal 50°
+    /// (verified 2026-11-24; normal used to be 55°). Rake: pure mechanism (0°,
+    /// +90°, −90°; convention).
     pub fn default_dip_rake(self) -> (f64, f64) {
         match self {
             FaultType::StrikeSlip => (90.0, 0.0),
@@ -42,13 +43,14 @@ impl FaultType {
         }
     }
 
-    /// Kayma açısından (rake, derece) fay tipi. Chiou & Youngs (2014) fay
-    /// tipi bayraklarının tanımı: ters (F_RV) 30° ≤ λ ≤ 150°, normal (F_NM)
-    /// −120° ≤ λ ≤ −60°, kalanı doğrultu atımlı. Sınırlar dahil. İki
-    /// bağımsız uygulamayla teyit edildi (2026-11-15): OpenQuake hazardlib
-    /// `chiou_youngs_2014` ve wltcwpf/GMPE `cy_2014_nga.R`; makale metni
-    /// görülmedi. Arayüz, kayma açısı değişince fay tipini buna göre seçer;
-    /// böylece hesapta kullanılan tip ile girilen açı çelişmez.
+    /// Fault type from the rake (degrees). Definition of the fault type flags
+    /// in Chiou & Youngs (2014): reverse (F_RV) 30° ≤ λ ≤ 150°, normal (F_NM)
+    /// −120° ≤ λ ≤ −60°, the rest strike-slip. Bounds inclusive. Confirmed with
+    /// two independent implementations (2026-11-15): OpenQuake hazardlib
+    /// `chiou_youngs_2014` and wltcwpf/GMPE `cy_2014_nga.R`; the paper's text
+    /// was not seen. The interface selects the fault type from this when the
+    /// rake changes, so the type used in the computation never contradicts the
+    /// angle entered.
     pub fn from_rake(rake: f64) -> FaultType {
         if (30.0..=150.0).contains(&rake) {
             FaultType::Reverse
@@ -60,25 +62,29 @@ impl FaultType {
     }
 }
 
-/// Fay izindeki en çok nokta (31 parça). NGA-West2 veritabanında en çok
-/// parçalı kırılma 12 parça (PEER 2013/03 Ek D), ama USGS ShakeMap izleri
-/// daha ayrıntılı (2023 Pazarcık: 16 nokta); pay bırakıldı.
+/// Maximum number of points in a fault trace (31 segments). The most segmented
+/// rupture in the NGA-West2 database has 12 segments (PEER 2013/03 App. D), but
+/// USGS ShakeMap traces are more detailed (2023 Pazarcık: 16 points); a margin
+/// was left.
 pub const MAX_TRACE_POINTS: usize = 32;
 
-/// Çok parçalı kırılmanın üst kenar izi (yüzeydeki izdüşümü): ardışık
-/// noktalar arasındaki her doğru bir parça ([`crate::rupture`]). Nokta sırası
-/// doğrultuyu belirler (Aki & Richards: fay, doğrultu yönüne bakınca sağa
-/// eğimli). `Quake` kopyalanabilir kalsın diye sabit boyutlu.
+/// Top edge trace (surface projection) of a multi-segment rupture: every
+/// straight line between consecutive points is a segment ([`crate::rupture`]).
+/// The order of the points determines the strike (Aki & Richards: the fault
+/// dips to the right when looking along strike). Fixed size so that `Quake`
+/// stays copyable.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trace {
     n: usize,
     points: [(f64, f64); MAX_TRACE_POINTS],
-    /// Parçaya özel eğim (derece); `None`: depremin ortak eğimi.
+    /// Segment-specific dip (degrees); `None`: the common dip of the
+    /// earthquake.
     dips: [Option<f64>; MAX_TRACE_POINTS - 1],
 }
 
 impl Trace {
-    /// Noktalardan iz (en az 2, en çok [`MAX_TRACE_POINTS`]); değilse `None`.
+    /// Trace from points (at least 2, at most [`MAX_TRACE_POINTS`]); otherwise
+    /// `None`.
     pub fn new(points: &[(f64, f64)]) -> Option<Self> {
         if !(2..=MAX_TRACE_POINTS).contains(&points.len()) {
             return None;
@@ -100,7 +106,7 @@ impl Trace {
         self.n - 1
     }
 
-    /// `i`. parçanın kendi eğimi (yoksa ortak eğim kullanılır).
+    /// Own dip of the `i`-th segment (the common dip is used if there is none).
     pub fn segment_dip(&self, i: usize) -> Option<f64> {
         self.dips.get(i).copied().flatten()
     }
@@ -112,44 +118,44 @@ impl Trace {
     }
 }
 
-/// Kullanıcının tanımladığı deprem.
+/// Earthquake defined by the user.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quake {
-    /// Merkez üssü (boylam, enlem), derece.
+    /// Epicentre (longitude, latitude), degrees.
     pub epicenter: (f64, f64),
-    /// Moment büyüklüğü.
+    /// Moment magnitude.
     pub mw: f64,
-    /// Odak derinliği (km).
+    /// Hypocentre depth (km).
     pub depth_km: f64,
     pub setting: Setting,
     pub fault: FaultType,
-    /// Doğrultu (strike), 0–360°.
+    /// Strike, 0–360°.
     pub strike: f64,
-    /// Eğim (dip), 0–90°.
+    /// Dip, 0–90°.
     pub dip: f64,
-    /// Kayma açısı (rake), −180–180°.
+    /// Rake, −180–180°.
     pub rake: f64,
-    /// İleri seviye: hiposantrın fay üzerindeki konumu, doğrultu boyunca
-    /// (0 = doğrultunun başlangıç ucu, 1 = bitiş ucu). Varsayılan 0.5.
+    /// Advanced: position of the hypocentre on the fault, along strike (0 =
+    /// starting end of the strike, 1 = far end). Default 0.5.
     pub hypo_along: f64,
-    /// İleri seviye: hiposantrın eğim boyunca konumu (0 = üst kenar,
-    /// 1 = alt kenar). Varsayılan 0.5. Ztor ≥ 0 ve sismojenik taban kısıtı
-    /// gerekirse bunu değiştirir (bkz. source.rs).
+    /// Advanced: position of the hypocentre along dip (0 = top edge, 1 = bottom
+    /// edge). Default 0.5. The Ztor ≥ 0 and seismogenic bottom constraints
+    /// change it if necessary (see source.rs).
     pub hypo_down: f64,
-    /// İleri seviye: elle kırılma boyutu [uzunluk, genişlik] (km). `None`:
-    /// otomatik (WC94 alanı; sığ kabuk doğrultu atımlıda TMG17 uzunluk ve
-    /// genişliği, [`crate::source::Fault::from_quake`]).
-    /// Genişlik sismojenik taban / arayüz sınırına sığmazsa kırpılır
+    /// Advanced: manual rupture size [length, width] (km). `None`: automatic
+    /// (WC94 area; TMG17 length and width for shallow crustal strike-slip,
+    /// [`crate::source::Fault::from_quake`]). If the width does not fit the
+    /// seismogenic bottom / interface limit it is clipped
     /// ([`Issue::RuptureWidthClamped`]).
     pub rupture_km: Option<[f64; 2]>,
-    /// Çok parçalı kırılma izi; `None`: tek düzlem (doğrultu + boyut).
-    /// Verilmişse uzunluk izden gelir, doğrultu her parçanın yönüdür;
-    /// `strike`, `hypo_along` ve `rupture_km` uzunluğu kullanılmaz
-    /// (genişlik: `rupture_km`'deki ya da otomatik).
+    /// Multi-segment rupture trace; `None`: single plane (strike + size). If
+    /// given, the length comes from the trace and the strike is the direction
+    /// of each segment; `strike`, `hypo_along` and the length in `rupture_km`
+    /// are not used (width: from `rupture_km` or automatic).
     pub trace: Option<Trace>,
-    /// Sığ kabukta yer hareketi modeli ağırlıkları (mantık ağacı,
-    /// [`crate::gmpe::ngaw2::Weights`]). Varsayılan: dört NGA-West2 eşit.
-    /// Dalma-batma ve levha içinde kullanılmaz (tek model).
+    /// Ground motion model weights in shallow crust (logic tree,
+    /// [`crate::gmpe::ngaw2::Weights`]). Default: the four NGA-West2 models
+    /// equally. Not used for the interface and intraslab (single model).
     pub gmm_weights: crate::gmpe::ngaw2::Weights,
 }
 
@@ -175,90 +181,97 @@ impl Quake {
     }
 }
 
-/// Bölüm 6 tablosu (bkz. modül notu).
+/// Table of Section 6 (see the module notes).
 pub mod limits {
     use crate::gmpe::psbah20;
 
-    /// Seyahat süresi tablosunun derinlik sınırı (km).
+    /// Depth limit of the travel time table (km).
     pub const MAX_DEPTH: f64 = 700.0;
 
     pub const CRUST_MW: (f64, f64) = (4.0, 8.5);
-    /// Sığ kabukta ters ve normal faylar için üst sınır.
+    /// Upper limit for reverse and normal faults in shallow crust.
     pub const CRUST_MW_MAX_DIP_SLIP: f64 = 8.0;
     pub const CRUST_DEPTH: (f64, f64) = (0.0, 35.0);
-    /// Arayüz: Parker vd. (2020) M 4.5–9.5, Zhyp ≤ 40 km.
+    /// Interface: Parker et al. (2020) M 4.5–9.5, Zhyp ≤ 40 km.
     pub const INTERFACE_MW: (f64, f64) = psbah20::INTERFACE_MW;
     pub const INTERFACE_DEPTH: (f64, f64) = (5.0, psbah20::INTERFACE_ZHYP_MAX);
-    /// Levha içi: Parker vd. (2020) M 4.5–8.5.
+    /// Intraslab: Parker et al. (2020) M 4.5–8.5.
     pub const INTRASLAB_MW: (f64, f64) = psbah20::INTRASLAB_MW;
-    /// Levha içi: 30 km'den başlar. Modelin sınırı (200 km) ötesi
-    /// [`super::Issue::DeepFocus`] uyarısıyla seyahat süresi tablosunun
-    /// sınırına kadar izinli: dalgalar gösterilir, şiddet hesaplanmaz.
+    /// Intraslab: starts at 30 km. Beyond the model limit (200 km) it is
+    /// allowed up to the limit of the travel time table, with the
+    /// [`super::Issue::DeepFocus`] warning: waves are shown, intensity is not
+    /// computed.
     pub const INTRASLAB_DEPTH: (f64, f64) = (30.0, MAX_DEPTH);
-    /// Bu derinliğin ötesinde yer hareketi modeli yok (Parker vd. 2020,
-    /// levha içi Zhyp ≤ 200 km).
+    /// No ground motion model beyond this depth (Parker et al. 2020, intraslab
+    /// Zhyp ≤ 200 km).
     pub const DEEP_FOCUS_FROM: f64 = psbah20::INTRASLAB_ZHYP_MAX;
-    /// Elle kırılma boyutunun girdi sınırı [uzunluk, genişlik] (km). Bilim
-    /// katsayısı değil, yazım hatasını yakalayan akıl sınırı: kayıtlı en
-    /// uzun kırılma 2004 Sumatra–Andaman (~1300–1500 km); arayüz genişliği
-    /// ~200 km'de doyar ([`crate::source::INTERFACE_MAX_WIDTH_KM`]).
+    /// Input limit of the manual rupture size [length, width] (km). Not a
+    /// scientific coefficient but a sanity limit that catches typos: the
+    /// longest recorded rupture is 2004 Sumatra–Andaman (~1300–1500 km);
+    /// interface width saturates at ~200 km
+    /// ([`crate::source::INTERFACE_MAX_WIDTH_KM`]).
     pub const RUPTURE_MAX_KM: (f64, f64) = (1500.0, 250.0);
-    /// Merkez üssü fay izinden bu kadar uzaksa (Rjb, km) bilgi notu çıkar
-    /// (arayüz şeffaflığı; model sınırı değil, kaynağa dayanmaz).
+    /// If the epicentre is this far from the fault trace (Rjb, km) an
+    /// information note appears (interface transparency; not a model limit, not
+    /// based on a source).
     pub const EPICENTER_TRACE_NOTE_KM: f64 = 10.0;
-    /// Elle alanın WC94 alanından sapma uyarısı: Tablo 2A M–RA standart
-    /// sapması s = 0,24 (M birimi), b = 0,98 → log10 A'da 0,245; 2,5σ =
-    /// 0,61 → ×4,1.
+    /// Warning for a manual area deviating from the WC94 area: standard
+    /// deviation of Table 2A M–RA s = 0.24 (M units), b = 0.98 → 0.245 in log10
+    /// A; 2.5σ = 0.61 → ×4.1.
     pub const RUPTURE_AREA_FACTOR: f64 = 4.1;
 }
 
-/// Bir geçerlilik sorunu. `Block` simülasyonu engeller, `Warn` açıkça
-/// gösterilir ama engellemez.
+/// A validity issue. `Block` prevents the simulation, `Warn` is shown
+/// explicitly but does not prevent it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Issue {
-    /// Mw, ortam/fay tipi için aralık dışı.
+    /// Mw out of range for the setting / fault type.
     MwOutOfRange { min: f64, max: f64 },
-    /// Derinlik, ortam için aralık dışı.
+    /// Depth out of range for the setting.
     DepthOutOfRange { min: f64, max: f64 },
-    /// Dalma-batma arayüzü yalnızca ters fay olabilir.
+    /// The subduction interface allows reverse faulting only.
     InterfaceNotReverse,
-    /// Odak yer hareketi modelinin derinlik sınırından derin
-    /// ([`limits::DEEP_FOCUS_FROM`]): şiddet hesaplanmaz, yalnızca dalgalar
-    /// gösterilir. Engellemez, açıkça uyarır.
+    /// Hypocentre deeper than the depth limit of the ground motion model
+    /// ([`limits::DEEP_FOCUS_FROM`]): no intensity is computed, only waves are
+    /// shown. Does not block, warns explicitly.
     DeepFocus { max: f64 },
-    /// Eğim 0–90° dışında ya da sayı değil.
+    /// Dip outside 0–90° or not a number.
     BadGeometry,
-    /// Sığ kabukta kırılmanın üst kenarı (Ztor) yer hareketi modelinin
-    /// sınırından derin: model hiçbir sahada geçerli olmaz (CY14, Ztor ≤
-    /// 20 km). Küçük ve derin depremlerde olur; derinlik aralığı (0–35 km)
-    /// tek başına bunu yakalamaz, çünkü Ztor büyüklüğe de bağlıdır.
+    /// In shallow crust the top edge of the rupture (Ztor) is deeper than the
+    /// ground motion model's limit: the model is not valid at any site (CY14,
+    /// Ztor ≤ 20 km). Happens for small, deep earthquakes; the depth range
+    /// (0–35 km) alone does not catch it because Ztor also depends on
+    /// magnitude.
     ZtorOutOfRange { ztor: f64, max: f64 },
-    /// Otomatik boyutta büyüklük, kırılma boyutu bağıntısının veri aralığının
-    /// üstünde ([`crate::source::auto_size_mw_max`]: WC94 7.9; kabuk doğrultu
-    /// atımlıda TMG17 8.7, girdi sınırı 8.5 olduğundan oluşmaz; arayüz ve
-    /// levha içi de 7.9): fay boyutları ekstrapolasyondur. Engellemez, açıkça
-    /// uyarır.
+    /// With automatic size, the magnitude is above the data range of the
+    /// rupture size relation ([`crate::source::auto_size_mw_max`]: WC94 7.9;
+    /// TMG17 8.7 for crustal strike-slip, which cannot occur since the input
+    /// limit is 8.5; also 7.9 on the interface and in the slab): the fault
+    /// dimensions are an extrapolation. Does not block, warns explicitly.
     RuptureSizeExtrapolated { max: f64 },
-    /// Elle kırılma boyutu aralık dışı ya da sayı değil (uzunluk
-    /// 1–[`limits::RUPTURE_MAX_KM`].0, genişlik 1–[`limits::RUPTURE_MAX_KM`].1).
+    /// Manual rupture size out of range or not a number (length
+    /// 1–[`limits::RUPTURE_MAX_KM`].0, width 1–[`limits::RUPTURE_MAX_KM`].1).
     RuptureSizeInvalid { max_l: f64, max_w: f64 },
-    /// Elle genişlik sismojenik taban / arayüz sınırına sığmadı; bu
-    /// değere kırpıldı. Engellemez, açıkça uyarır.
+    /// The manual width did not fit the seismogenic bottom / interface limit;
+    /// it was clipped to this value. Does not block, warns explicitly.
     RuptureWidthClamped { width: f64 },
-    /// Elle verilen alan, büyüklüğün WC94 alanından [`limits::RUPTURE_AREA_FACTOR`]
-    /// katından fazla farklı (~2,5σ). Engellemez, açıkça uyarır.
+    /// The manual area differs from the WC94 area of the magnitude by more than
+    /// a factor of [`limits::RUPTURE_AREA_FACTOR`] (~2.5σ). Does not block,
+    /// warns explicitly.
     RuptureAreaUnusual { ratio: f64 },
-    /// Sığ kabuk depremi kararlı kıta içinde ([`crate::tectonic`]): yer
-    /// hareketi modelleri aktif kabuk için; sonuçlar bu bölgede temsil
-    /// edici değil. Engellemez, açıkça uyarır (docs/bilim.md 7.4).
+    /// Shallow crustal earthquake inside a stable continent
+    /// ([`crate::tectonic`]): the ground motion models are for active crust;
+    /// the results are not representative in this region. Does not block, warns
+    /// explicitly (docs/bilim.md 7.4).
     StableContinental,
-    /// Fay izi geçersiz: 1 km'den kısa parça, toplam uzunluk
-    /// [`limits::RUPTURE_MAX_KM`].0 üstü, sayı olmayan nokta ya da parça
-    /// eğimi 1–90° dışında. Engeller.
+    /// Invalid fault trace: a segment shorter than 1 km, total length above
+    /// [`limits::RUPTURE_MAX_KM`].0, a point that is not a number, or a segment
+    /// dip outside 1–90°. Blocks.
     TraceInvalid { max_l: f64 },
-    /// Merkez üssü fay izinden [`limits::EPICENTER_TRACE_NOTE_KM`]'den uzak
-    /// (Rjb, km): kırılmanın izin en yakın noktasından başladığı kabul
-    /// edilir (GC2 U izdüşümü, [`crate::rupture`]). Bilgi; engellemez.
+    /// The epicentre is farther than [`limits::EPICENTER_TRACE_NOTE_KM`] from
+    /// the fault trace (Rjb, km): the rupture is assumed to start at the
+    /// nearest point of the trace (GC2 U projection, [`crate::rupture`]).
+    /// Information; does not block.
     EpicenterOffTrace { km: f64 },
 }
 
@@ -276,7 +289,7 @@ impl Issue {
     }
 }
 
-/// Girdiyi Bölüm 6 kurallarına göre denetler.
+/// Checks the input against the rules of Section 6.
 pub fn validate(q: &Quake) -> Vec<Issue> {
     use limits::*;
     let mut out = Vec::new();
@@ -341,8 +354,8 @@ pub fn validate(q: &Quake) -> Vec<Issue> {
         });
     } else {
         if q.rupture_km.is_some() || q.trace.is_some() {
-            // Elle boyut ya da çizilmiş iz: genişlik kırpıldı mı, alan
-            // büyüklüğe göre olağan mı (iz uzunluğu kullanıcınındır).
+            // Manual size or drawn trace: was the width clipped, is the area
+            // usual for the magnitude (the trace length is the user's).
             let r = crate::rupture::Rupture::from_quake(q);
             if let Some([_, w]) = q.rupture_km
                 && r.width < w - 1e-6
@@ -364,8 +377,8 @@ pub fn validate(q: &Quake) -> Vec<Issue> {
                 out.push(Issue::RuptureAreaUnusual { ratio });
             }
         }
-        // Otomatik boyut bağıntısının veri aralığı (tüm ortamlar; bilim.md
-        // 7.1: sessiz ekstrapolasyon yok).
+        // Data range of the automatic size relation (all settings; bilim.md
+        // 7.1: no silent extrapolation).
         let max = crate::source::auto_size_mw_max(q);
         if q.rupture_km.is_none() && q.trace.is_none() && q.mw > max {
             out.push(Issue::RuptureSizeExtrapolated { max });
@@ -377,7 +390,7 @@ pub fn validate(q: &Quake) -> Vec<Issue> {
     out
 }
 
-/// Fay izi: parçalar ≥ 1 km, toplam ≤ sınır, noktalar sayı, eğimler 1–90°.
+/// Fault trace: segments ≥ 1 km, total ≤ limit, points are numbers, dips 1–90°.
 fn trace_valid(t: &Trace) -> bool {
     let pts = t.points();
     let finite = pts
@@ -397,9 +410,10 @@ fn trace_valid(t: &Trace) -> bool {
         && dips_ok
 }
 
-/// Sığ kabuk: Ztor sınırı.
+/// Shallow crust: Ztor limit.
 fn crust_checks(q: &Quake, out: &mut Vec<Issue>) {
-    // Kaynak geometrisi kurulabiliyorsa: üst kenar modelin sınırında mı?
+    // If the source geometry can be built: is the top edge within the model
+    // limit?
     let ztor = crate::rupture::Rupture::from_quake(q).ztor;
     let max = crate::gmpe::cy14::ZTOR_MAX_KM;
     if ztor > max {
@@ -419,12 +433,13 @@ mod tests {
     fn elle_kirilma_boyutu() {
         let mut q = quake();
         q.mw = 7.6;
-        // İzmit benzeri: 145 × 20 km (WC94 alanı ~3 950 km² → oran 0,73).
+        // İzmit-like: 145 × 20 km (WC94 area ~3,950 km² → ratio 0.73).
         q.rupture_km = Some([145.0, 20.0]);
         assert!(validate(&q).is_empty(), "{:?}", validate(&q));
         let f = crate::source::Fault::from_quake(&q);
         assert_eq!((f.length, f.width), (145.0, 20.0));
-        // Taban 20 km, düşey fay: 30 km genişlik kırpılır, uyarı.
+        // Bottom at 20 km, vertical fault: a 30 km width is clipped, with a
+        // warning.
         q.rupture_km = Some([145.0, 30.0]);
         let v = validate(&q);
         assert!(
@@ -432,18 +447,18 @@ mod tests {
             "{v:?}"
         );
         assert!(v.iter().all(|i| !i.blocks()));
-        // Alan çok küçük: uyarı.
+        // Area too small: warning.
         q.rupture_km = Some([20.0, 10.0]);
         assert!(matches!(
             validate(&q)[..],
             [Issue::RuptureAreaUnusual { .. }]
         ));
-        // Aralık dışı: engeller.
+        // Out of range: blocks.
         q.rupture_km = Some([0.0, 10.0]);
         assert!(validate(&q).iter().any(|i| i.blocks()));
         q.rupture_km = Some([f64::NAN, 10.0]);
         assert!(validate(&q).iter().any(|i| i.blocks()));
-        // Elle boyutta WC94 ekstrapolasyon uyarısı yok.
+        // No WC94 extrapolation warning with a manual size.
         q.mw = 8.2;
         q.rupture_km = Some([400.0, 20.0]);
         assert!(
@@ -462,13 +477,13 @@ mod tests {
     fn kabukta_buyukluk_siniri_fay_tipine_bagli() {
         let mut q = quake();
         q.mw = 8.3;
-        // Doğrultu atımlı: 8.5'e kadar izinli; boyut bağıntısı (TMG17,
-        // Mw ≤ 8.7) bu aralığı kapsar, uyarı yok.
+        // Strike-slip: allowed up to 8.5; the size relation (TMG17, Mw ≤ 8.7)
+        // covers this range, no warning.
         assert!(validate(&q).is_empty(), "{:?}", validate(&q));
         q.mw = 8.5;
         assert!(validate(&q).is_empty(), "{:?}", validate(&q));
         q.mw = 8.3;
-        // Ters fay: 8.0 sınırı ve WC94 (7.9) ekstrapolasyon uyarısı.
+        // Reverse fault: 8.0 limit and the WC94 (7.9) extrapolation warning.
         let warn = Issue::RuptureSizeExtrapolated { max: 7.9 };
         assert!(!warn.blocks());
         q.fault = FaultType::Reverse;
@@ -506,7 +521,7 @@ mod tests {
         assert_eq!(validate(&q), vec![Issue::InterfaceNotReverse]);
         q.fault = FaultType::Reverse;
         assert!(validate(&q).is_empty());
-        // Parker vd. (2020): arayüzde Zhyp ≤ 40 km, M ≤ 9.5.
+        // Parker et al. (2020): on the interface Zhyp ≤ 40 km, M ≤ 9.5.
         q.depth_km = 41.0;
         assert_eq!(
             validate(&q),
@@ -539,10 +554,10 @@ mod tests {
         let p1 = crate::geo::destination(e, 40.0, 150.0);
         let p2 = crate::geo::destination(p1, 60.0, 150.0);
         q.trace = Trace::new(&[e, p1, p2]);
-        // Mw 7.8, 300 km iz: WC94 alanı ~6 400 km² / 300 → ~21 km, tabana
-        // (20 km) kırpılır; oran ~0.94, olağan. Ekstrapolasyon uyarısı yok.
+        // Mw 7.8, 300 km trace: WC94 area ~6,400 km² / 300 → ~21 km, clipped at
+        // the bottom (20 km); ratio ~0.94, usual. No extrapolation warning.
         assert!(validate(&q).is_empty(), "{:?}", validate(&q));
-        // Çok kısa parça: engeller.
+        // Segment too short: blocks.
         let p_close = crate::geo::destination(p1, 60.0, 0.5);
         q.trace = Trace::new(&[e, p1, p_close]);
         let issues = validate(&q);
@@ -551,8 +566,8 @@ mod tests {
                 .iter()
                 .any(|i| matches!(i, Issue::TraceInvalid { .. }) && i.blocks())
         );
-        // Büyüklüğe göre çok uzun iz (kullanıcı testi 2026-11-25: Mw 7,
-        // 326 km): genişlik 20 km, alan 6 520 / 977 ≈ 6,7 kat → uyarı.
+        // Trace too long for the magnitude (user test 2026-11-25: Mw 7, 326
+        // km): width 20 km, area 6,520 / 977 ≈ a factor of 6.7 → warning.
         q.mw = 7.0;
         let far = crate::geo::destination(e, 40.0, 326.0);
         q.trace = Trace::new(&[e, far]);
@@ -562,7 +577,7 @@ mod tests {
                 .any(|i| matches!(i, Issue::RuptureAreaUnusual { .. }))
         );
         q.mw = 7.8;
-        // Büyüklüğe göre çok kısa iz: olağan dışı alan uyarısı.
+        // Trace too short for the magnitude: unusual area warning.
         let short = crate::geo::destination(e, 40.0, 15.0);
         q.trace = Trace::new(&[e, short]);
         assert!(
@@ -570,15 +585,16 @@ mod tests {
                 .iter()
                 .any(|i| matches!(i, Issue::RuptureAreaUnusual { .. }))
         );
-        // Geçersiz parça eğimi.
+        // Invalid segment dip.
         let mut t = Trace::new(&[e, p1, p2]).unwrap();
         t.set_segment_dip(0, Some(95.0));
         q.trace = Some(t);
         assert!(validate(&q).iter().any(|i| i.blocks()));
     }
 
-    /// Otomatik boyutun WC94 ekstrapolasyon uyarısı arayüz ve levha içinde
-    /// de çıkar (önce yalnızca kabukta); elle boyutta çıkmaz.
+    /// The WC94 extrapolation warning of the automatic size also appears on the
+    /// interface and in the slab (previously only in the crust); not with a
+    /// manual size.
     #[test]
     fn dalma_batmada_boyut_ekstrapolasyon_uyarisi() {
         let warn = Issue::RuptureSizeExtrapolated { max: 7.9 };
@@ -617,7 +633,7 @@ mod tests {
         ] {
             assert_eq!(FaultType::from_rake(rake), want, "{rake}");
         }
-        // Varsayılan açılar kendi tiplerine döner.
+        // The default angles map back to their own types.
         for f in [StrikeSlip, Normal, Reverse] {
             assert_eq!(FaultType::from_rake(f.default_dip_rake().1), f);
         }
@@ -625,7 +641,8 @@ mod tests {
 
     #[test]
     fn derin_ve_kucuk_kabuk_depremi_engellenir() {
-        // Mw 5, 30 km: derinlik aralıkta ama üst kenar ~28 km → CY14 dışı.
+        // Mw 5, 30 km: the depth is in range but the top edge is at ~28 km →
+        // outside CY14.
         let mut q = quake();
         q.mw = 5.0;
         q.depth_km = 30.0;
@@ -635,10 +652,12 @@ mod tests {
             "{issues:?}"
         );
         assert!(issues[0].blocks());
-        // Aynı derinlikte büyük deprem: düzlem yukarı uzanır, sorun yok.
+        // Large earthquake at the same depth: the plane extends upwards, no
+        // problem.
         q.mw = 7.0;
         assert!(validate(&q).is_empty());
-        // Denetim geçiyorsa model merkez üssünde sonuç verir (sessiz boşluk yok).
+        // If validation passes, the model gives a result at the epicentre (no
+        // silent gap).
         for (mw, depth) in [(4.0, 20.0), (5.0, 21.0), (6.0, 25.0), (6.5, 35.0)] {
             q.mw = mw;
             q.depth_km = depth;
@@ -647,7 +666,7 @@ mod tests {
                 assert!(f.ztor <= crate::gmpe::cy14::ZTOR_MAX_KM, "{mw} {depth}");
             }
         }
-        // Levha içinde bu denetim yok (model zaten yok).
+        // There is no such check in the slab (there is no model anyway).
         q.mw = 5.0;
         q.depth_km = 60.0;
         q.setting = Setting::Intraslab;

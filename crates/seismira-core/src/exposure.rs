@@ -1,31 +1,31 @@
-//! Bina stoku ve kırılganlık: tahmini bina hasarı (CLAUDE.md Bölüm 7.8,
-//! Faz 6).
+//! Building stock and fragility: estimated building damage (CLAUDE.md Section
+//! 7.8, Phase 6).
 //!
-//! Kaynak: ESRM20, European Seismic Risk Model (Crowley vd. 2021, EFEHR
+//! Source: ESRM20, European Seismic Risk Model (Crowley et al. 2021, EFEHR
 //! Technical Report 002, doi:10.7414/EUC-EFEHR-TR002-ESRM20; CC BY 4.0).
-//! Bina stoku: ülke başına idari birim düzeyinde, Natural Earth Admin-1
-//! bölgelerine koordinatla toplanmış (`seismira-data exposure`). Kırılganlık:
-//! `fragility_ESRM20_Various_IM.xml`, dört sınır durumu (hafif, orta, ağır,
-//! göçme), log-normal; her bina tipinin kendi şiddet ölçüsü (PGA, SA 0,3 /
-//! 0,6 / 1,0 s), g biriminde.
+//! Building stock: per country at administrative unit level, aggregated by
+//! coordinates to Natural Earth Admin-1 regions (`seismira-data exposure`).
+//! Fragility: `fragility_ESRM20_Various_IM.xml`, four limit states (slight,
+//! moderate, extensive, complete), lognormal; each building class has its own
+//! intensity measure (PGA, SA 0.3 / 0.6 / 1.0 s), in g.
 //!
-//! Hesap (Bölüm 7.8): bir sahada şiddet ölçüsü log-normal dağılır (GMPE'nin
-//! medyanı ve olay içi sapması φ = √(σ² − τ²)); kırılganlık eğrisi de
-//! log-normal. İkisinin birleşimi kapalı biçimdedir:
-//! P(DS ≥ k) = Φ((ln IM_med − ln θ_k) / √(β² + φ²)). "Olası aralık",
-//! olaylar arası terimin ±1τ kaydırılmasıyla (ln IM_med ± τ) verilir.
+//! Computation (Section 7.8): at a site the intensity measure is lognormally
+//! distributed (median of the GMPE and within-event deviation φ = √(σ² − τ²));
+//! the fragility curve is lognormal too. Their combination has a closed form:
+//! P(DS ≥ k) = Φ((ln IM_med − ln θ_k) / √(β² + φ²)). The "likely range" comes
+//! from shifting the between-event term by ±1τ (ln IM_med ± τ).
 //!
-//! Biçim (`.sexp`, little-endian):
+//! Format (`.sexp`, little-endian):
 //! ```text
-//! "SEXP" u32 sürüm  u32 tip sayısı
-//! her tip: u16 ad uzunluğu, ad (UTF-8), u8 şiddet ölçüsü (0 PGA, 1 SA0.3,
-//!          2 SA0.6, 3 SA1.0), 3 bayt boşluk, f32 medyan ×4 (g), f32 β,
-//!          f32 hasarsızlık sınırı (g)
-//! u32 bölge sayısı
-//! her bölge: u16 bölge kimliği, u32 yerleşim hücresi sayısı (bölge
-//!            rasterında BUILT_BIT'li 30″ hücre), u16 kayıt sayısı,
-//!            kayıtlar: u16 tip sırası, f32 bina sayısı (konut + ticari +
-//!            sanayi)
+//! "SEXP" u32 version  u32 class count
+//! per class: u16 name length, name (UTF-8), u8 intensity measure (0 PGA,
+//!          1 SA0.3, 2 SA0.6, 3 SA1.0), 3 bytes padding, f32 median ×4 (g),
+//!          f32 β, f32 no-damage limit (g)
+//! u32 region count
+//! per region: u16 region id, u32 built-up cell count (30″ cells with
+//!            BUILT_BIT in the region raster), u16 record count,
+//!            records: u16 class index, f32 building count (residential +
+//!            commercial + industrial)
 //! ```
 
 use crate::gmpe::Imt;
@@ -34,10 +34,10 @@ use std::io::{self, Read, Write};
 const MAGIC: &[u8; 4] = b"SEXP";
 const VERSION: u32 = 2;
 
-/// Hasar durumları (ESRM20 sınır durumları): hafif, orta, ağır, göçme.
+/// Damage states (ESRM20 limit states): slight, moderate, extensive, complete.
 pub const N_DS: usize = 4;
 
-/// Kırılganlık eğrisinin şiddet ölçüsü.
+/// Intensity measure of the fragility curve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum FragImt {
@@ -59,7 +59,7 @@ impl FragImt {
         }
     }
 
-    /// ESRM20 / OpenQuake adı ("PGA", "SA(0.3)" ...).
+    /// ESRM20 / OpenQuake name ("PGA", "SA(0.3)" ...).
     pub fn parse(s: &str) -> Option<FragImt> {
         match s {
             "PGA" => Some(FragImt::Pga),
@@ -75,45 +75,46 @@ impl FragImt {
     }
 }
 
-/// Bir bina tipinin kırılganlık eğrisi.
+/// Fragility curve of a building class.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fragility {
-    /// ESRM20 tip adı (ör. "CR_LFINF-CDM-15_H4").
+    /// ESRM20 class name (e.g. "CR_LFINF-CDM-15_H4").
     pub name: String,
     pub imt: FragImt,
-    /// Hasar durumu başına medyan (g).
+    /// Median per damage state (g).
     pub median: [f32; N_DS],
-    /// Log standart sapma.
+    /// Log standard deviation.
     pub beta: f32,
-    /// Bu değerin altında hasar yok (g; OpenQuake `noDamageLimit`).
+    /// No damage below this value (g; OpenQuake `noDamageLimit`).
     pub no_damage: f32,
 }
 
 impl Fragility {
-    /// OpenQuake `logncdf` parametrelerinden (doğrusal ortalama ve standart
-    /// sapma) medyan ve β: β² = ln(1 + (s/m)²), medyan = m / √(1 + (s/m)²).
+    /// Median and β from OpenQuake `logncdf` parameters (linear mean and
+    /// standard deviation): β² = ln(1 + (s/m)²), median = m / √(1 + (s/m)²).
     pub fn from_mean_stddev(mean: f64, stddev: f64) -> (f64, f64) {
         let v = 1.0 + (stddev / mean).powi(2);
         (mean / v.sqrt(), v.ln().sqrt())
     }
 
-    /// P(DS ≥ k), k = hafif..göçme; şiddet ölçüsü log-normal (medyanın ln'i
-    /// `ln_im`, olay içi sapma `phi`).
+    /// P(DS ≥ k), k = slight..complete; the intensity measure is lognormal (ln
+    /// of the median `ln_im`, within-event deviation `phi`).
     ///
-    /// Hasarsızlık sınırı L (`noDamageLimit`): NRML tanımıyla şiddet L'nin
-    /// altındaysa hasar olasılığı sıfır; OpenQuake bunu her yer hareketi
-    /// değerine uygular. Analitik karşılığı (şiddetin dağılımı üzerinden):
+    /// No-damage limit L (`noDamageLimit`): by the NRML definition the damage
+    /// probability is zero if the intensity is below L; OpenQuake applies this
+    /// to every ground motion value. The analytic counterpart (over the
+    /// distribution of the intensity):
     ///
     /// ```text
     /// P(DS ≥ k) = ∫_{ln L}^{∞} Φ((x − ln m_k) / β) · N(x; μ, φ²) dx
     /// ```
-    /// L dağılımın çok altındaysa (z = (ln L − μ)/φ < −4,5) bu, kapalı biçim
-    /// Φ((μ − ln m_k) / √(β² + φ²))'ye eşittir; çok üstündeyse (z > 4,5)
-    /// sıfırdır (ikisinde de hata ≤ 1 − Φ(4,5) = 3,4·10⁻⁶); arada iki
-    /// değişkenli normal dağılımla ([`truncated_exceedance`]).
-    /// 2026-11-27'ye kadar sınır medyana uygulanıyordu (μ < ln L ise sıfır):
-    /// L'si medyana yakın tiplerde sınırda P(hafif+) 0 ↔ 0,15 sıçraması
-    /// (docs/bilim.md 7.8).
+    /// If L is far below the distribution (z = (ln L − μ)/φ < −4.5) this equals
+    /// the closed form Φ((μ − ln m_k) / √(β² + φ²)); if far above (z > 4.5) it
+    /// is zero (error ≤ 1 − Φ(4.5) = 3.4·10⁻⁶ in both cases); in between the
+    /// bivariate normal distribution is used ([`truncated_exceedance`]). Until
+    /// 2026-11-27 the limit was applied to the median (zero if μ < ln L): for
+    /// classes whose L is close to the median, P(slight+) jumped 0 ↔ 0.15 at
+    /// the limit (docs/bilim.md 7.8).
     pub fn exceedance(&self, ln_im: f64, phi: f64) -> [f64; N_DS] {
         let a = f64::from(self.no_damage).ln();
         let beta = f64::from(self.beta);
@@ -143,13 +144,13 @@ impl Fragility {
     }
 }
 
-/// Bir bölgenin bina karışımı: (tip sırası, bina sayısı).
+/// Building mix of a region: (class index, building count).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RegionStock {
     pub id: u16,
-    /// Bölgenin tüm yerleşim hücreleri (30″). Bina stoku bu hücrelere
-    /// eşit dağılmış kabul edilir; sarsıntı alanı bölgenin bir kısmını
-    /// kapsıyorsa kalan hücreler hasarsız sayılır.
+    /// All built-up cells of the region (30″). The building stock is assumed to
+    /// be evenly distributed over these cells; if the shaking domain covers
+    /// only part of the region, the remaining cells count as undamaged.
     pub built_cells: u32,
     pub entries: Vec<(u16, f32)>,
 }
@@ -163,12 +164,12 @@ impl RegionStock {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Exposure {
     pub fragility: Vec<Fragility>,
-    /// Kimliğe göre sıralı.
+    /// Sorted by id.
     pub regions: Vec<RegionStock>,
 }
 
-/// Hasar durumlarına göre beklenen bina sayısı (DS ≥ k değil, TAM o durum:
-/// hafif, orta, ağır, göçme).
+/// Expected number of buildings by damage state (EXACTLY that state, not DS ≥
+/// k: slight, moderate, extensive, complete).
 pub type Damage = [f64; N_DS];
 
 impl Exposure {
@@ -179,9 +180,10 @@ impl Exposure {
             .map(|i| &self.regions[i])
     }
 
-    /// Bölgenin hasar dağılımı (bina sayısı). `ln_im(imt)` sahadaki
-    /// şiddet ölçüsünün ln medyanı ve olay içi sapması; `None` ise o ölçü
-    /// yok (model dışı) ve o tipler hasarsız sayılır.
+    /// Damage distribution of the region (number of buildings). `ln_im(imt)`:
+    /// ln median and within-event deviation of the intensity measure at the
+    /// site; `None` means that measure is unavailable (outside the model) and
+    /// those classes count as undamaged.
     pub fn damage(
         &self,
         stock: &RegionStock,
@@ -309,40 +311,42 @@ fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("sexp: {msg}"))
 }
 
-/// Standart normal dağılım fonksiyonu Φ(x) = ½·erfc(−x/√2). erfc: Numerical
-/// Recipes in C, 2. baskı (Press vd. 1992), Bölüm 6.2, `erfcc` (Chebyshev
-/// yaklaşımı): erfc(z) ≈ t·exp(−z² − 1,26551223 + t·(1,00002368 + …)),
-/// t = 1/(1 + z/2); kitaba göre her z için bağıl hata < 1,2·10⁻⁷.
-/// Katsayılar test `normal_dagilim` ile Abramowitz & Stegun (1964) Tablo
-/// 26.1 değerlerine karşı denetlenir. Hasar olasılığı için fazlasıyla yeterli.
-/// Kesik integralin atlandığı eşik (standart sapma); hata ≤ 1 − Φ(4,5).
+/// Standard normal distribution function Φ(x) = ½·erfc(−x/√2). erfc: Numerical
+/// Recipes in C, 2nd edition (Press et al. 1992), Section 6.2, `erfcc`
+/// (Chebyshev approximation): erfc(z) ≈ t·exp(−z² − 1.26551223 +
+/// t·(1.00002368 + …)), t = 1/(1 + z/2); according to the book the relative error is <
+/// 1.2·10⁻⁷ for every z. The coefficients are checked in the test
+/// `normal_distribution` against the values of Abramowitz & Stegun (1964) Table
+/// 26.1. More than sufficient for damage probabilities. Threshold (standard
+/// deviations) at which the truncated integral is skipped; error ≤ 1 − Φ(4.5).
 const ZA_CUT: f64 = 4.5;
 
-/// ∫_{za}^{∞} n(z) · Φ(c + r·z) dz (n: standart normal yoğunluk):
-/// [`Fragility::exceedance`]'ın kesik integrali (z = (x − μ)/φ,
-/// c = (μ − ln m)/β, r = φ/β).
+/// ∫_{za}^{∞} n(z) · Φ(c + r·z) dz (n: standard normal density): the truncated
+/// integral of [`Fragility::exceedance`] (z = (x − μ)/φ, c = (μ − ln m)/β, r =
+/// φ/β).
 ///
-/// Z₁, Z₂ bağımsız standart normal ise Φ(c + r·z) = P(Z₂ ≤ c + r·z), yani
-/// integral P(Z₁ ≥ za, Z₂ − r·Z₁ ≤ c) = Φ₂(h, k; ρ) ile h = −za,
-/// k = c/√(1 + r²), ρ = r/√(1 + r²). İki değişkenli normal dağılım,
-/// ρ üzerinden türevle elde edilen standart özdeşlikle (Drezner &
-/// Wesolowsky 1990 ve Genz 2004'ün kullandığı biçim; makaleler bu oturumda
-/// GÖRÜLMEDİ, özdeşlik test `hasarsizlik_siniri_integrali`de doğrudan
-/// sayısal integrale karşı doğrulanır):
+/// If Z₁, Z₂ are independent standard normals, Φ(c + r·z) = P(Z₂ ≤ c + r·z), so
+/// the integral is P(Z₁ ≥ za, Z₂ − r·Z₁ ≤ c) = Φ₂(h, k; ρ) with h = −za, k =
+/// c/√(1 + r²), ρ = r/√(1 + r²). The bivariate normal distribution uses the
+/// standard identity obtained by differentiating with respect to ρ (the form
+/// used by Drezner & Wesolowsky 1990 and Genz 2004; the papers were NOT SEEN in
+/// this session, the identity is verified against direct numerical integration
+/// in the test `no_damage_limit_integral`):
 ///
 /// ```text
 /// Φ₂(h, k; ρ) = Φ(h)·Φ(k) + (1/2π) ∫₀^{asin ρ} exp(−(h² + k² − 2hk·sin θ) / (2cos² θ)) dθ
 /// ```
-/// θ integrali 8 noktalı Gauss–Legendre ile. ESRM20'de β 0,32–0,74, φ ≈ 0,6
-/// → ρ ≤ 0,9; test `hasarsizlik_siniri_integrali` β 0,25–0,9 için ince
-/// Simpson integraliyle karşılaştırır (fark < 2·10⁻⁵).
+/// The θ integral uses 8-point Gauss–Legendre. In ESRM20 β is 0.32–0.74 and φ ≈
+/// 0.6 → ρ ≤ 0.9; the test `no_damage_limit_integral` compares with a fine
+/// Simpson integral for β 0.25–0.9 (difference < 2·10⁻⁵).
 fn truncated_exceedance(za: f64, c: [f64; N_DS], r: f64) -> [f64; N_DS] {
     static GL: std::sync::LazyLock<Vec<(f64, f64)>> =
         std::sync::LazyLock::new(|| gauss_legendre(8));
     let q = (1.0 + r * r).sqrt();
     let (h, rho) = (-za, r / q);
     let top = rho.asin();
-    // θ düğümleri tüm hasar durumlarında ortak: sin θ ve 1/(2cos²θ) bir kez.
+    // The θ nodes are shared by all damage states: sin θ and 1/(2cos²θ) are
+    // computed once.
     let mut nodes = [(0.0, 0.0, 0.0); 8];
     for (n, &(x, w)) in nodes.iter_mut().zip(GL.iter()) {
         let (sn, cs) = (0.5 * top * (x + 1.0)).sin_cos();
@@ -361,16 +365,16 @@ fn truncated_exceedance(za: f64, c: [f64; N_DS], r: f64) -> [f64; N_DS] {
     })
 }
 
-/// n noktalı Gauss–Legendre düğümleri ve ağırlıkları, [−1, 1]: Legendre
-/// polinomunun kökleri Newton yöntemiyle (başlangıç cos(π(i − ¼)/(n + ½))),
-/// ağırlık 2 / ((1 − x²) P'ₙ(x)²) (Press vd. 1992, Bölüm 4.5, `gauleg`).
+/// n-point Gauss–Legendre nodes and weights, [−1, 1]: roots of the Legendre
+/// polynomial by Newton's method (start cos(π(i − ¼)/(n + ½))), weight 2 / ((1
+/// − x²) P'ₙ(x)²) (Press et al. 1992, Section 4.5, `gauleg`).
 fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
     let mut out = Vec::with_capacity(n);
     for i in 1..=n {
         let mut x = (std::f64::consts::PI * (i as f64 - 0.25) / (n as f64 + 0.5)).cos();
         let mut dp = 0.0;
         for _ in 0..100 {
-            // Üç terimli yineleme: P_k.
+            // Three-term recurrence: P_k.
             let (mut p0, mut p1) = (1.0, x);
             for k in 2..=n {
                 let k = k as f64;
@@ -415,8 +419,8 @@ fn erfc(x: f64) -> f64 {
 mod tests {
     use super::*;
 
-    /// Gauss–Legendre: ağırlıklar toplamı 2, x⁴'ün integrali 2/5 (8 nokta
-    /// 15. dereceye kadar tam).
+    /// Gauss–Legendre: the weights sum to 2, the integral of x⁴ is 2/5 (8
+    /// points are exact up to degree 15).
     #[test]
     fn gauss_legendre_dugumleri() {
         let gl = gauss_legendre(8);
@@ -429,9 +433,9 @@ mod tests {
         assert!((x15 - 2.0 / 15.0).abs() < 1e-12);
     }
 
-    /// Kesik integral: ince Simpson'la aynı; sınır dağılımın çok altındayken
-    /// kapalı biçime, çok üstündeyken sıfıra sürekli bağlanır; sınırda
-    /// sıçrama yok.
+    /// Truncated integral: same as fine Simpson; joins the closed form
+    /// continuously when the limit is far below the distribution and zero when
+    /// far above; no jump at the limit.
     #[test]
     fn hasarsizlik_siniri_integrali() {
         let phi = 0.6;
@@ -460,7 +464,8 @@ mod tests {
                 * h
                 / 3.0
         };
-        // β: ESRM20'de en küçük ~0,3 (ρ = r/√(1+r²) ≈ 0,89) ile 0,9 arası.
+        // β: between ~0.3, the smallest in ESRM20 (ρ = r/√(1+r²) ≈ 0.89), and
+        // 0.9.
         for beta in [0.25, 0.3, 0.586, 0.9] {
             let f = Fragility {
                 name: "T".into(),
@@ -489,20 +494,20 @@ mod tests {
             beta: 0.586,
             no_damage: 0.05,
         };
-        // Kollar arası süreklilik (z = ±4,5 eşikleri; sıçrama ≤ 3,4·10⁻⁶).
+        // Continuity between branches (z = ±4.5 thresholds; jump ≤ 3.4·10⁻⁶).
         let at = |z: f64| f.exceedance((0.05f64).ln() - z * phi, phi)[0];
         assert!((at(-ZA_CUT + 1e-9) - at(-ZA_CUT - 1e-9)).abs() < 3.5e-6);
         assert!(at(ZA_CUT - 1e-9) < 3.5e-6 && at(ZA_CUT + 1e-9) == 0.0);
-        // Eski sıçrama: medyan sınırın hemen altında artık sıfır değil.
+        // Former jump: no longer zero when the median is just below the limit.
         assert!(f.exceedance((0.0499f64).ln(), phi)[0] > 0.1);
-        // φ = 0: sınır doğrudan uygulanır.
+        // φ = 0: the limit is applied directly.
         assert_eq!(f.exceedance((0.049f64).ln(), 0.0), [0.0; N_DS]);
         assert!(f.exceedance((0.2f64).ln(), 0.0)[1] > 0.49);
     }
 
     #[test]
     fn normal_dagilim() {
-        // Tablo değerleri (Abramowitz & Stegun 1964, Tablo 26.1).
+        // Table values (Abramowitz & Stegun 1964, Table 26.1).
         for (x, want) in [
             (0.0, 0.5),
             (1.0, 0.841_344_746),
@@ -519,9 +524,9 @@ mod tests {
         }
     }
 
-    /// XML (doğrusal ortalama, standart sapma) → medyan, β; ESRM20 xlsx
-    /// "Final" sayfasındaki değerlerle (CR_LDUAL-DUH_H1, PGA, DS1:
-    /// medyan 1,388092683636863, β 0,3594254642489141).
+    /// XML (linear mean, standard deviation) → median, β; against the values in
+    /// the "Final" sheet of the ESRM20 xlsx (CR_LDUAL-DUH_H1, PGA, DS1: median
+    /// 1.388092683636863, β 0.3594254642489141).
     #[test]
     fn ortalama_sapmadan_medyan_beta() {
         let (m, b) = Fragility::from_mean_stddev(1.481, 0.55);
@@ -550,31 +555,34 @@ mod tests {
     fn hasar_dagilimi() {
         let e = sample();
         let s = e.region(7).unwrap();
-        // IM tam ağır hasar medyanında, belirsizlik yok: ağır ve üstü %50.
+        // IM exactly at the extensive damage median, no uncertainty: 50% for
+        // extensive or worse.
         let d = e.damage(s, |imt| {
             (imt == FragImt::Sa03).then_some((0.8f64.ln(), 0.0))
         });
         let heavy_plus = d[2] + d[3];
         assert!((heavy_plus - 500.0).abs() < 1e-3, "{d:?}");
-        // Toplam, DS ≥ hafif olasılığı × bina sayısı.
+        // Total: probability of DS ≥ slight × number of buildings.
         let p1 = normal_cdf((0.8f64 / 0.2).ln() / 0.5);
         assert!((d.iter().sum::<f64>() - 1000.0 * p1).abs() < 1e-6);
-        // Hasarsızlık sınırının altında belirsizlik yoksa sıfır; belirsizlikle
-        // yalnızca şiddetin sınırı aşan kuyruğu kadar (1000 binada < 0,1);
-        // şiddet ölçüsü yoksa sıfır.
+        // Below the no-damage limit it is zero without uncertainty; with
+        // uncertainty only the tail of the intensity above the limit
+        // contributes (< 0.1 in 1000 buildings); zero if the intensity measure
+        // is unavailable.
         let none = e.damage(s, |_| Some((0.01f64.ln(), 0.0)));
         assert_eq!(none, [0.0; N_DS]);
         let tail = e.damage(s, |_| Some((0.01f64.ln(), 0.6)));
         assert!(tail.iter().sum::<f64>() < 0.1, "{tail:?}");
         assert_eq!(e.damage(s, |_| None), [0.0; N_DS]);
-        // Şiddet arttıkça ağır hasar artar.
+        // Extensive damage increases with intensity.
         let lo = e.damage(s, |_| Some((0.3f64.ln(), 0.6)));
         let hi = e.damage(s, |_| Some((0.6f64.ln(), 0.6)));
         assert!(hi[2] + hi[3] > lo[2] + lo[3]);
     }
 
-    /// Depodaki gerçek dosya (`seismira-data exposure`): 44 ülke, 1570
-    /// bölge, 142,6 milyon bina; Türkiye 9,16 milyon (81 il).
+    /// The actual file in the repository (`seismira-data exposure`): 44
+    /// countries, 1570 regions, 142.6 million buildings; Türkiye 9.16 million
+    /// (81 provinces).
     #[test]
     fn esrm20_dosyasi() {
         let p = concat!(

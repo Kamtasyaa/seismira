@@ -1,17 +1,17 @@
-//! Sarsıntı ızgarası: model geçerlilik alanındaki (Rrup ≤ sınır) her hücre
-//! için son Shindo sınıfı, aletsel şiddet ve S varış zamanı
-//! (CLAUDE.md Bölüm 7, 11).
+//! Shaking grid: final Shindo class, instrumental intensity and S arrival time
+//! for every cell in the model's validity domain (Rrup ≤ limit) (CLAUDE.md
+//! Sections 7, 11).
 //!
-//! - Hücreler Vs30 haritasının ızgarasına hizalıdır (30″); böylece her
-//!   hücre haritanın bir hücresinin Vs30'unu doğrudan kullanır (yeniden
-//!   örnekleme yok). Alan çok büyükse adım büyütülür ([`MAX_DIM`]).
-//! - Kademeli sonuç: önce `COARSE_FACTOR` kat kaba, sonra ince ızgara
-//!   (çağıran iki kez [`compute`] çağırır).
-//! - Su / buz hücreleri ve model dışı hücreler [`NO_DATA`].
-//! - Paralel (rayon), satır başına iptal denetimi.
+//! - Cells are aligned to the grid of the Vs30 map (30″), so each cell uses the
+//!   Vs30 of one map cell directly (no resampling). If the domain is very large
+//!   the step is increased ([`MAX_DIM`]).
+//! - Progressive result: first a grid coarser by `COARSE_FACTOR`, then the fine
+//!   one (the caller calls [`compute`] twice).
+//! - Water / ice cells and cells outside the model are [`NO_DATA`].
+//! - Parallel (rayon), cancellation is checked per row.
 //!
-//! Zamanla değişen görünüm (S ulaştı mı, kademeli yükseliş) bu değerlerin
-//! saf fonksiyonudur; çizim tarafında hesaplanır.
+//! The time-varying appearance (has S arrived, the stepped rise) is a pure
+//! function of these values and is computed on the drawing side.
 
 use crate::duration;
 use crate::gmpe::cy14;
@@ -21,8 +21,8 @@ use crate::site::{REFERENCE_VS30, Site, Vs30Source};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Bir hücrenin sonucu: (sınıf, aletsel şiddet, P varışı, S varışı, bitiş,
-/// yükseliş adımı, medyan PGV, medyan PGA, PGV τ, PGA τ).
+/// Result of one cell: (class, instrumental intensity, P arrival, S arrival,
+/// end, rise step, median PGV, median PGA, PGV τ, PGA τ).
 type Cell = (u8, f32, f32, f32, f32, f32, f32, f32, f32, f32);
 
 const EMPTY: Cell = (
@@ -38,17 +38,17 @@ const EMPTY: Cell = (
     f32::NAN,
 );
 
-/// Veri yok: su, buz, model dışı.
+/// No data: water, ice, outside the model.
 pub const NO_DATA: u8 = u8::MAX;
 
-/// Izgaranın bir kenarındaki en fazla hücre (GPU doku sınırı: wgpu'nun
-/// en düşük ortak sınırı 2048, WebGL2 / GL yedeği dahil).
+/// Maximum number of cells along one side of the grid (GPU texture limit: the
+/// lowest common limit in wgpu is 2048, including the WebGL2 / GL fallback).
 pub const MAX_DIM: u32 = 2048;
 
-/// Kaba geçişin ince geçişe göre adım çarpanı.
+/// Step multiplier of the coarse pass relative to the fine one.
 pub const COARSE_FACTOR: u32 = 8;
 
-/// Taban ızgara (Vs30 haritasının ızgarası): sol üst kenar ve hücre.
+/// Base grid (that of the Vs30 map): top-left edge and cell size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Base {
     pub west: f64,
@@ -57,7 +57,7 @@ pub struct Base {
 }
 
 impl Base {
-    /// Harita yokken: 30″, −180° / 90° köşeli küresel ızgara.
+    /// Without a map: 30″, global grid with its corner at −180° / 90°.
     pub const GLOBAL_30S: Base = Base {
         west: -180.0,
         north: 90.0,
@@ -65,7 +65,7 @@ impl Base {
     };
 }
 
-/// Hesap alanı: taban ızgarada sol üst hücre ve boyut.
+/// Computation domain: top-left cell and size on the base grid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Domain {
     pub base: Base,
@@ -75,7 +75,7 @@ pub struct Domain {
     pub h: u32,
 }
 
-/// Bir ızgaranın geometrisi (hücre kenarları; `west`/`north` sol üst köşe).
+/// Geometry of a grid (cell edges; `west`/`north` is the top-left corner).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GridSpec {
     pub west: f64,
@@ -95,10 +95,11 @@ impl GridSpec {
 }
 
 impl Domain {
-    /// Fayın Rrup ≤ model sınırı eğrisini kapsayan alan (kabukta 300, dalma-
-    /// batmada 1000 km). Boylamlar merkez üssüne göre açılır (180°
-    /// meridyenini geçen alanlar sürekli). Modeli olmayan depremde
-    /// çağrılmaz; çağrılırsa kabuk sınırı kullanılır.
+    /// Domain covering the curve Rrup ≤ model limit of the fault (300 km in the
+    /// crust, 1000 km for subduction). Longitudes are unwrapped relative to the
+    /// epicentre (domains crossing the 180° meridian are continuous). Not
+    /// called for an earthquake without a model; if it is, the crustal limit is
+    /// used.
     pub fn for_scenario(scenario: &Scenario, base: Base) -> Domain {
         let max = scenario.max_rrup_km().unwrap_or(cy14::MAX_RRUP_KM);
         let contour = scenario.fault.rrup_contour(max, 180);
@@ -126,13 +127,13 @@ impl Domain {
         }
     }
 
-    /// İnce geçişin adımı (taban hücre sayısı): kenar ≤ [`MAX_DIM`].
+    /// Step of the fine pass (number of base cells): side ≤ [`MAX_DIM`].
     pub fn fine_step(&self) -> u32 {
         self.fine_step_for(MAX_DIM)
     }
 
-    /// İnce geçişin adımı, kenar ≤ `max_dim` (en çok [`MAX_DIM`]); kalite
-    /// ayarı için.
+    /// Step of the fine pass, side ≤ `max_dim` (at most [`MAX_DIM`]); for the
+    /// quality setting.
     pub fn fine_step_for(&self, max_dim: u32) -> u32 {
         self.w
             .max(self.h)
@@ -140,7 +141,7 @@ impl Domain {
             .max(1)
     }
 
-    /// `step` taban hücrelik adımla ızgara geometrisi.
+    /// Grid geometry with a step of `step` base cells.
     pub fn spec(&self, step: u32) -> GridSpec {
         GridSpec {
             west: self.base.west + self.col0 as f64 * self.base.cell,
@@ -152,40 +153,40 @@ impl Domain {
     }
 }
 
-/// Hesaplanmış ızgara.
+/// A computed grid.
 #[derive(Clone, Debug)]
 pub struct ShakeGrid {
     pub spec: GridSpec,
-    /// Son Shindo sınıfı (`Shindo as u8`, 0–9) ya da [`NO_DATA`].
+    /// Final Shindo class (`Shindo as u8`, 0–9) or [`NO_DATA`].
     pub class: Vec<u8>,
-    /// Aletsel şiddet (medyan); veri yoksa NaN.
+    /// Instrumental intensity (median); NaN if there is no data.
     pub jma: Vec<f32>,
-    /// P varışı (s); veri yoksa NaN.
+    /// P arrival (s); NaN if there is no data.
     pub t_p: Vec<f32>,
-    /// S varışı (s); veri yoksa NaN.
+    /// S arrival (s); NaN if there is no data.
     pub t_s: Vec<f32>,
-    /// Sarsıntının bittiği an (s): tepe anı + D5-95 (Afshari & Stewart 2016;
-    /// Bölüm 7.3 "t_bitiş"); veri yoksa NaN.
+    /// Moment when shaking ends (s): peak time + D5-95 (Afshari & Stewart 2016;
+    /// Section 7.3 "t_end"); NaN if there is no data.
     pub t_end: Vec<f32>,
-    /// Gösterilen Shindo'nun bir sınıf yükselme süresi (s;
-    /// [`crate::shaking::SiteResult::rise`]); veri yoksa NaN.
+    /// Time for the displayed Shindo to rise by one class (s;
+    /// [`crate::shaking::SiteResult::rise`]); NaN if there is no data.
     pub rise: Vec<f32>,
-    /// Medyan PGV (cm/s), iki yatay bileşenin büyüğü (Boore & Kishida 2017
-    /// dönüşümü; ShakeMap uzlaşımı) ve medyan PGA (g, RotD50: dönüşüm
-    /// katsayısı yok, yalnızca eşik maskesinde kullanılır; docs/bilim.md 7.9).
-    /// Zemin yenilmesi modelleri için ([`crate::groundfailure`]); veri yoksa
-    /// NaN.
+    /// Median PGV (cm/s), the larger of the two horizontal components (Boore &
+    /// Kishida 2017 conversion; ShakeMap convention), and median PGA (g,
+    /// RotD50: no conversion factor, it is only used in the threshold mask;
+    /// docs/bilim.md 7.9). For the ground failure models
+    /// ([`crate::groundfailure`]); NaN if there is no data.
     pub pgv: Vec<f32>,
     pub pga: Vec<f32>,
-    /// ln PGV ve ln PGA'nın olaylar arası standart sapması (τ): bölge
-    /// toplamlarının "olası aralığı" için (tüm hücreler birlikte kayar;
-    /// hasar hesabıyla aynı yaklaşım, docs/bilim.md 7.7).
+    /// Between-event standard deviation (τ) of ln PGV and ln PGA: for the
+    /// "likely range" of regional totals (all cells shift together; same
+    /// approach as the damage computation, docs/bilim.md 7.7).
     pub pgv_tau: Vec<f32>,
     pub pga_tau: Vec<f32>,
 }
 
 impl ShakeGrid {
-    /// Hücredeki en yüksek son Shindo (veri olan hücreler).
+    /// Highest final Shindo in the cells (cells with data).
     pub fn max_class(&self) -> Option<Shindo> {
         self.class
             .iter()
@@ -195,11 +196,11 @@ impl ShakeGrid {
     }
 }
 
-/// Izgarayı hesaplar. `vs30`: alanın taban çözünürlükte penceresi
-/// (`domain.w × domain.h`, satır satır; su / buz NaN) ya da harita yoksa
-/// `None` (her hücrede referans zemin). `step` taban hücrelik adım; her
-/// ızgara hücresi, kapsadığı taban hücrelerin ortadakinin Vs30'unu alır.
-/// İptal edilirse `None`.
+/// Computes the grid. `vs30`: window of the domain at base resolution
+/// (`domain.w × domain.h`, row by row; water / ice NaN), or `None` without a
+/// map (reference soil in every cell). The step is `step` base cells; each grid
+/// cell takes the Vs30 of the middle one of the base cells it covers. `None` if
+/// cancelled.
 pub fn compute(
     scenario: &Scenario,
     domain: &Domain,
@@ -260,9 +261,10 @@ pub fn compute(
                                 ts as f32,
                                 (peak + d) as f32,
                                 rise,
-                                // ShakeMap uzlaşımı (iki yatay bileşenin
-                                // büyüğü): USGS zemin yenilmesi modelleri
-                                // ShakeMap PGV'siyle kalibre edildi.
+                                // ShakeMap convention (the larger of the two
+                                // horizontal components): the USGS ground
+                                // failure models were calibrated with ShakeMap
+                                // PGV.
                                 (m.pgv.median()
                                     * crate::component::ln_larger_per_rotd50_pgv(q.mw, r.dist.rrup)
                                         .exp()) as f32,
@@ -342,7 +344,8 @@ mod tests {
             assert!(lon >= spec.west && lon <= spec.west + spec.cell * f64::from(spec.width));
             assert!(lat <= spec.north && lat >= spec.north - spec.cell * f64::from(spec.height));
         }
-        // 300 km yarıçap + fay: ~7° × 6°, 30″ → binlerce hücre, sınır altında.
+        // 300 km radius + fault: ~7° × 6°, 30″ → thousands of cells, below the
+        // limit.
         assert!(d.w > 500 && d.w <= 4000, "{d:?}");
         assert_eq!(d.fine_step(), d.w.max(d.h).div_ceil(MAX_DIM).max(1));
     }
@@ -352,10 +355,10 @@ mod tests {
         let t = tt();
         let s = Scenario::new(quake(29.97), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);
-        let step = 40; // test hızlı olsun
+        let step = 40; // keep the test fast
         let g = compute(&s, &d, step, None, &AtomicBool::new(false)).unwrap();
         assert_eq!(g.class.len(), (g.spec.width * g.spec.height) as usize);
-        // Rastgele bir hücre: şehir hesabıyla aynı sonuç.
+        // A random cell: same result as the city computation.
         let (col, row) = (g.spec.width / 2 + 3, g.spec.height / 2 - 2);
         let i = (row * g.spec.width + col) as usize;
         let r = s.site(g.spec.center(col, row), Site::reference);
@@ -363,12 +366,13 @@ mod tests {
         assert_eq!(g.class[i], m.shindo() as u8);
         assert!((f64::from(g.jma[i]) - m.jma).abs() < 1e-4);
         assert!((f64::from(g.t_s[i]) - r.t_s.unwrap()).abs() < 1e-3);
-        // Sarsıntı tepe anından sonra biter (D5-95 > 0).
+        // Shaking ends after the peak time (D5-95 > 0).
         assert!(g.t_end[i] > g.t_s[i]);
         assert!(g.t_p[i] < g.t_s[i]);
-        // Köşeler model dışı (Rrup > 300 km).
+        // The corners are outside the model (Rrup > 300 km).
         assert_eq!(g.class[0], NO_DATA);
-        // 40 hücrelik (~37 km) adımda faya en yakın hücre bile birkaç km uzakta.
+        // With a step of 40 cells (~37 km) even the cell nearest the fault is a
+        // few km away.
         assert!(g.max_class().unwrap() >= Shindo::S5Lower);
     }
 
@@ -389,7 +393,7 @@ mod tests {
         let s = Scenario::new(quake(179.5), &t);
         let d = Domain::for_scenario(&s, Base::GLOBAL_30S);
         let spec = d.spec(1);
-        // Alan 180°'yi geçer ama tek parça (genişlik ~7°, 360° değil).
+        // The domain crosses 180° but is in one piece (width ~7°, not 360°).
         assert!(spec.west < 180.0 && spec.west + spec.cell * f64::from(spec.width) > 180.0);
         assert!(f64::from(spec.width) * spec.cell < 20.0);
     }

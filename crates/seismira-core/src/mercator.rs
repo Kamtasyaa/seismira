@@ -1,22 +1,24 @@
-//! Web Mercator izdüşümü (EPSG:3857, "Popular Visualisation Pseudo Mercator").
+//! Web Mercator projection (EPSG:3857, "Popular Visualisation Pseudo
+//! Mercator").
 //!
-//! Koordinatlar birim kareye normalize edilir: x ∈ [0, 1] batıdan doğuya
-//! (−180° → +180°), y ∈ [0, 1] kuzeyden güneye (+85.05° → −85.05°).
-//! Bu, döşeme haritalarının kullandığı biçimdir.
+//! Coordinates are normalized to the unit square: x ∈ [0, 1] from west to east
+//! (−180° → +180°), y ∈ [0, 1] from north to south (+85.05° → −85.05°). This is
+//! the form used by tiled maps.
 //!
-//! Kaynak: IOGP Geomatics Guidance Note 7-2, "Popular Visualisation Pseudo
-//! Mercator" (EPSG yöntem kodu 1024): küresel Mercator formülünün elipsoit
-//! koordinatlarına doğrudan uygulanması. Normalize biçim: OpenStreetMap Wiki,
-//! "Slippy map tilenames". Bu izdüşüm yalnızca ÇİZİM içindir; mesafe ve
-//! alan hesapları jeodezik yapılır (CLAUDE.md Bölüm 8).
+//! Source: IOGP Geomatics Guidance Note 7-2, "Popular Visualisation Pseudo
+//! Mercator" (EPSG method code 1024): the spherical Mercator formula applied
+//! directly to ellipsoidal coordinates. Normalized form: OpenStreetMap Wiki,
+//! "Slippy map tilenames". This projection is for DRAWING only; distances and
+//! areas are computed geodesically (CLAUDE.md Section 8).
 
 use std::f64::consts::PI;
 
-/// Web Mercator'un enlem sınırı: haritanın kare olmasını sağlayan değer,
-/// atan(sinh(π)) derece cinsinden.
+/// Latitude limit of Web Mercator: the value that makes the map square,
+/// atan(sinh(π)) in degrees.
 pub const MAX_LAT: f64 = 85.051_128_779_806_59;
 
-/// Boylam/enlem (derece) → birim kare (x, y). Enlem ±[`MAX_LAT`] ile kırpılır.
+/// Longitude/latitude (degrees) → unit square (x, y). The latitude is clamped
+/// to ±[`MAX_LAT`].
 pub fn to_unit(lon: f64, lat: f64) -> (f64, f64) {
     let lat = lat.clamp(-MAX_LAT, MAX_LAT).to_radians();
     let x = (lon + 180.0) / 360.0;
@@ -24,8 +26,8 @@ pub fn to_unit(lon: f64, lat: f64) -> (f64, f64) {
     (x, y)
 }
 
-/// Birim kare (x, y) → boylam/enlem (derece). x, [0, 1] dışındaysa boylam
-/// [−180, 180) aralığına sarılır (yatay tekrar).
+/// Unit square (x, y) → longitude/latitude (degrees). If x is outside [0, 1]
+/// the longitude wraps to [−180, 180) (horizontal repetition).
 pub fn from_unit(x: f64, y: f64) -> (f64, f64) {
     let lon = (x * 360.0 - 180.0 + 180.0).rem_euclid(360.0) - 180.0;
     let lat = (PI * (1.0 - 2.0 * y)).sinh().atan().to_degrees();
@@ -42,7 +44,7 @@ mod tests {
 
     #[test]
     fn sinir_enlemi_tanimdan() {
-        // MAX_LAT = atan(sinh(π)) derece.
+        // MAX_LAT = atan(sinh(π)) degrees.
         assert!(close(PI.sinh().atan().to_degrees(), MAX_LAT, 1e-12));
     }
 
@@ -53,7 +55,7 @@ mod tests {
         assert!(close(x, 0.0, 1e-12) && close(y, 0.0, 1e-12));
         let (x, y) = to_unit(180.0, -MAX_LAT);
         assert!(close(x, 1.0, 1e-12) && close(y, 1.0, 1e-12));
-        // Kırpma: kutup, sınır enlemine eşlenir.
+        // Clamping: the pole maps to the limit latitude.
         assert!(close(to_unit(0.0, 90.0).1, 0.0, 1e-12));
     }
 
@@ -79,7 +81,7 @@ mod tests {
             let (lon2, lat2) = from_unit(x, y);
             assert!(close(lon, lon2, 1e-9) && close(lat, lat2, 1e-9));
         }
-        // Yatay tekrar: x + 1 aynı boylam.
+        // Horizontal repetition: x + 1 is the same longitude.
         let (x, y) = to_unit(170.0, 10.0);
         assert!(close(from_unit(x + 1.0, y).0, 170.0, 1e-9));
     }

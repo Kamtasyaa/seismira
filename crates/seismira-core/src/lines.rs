@@ -1,27 +1,26 @@
-//! Harita altlığı çizgileri: ana yollar (numaralarıyla) ve demiryolları
-//! (`.slin`; OpenStreetMap, ODbL; üretim `scripts/gen_tr_lines.py`).
+//! Base map lines: main roads (with their numbers) and railways (`.slin`;
+//! OpenStreetMap, ODbL; produced by `scripts/gen_tr_lines.py`).
 //!
-//! Biçim: `"SLIN"`, sürüm u32 = 1, çizgi sayısı u32; ardından tek bir zstd
-//! çerçevesi: her çizgi için tür u8 ([`Kind`]), ref / int_ref / ad (u8
-//! uzunluk + UTF-8), köşe sayısı u32, köşeler (i32 boylam, i32 enlem;
-//! mikroderece).
+//! Format: `"SLIN"`, version u32 = 1, line count u32; then a single zstd frame:
+//! per line kind u8 ([`Kind`]), ref / int_ref / name (u8 length + UTF-8),
+//! vertex count u32, vertices (i32 longitude, i32 latitude; microdegrees).
 
 use std::io::{self, Read, Write};
 
 const MAGIC: &[u8; 4] = b"SLIN";
 const VERSION: u32 = 1;
 
-/// Çizgi türü (dosyadaki kod).
+/// Line kind (code in the file).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Motorway,
     Trunk,
     Primary,
-    /// Ana hat demiryolu.
+    /// Main line railway.
     RailMain,
-    /// Hızlı tren hattı.
+    /// High-speed railway line.
     RailHighSpeed,
-    /// Diğer (yan hat, kullanım etiketi yok).
+    /// Other (branch line, no usage tag).
     RailOther,
 }
 
@@ -54,19 +53,19 @@ impl Kind {
     }
 }
 
-/// Bir çizgi (zincirlenmiş, sadeleştirilmiş).
+/// A line (chained, simplified).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub kind: Kind,
-    /// Ulusal numara (ör. "D-100", "O-4"); yoksa boş.
+    /// National number (e.g. "D-100", "O-4"); empty if none.
     pub ref_: String,
-    /// Uluslararası numara (ör. "E 80"); yoksa boş.
+    /// International number (e.g. "E 80"); empty if none.
     pub int_ref: String,
-    /// Ad (demiryollarında; ör. "Irmak-Zonguldak demiryolu").
+    /// Name (for railways; e.g. "Irmak-Zonguldak demiryolu").
     pub name: String,
-    /// Köşeler (boylam, enlem; derece).
+    /// Vertices (longitude, latitude; degrees).
     pub pts: Vec<[f32; 2]>,
-    /// Sınır kutusu (batı, güney, doğu, kuzey; derece).
+    /// Bounding box (west, south, east, north; degrees).
     pub bbox: [f32; 4],
 }
 
@@ -82,7 +81,7 @@ fn read_text(r: &mut impl Read) -> io::Result<String> {
     String::from_utf8(b).map_err(|_| bad("UTF-8 değil"))
 }
 
-/// Dosyayı okur.
+/// Reads the file.
 pub fn read(r: &mut impl Read) -> io::Result<Vec<Line>> {
     let mut head = [0u8; 12];
     r.read_exact(&mut head)?;
@@ -138,8 +137,8 @@ pub fn read(r: &mut impl Read) -> io::Result<Vec<Line>> {
     Ok(out)
 }
 
-/// Dosyayı yazar (testler; üretim Python betiğiyle). `compress`: gövdeyi
-/// zstd ile sıkıştıran işlev.
+/// Writes the file (tests; the production file comes from the Python script).
+/// `compress`: function that compresses the body with zstd.
 pub fn write(
     lines: &[Line],
     compress: impl Fn(&[u8]) -> io::Result<Vec<u8>>,
@@ -205,12 +204,13 @@ mod tests {
         assert!(Kind::RailHighSpeed.is_rail() && !Kind::Trunk.is_rail());
     }
 
-    /// Depodaki Türkiye dosyası açılır ve Irmak–Zonguldak hattını içerir.
+    /// The Türkiye file in the repository opens and contains the
+    /// Irmak–Zonguldak line.
     #[test]
     fn turkiye_dosyasi() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/lines/tr.slin");
         let Ok(f) = std::fs::File::open(path) else {
-            return; // veri yoksa (ör. yalnızca kod indirildiyse) atla
+            return; // skip if there is no data (e.g. only the code was downloaded)
         };
         let lines = read(&mut std::io::BufReader::new(f)).unwrap();
         assert!(lines.len() > 10_000);

@@ -1,61 +1,62 @@
-//! Şiddet dönüşümü: PGV → JMA aletsel şiddeti ve Shindo sınıfı
-//! (CLAUDE.md Bölüm 7.6).
+//! Intensity conversion: PGV → JMA instrumental intensity and Shindo class
+//! (CLAUDE.md Section 7.6).
 //!
-//! Bağıntı: Midorikawa, S., Fujimoto, K. & Muramatsu, I. (1999).
-//! Correlation of new J.M.A. instrumental seismic intensity with former
-//! J.M.A. seismic intensity and ground motion parameters. Journal of Social
-//! Safety Science 1, 51-56. Tablo 2, |v(t)|max satırı, I = 0~7 için:
-//! I = 2.54 + 1.82·log10(PGV) ± 0.19 (PGV cm/s). (I = 4~7 alt kümesi için
-//! 2.68 + 1.72·log10 PGV ± 0.21; JMA erken uyarısı bunu kullanır. Biz tüm
-//! aralığı kapsayan 0~7 uydurmasını kullanıyoruz.) Makalede PGV iki yatay
-//! bileşenin VEKTÖREL bileşkesinin tepe değeridir (= RotD100); GMPE'nin
-//! RotD50'sinden dönüşüm [`crate::component`] (Boore & Kishida 2017).
+//! Relation: Midorikawa, S., Fujimoto, K. & Muramatsu, I. (1999). Correlation
+//! of new J.M.A. instrumental seismic intensity with former J.M.A. seismic
+//! intensity and ground motion parameters. Journal of Social Safety Science 1,
+//! 51-56. Table 2, |v(t)|max row, for I = 0~7: I = 2.54 + 1.82·log10(PGV) ±
+//! 0.19 (PGV in cm/s). (For the I = 4~7 subset 2.68 + 1.72·log10 PGV ± 0.21;
+//! JMA's early warning uses that one. We use the 0~7 fit, which covers the
+//! whole range.) In the paper PGV is the peak of the VECTOR resultant of the
+//! two horizontal components (= RotD100); the conversion from the GMPE's RotD50
+//! is in [`crate::component`] (Boore & Kishida 2017).
 //!
-//! Sınıf eşikleri ve yuvarlama: JMA "計測震度の算出方法" sayfası, Tablo 1
-//! (2026-11-14'te kontrol edildi).
+//! Class thresholds and rounding: JMA page "計測震度の算出方法", Table 1 (checked
+//! 2026-11-14).
 
 use std::fmt;
 
-/// Midorikawa vd. (1999) Tablo 2, PGV, I = 0~7.
+/// Midorikawa et al. (1999) Table 2, PGV, I = 0~7.
 const A: f64 = 2.54;
 const B: f64 = 1.82;
-/// Bağıntının standart sapması (şiddet birimi).
+/// Standard deviation of the relation (intensity units).
 pub const SIGMA_CONVERSION: f64 = 0.19;
 
-/// Vektörel bileşke (RotD100) PGV (cm/s) → JMA aletsel şiddeti (ham,
-/// yuvarlanmamış): makaledeki bağıntının kendisi.
+/// Vector resultant (RotD100) PGV (cm/s) → JMA instrumental intensity (raw, not
+/// rounded): the relation of the paper itself.
 pub fn jma_from_pgv_vector(pgv_cm_s: f64) -> f64 {
     A + B * pgv_cm_s.log10()
 }
 
-/// RotD50 PGV (cm/s) → JMA aletsel şiddeti (ham, yuvarlanmamış). GMPE'nin
-/// RotD50'si önce vektörel bileşkeye (RotD100) çevrilir: Boore & Kishida
-/// (2017), büyüklük ve mesafeye bağlı oran ([`crate::component`]). PGV için
-/// Mw 4–8,5 ve Rrup 1–300 km'de 1,19–1,29; faya çok yakında (Rrup → 0)
-/// 1,37'ye çıkar. 2026-11-15'e kadar sabit 1,23 varsayımı kullanılıyordu:
-/// fark −0,03 ile +0,04 şiddet birimi arasında, fay üzerinde +0,08.
+/// RotD50 PGV (cm/s) → JMA instrumental intensity (raw, not rounded). The
+/// GMPE's RotD50 is first converted to the vector resultant (RotD100): Boore &
+/// Kishida (2017), a ratio depending on magnitude and distance
+/// ([`crate::component`]). For PGV it is 1.19–1.29 for Mw 4–8.5 and Rrup 1–300
+/// km; very close to the fault (Rrup → 0) it rises to 1.37. Until 2026-11-15 a
+/// constant 1.23 was assumed: the difference is between −0.03 and +0.04
+/// intensity units, +0.08 on the fault.
 pub fn jma_from_pgv_rotd50(pgv_cm_s: f64, mw: f64, rrup_km: f64) -> f64 {
     let ratio = crate::component::ln_rotd100_per_rotd50_pgv(mw, rrup_km).exp();
     jma_from_pgv_vector(pgv_cm_s * ratio)
 }
 
-/// GMPE'nin ln(PGV) standart sapmasını şiddet birimine taşır: bileşen
-/// dönüşümünün saçılımı eklenir ve bağıntının belirsizliğiyle birleştirilir
-/// (bağımsız kabul edilerek).
+/// Carries the GMPE's ln(PGV) standard deviation to intensity units: the
+/// scatter of the component conversion is added and combined with the
+/// uncertainty of the relation (assumed independent).
 pub fn jma_sigma(sigma_ln_pgv: f64) -> f64 {
     let s_ln = (sigma_ln_pgv.powi(2) + crate::component::SIGMA_ROTD100_PGV.powi(2)).sqrt();
     let from_gmpe = B * s_ln / std::f64::consts::LN_10;
     (from_gmpe * from_gmpe + SIGMA_CONVERSION * SIGMA_CONVERSION).sqrt()
 }
 
-/// JMA kuralı: "小数第３位を四捨五入し、小数第２位を切り捨て" (üçüncü ondalık
-/// yuvarlanır, ikinci ondalık atılır) → 0.1 adımlı aletsel şiddet.
+/// JMA rule: "小数第３位を四捨五入し、小数第２位を切り捨て" (the third decimal is rounded, the second
+/// is dropped) → instrumental intensity in steps of 0.1.
 pub fn round_jma(i: f64) -> f64 {
     let hundredths = (i * 100.0).round();
     (hundredths / 10.0).floor() / 10.0
 }
 
-/// JMA Shindo sınıfı.
+/// JMA Shindo class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Shindo {
     S0,
@@ -84,10 +85,10 @@ impl Shindo {
         Shindo::S7,
     ];
 
-    /// Aletsel şiddetten (JMA yuvarlaması uygulanarak) sınıf.
+    /// Class from the instrumental intensity (with JMA rounding applied).
     pub fn from_instrumental(i: f64) -> Shindo {
         let i = round_jma(i);
-        // Alt sınır dahil, üst sınır hariç (JMA Tablo 1).
+        // Lower limit inclusive, upper limit exclusive (JMA Table 1).
         match i {
             x if x < 0.5 => Shindo::S0,
             x if x < 1.5 => Shindo::S1,
@@ -102,7 +103,8 @@ impl Shindo {
         }
     }
 
-    /// Kutuda gösterilen etiket (rakam; renk tek bilgi taşıyıcı değil).
+    /// Label shown in the box (a digit; colour is not the only carrier of
+    /// information).
     pub fn label(self) -> &'static str {
         match self {
             Shindo::S0 => "0",
@@ -131,7 +133,7 @@ mod tests {
 
     #[test]
     fn jma_sinir_degerleri() {
-        // JMA Tablo 1: alt sınır dahil.
+        // JMA Table 1: lower limit inclusive.
         assert_eq!(Shindo::from_instrumental(0.49), Shindo::S0);
         assert_eq!(Shindo::from_instrumental(0.5), Shindo::S1);
         assert_eq!(Shindo::from_instrumental(4.5), Shindo::S5Lower);
@@ -144,7 +146,8 @@ mod tests {
 
     #[test]
     fn jma_yuvarlama_kurali() {
-        // 4.496 → üçüncü ondalık yuvarlanır (4.50) → ikinci atılır (4.5) → 5-.
+        // 4.496 → the third decimal is rounded (4.50) → the second is dropped
+        // (4.5) → 5-.
         assert_eq!(round_jma(4.496), 4.5);
         assert_eq!(Shindo::from_instrumental(4.496), Shindo::S5Lower);
         // 4.494 → 4.49 → 4.4 → 4.
@@ -154,14 +157,15 @@ mod tests {
 
     #[test]
     fn midorikawa_tablo2_degerleri() {
-        // Vektörel PGV 10 cm/s → I = 2.54 + 1.82 = 4.36.
+        // Vector PGV 10 cm/s → I = 2.54 + 1.82 = 4.36.
         assert!((jma_from_pgv_vector(10.0) - 4.36).abs() < 1e-12);
-        // Vektörel PGV 1 cm/s → I = 2.54.
+        // Vector PGV 1 cm/s → I = 2.54.
         assert!((jma_from_pgv_vector(1.0) - 2.54).abs() < 1e-12);
-        // RotD50 → RotD100: M 5.5, 50 km'de ×1,2272 (Boore & Kishida 2017).
+        // RotD50 → RotD100: ×1.2272 at M 5.5, 50 km (Boore & Kishida 2017).
         let i = jma_from_pgv_rotd50(10.0 / 1.2272, 5.5, 50.0);
         assert!((i - 4.36).abs() < 1e-4, "{i}");
-        // Eski sabit 1,23 varsayımına göre fark: Rrup ≥ 1 km'de −0,03…+0,04.
+        // Difference from the former constant 1.23 assumption: −0.03…+0.04 for
+        // Rrup ≥ 1 km.
         for (m, r) in [(4.0, 300.0), (5.9, 1.0), (7.0, 10.0), (8.5, 300.0)] {
             let d = jma_from_pgv_rotd50(5.0, m, r) - jma_from_pgv_vector(5.0 * 1.23);
             assert!((-0.03..0.04).contains(&d), "M{m} R{r}: {d}");
@@ -170,10 +174,11 @@ mod tests {
 
     #[test]
     fn belirsizlik_birlesimi() {
-        // σ_lnPGV = 0 iken bileşen saçılımı (0,0856 ln → 0,068) ve bağıntı
-        // belirsizliği (0,19) kalır: √(0,068² + 0,19²) ≈ 0,2017.
+        // With σ_lnPGV = 0 the component scatter (0.0856 ln → 0.068) and the
+        // uncertainty of the relation (0.19) remain: √(0.068² + 0.19²) ≈
+        // 0.2017.
         assert!((jma_sigma(0.0) - 0.2017).abs() < 1e-4);
-        // σ_lnPGV = 0.6 → 1.82·√(0.6² + 0.0856²)/ln10 ≈ 0.479; toplam ≈ 0.515.
+        // σ_lnPGV = 0.6 → 1.82·√(0.6² + 0.0856²)/ln10 ≈ 0.479; total ≈ 0.515.
         assert!((jma_sigma(0.6) - 0.5154).abs() < 1e-3);
     }
 }
