@@ -103,6 +103,8 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, lang: Lang, kinds: &[(String, Stri
         "ground-legend-note",
         &[("km", lang.num(crate::compute::BOX_KM, 0))],
     );
+    let icon = 14.0;
+    let max_w = (rect.width() - icon - 44.0).clamp(120.0, 440.0);
     let galleys: Vec<_> = rows
         .iter()
         .chain(std::iter::once(&note))
@@ -113,13 +115,13 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, lang: Lang, kinds: &[(String, Stri
             } else {
                 ui.visuals().weak_text_color()
             };
-            painter.layout_no_wrap(t.clone(), font.clone(), c)
+            // The long note wraps when the map is narrow.
+            painter.layout(t.clone(), font.clone(), c, max_w)
         })
         .collect();
-    let icon = 14.0;
-    let line_h = 18.0;
+    let line_h = |g: &egui::Galley| g.size().y + 2.0;
     let width = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + icon + 8.0;
-    let height = galleys.len() as f32 * line_h;
+    let height: f32 = galleys.iter().map(|g| line_h(g)).sum();
     let bottom_right = rect.right_bottom() - vec2(12.0, below);
     let bg = Rect::from_min_max(
         bottom_right - vec2(width + 12.0, height + 10.0),
@@ -133,8 +135,9 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, lang: Lang, kinds: &[(String, Stri
             let sq = Rect::from_min_size(egui::pos2(x, y + 2.0), vec2(icon, icon - 2.0));
             painter.rect_stroke(sq, 0.0, Stroke::new(2.0, RED), StrokeKind::Inside);
         }
+        let dy = line_h(&g);
         painter.galley(egui::pos2(x + icon + 6.0, y), g, crate::theme::box_text());
-        y += line_h;
+        y += dy;
     }
 }
 

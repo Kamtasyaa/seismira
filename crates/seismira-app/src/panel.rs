@@ -852,7 +852,7 @@ mod preset_tests {
     /// The panel content must not exceed the panel width (bug of 2026-11-24: a
     /// long scenario name widened the drop-down, the right-aligned panel grew
     /// to the left and was clipped on the left: "Deprem ayarları" → "arları").
-    /// Every scenario, two languages, the narrowest panel width (260 px,
+    /// Every scenario, every language, the narrowest panel width (260 px,
     /// `size_range`) and the default 300.
     #[test]
     fn panel_content_fits() {
@@ -861,8 +861,9 @@ mod preset_tests {
             "/../../data/scenarios/scenarios.json"
         ));
         let presets = crate::scenarios::load(path).unwrap();
+        let mut failures = Vec::new();
         for width in [260.0, 300.0] {
-            for lang in [Lang::Tr, Lang::En] {
+            for lang in Lang::ALL {
                 for p in &presets {
                     let draft = Draft {
                         quake: p.quake,
@@ -908,14 +909,13 @@ mod preset_tests {
                         h.run();
                     }
                     let over = h.state().1;
-                    assert!(
-                        over <= 0.5,
-                        "{} {lang:?} {width}: {over:.0} px taşıyor",
-                        p.id
-                    );
+                    if over > 0.5 {
+                        failures.push(format!("{} {lang:?} {width}: {over:.0} px", p.id));
+                    }
                 }
             }
         }
+        assert!(failures.is_empty(), "taşıyor: {failures:#?}");
     }
 
     /// A real click: the list opens, a scenario is selected, and after a few

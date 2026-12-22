@@ -25,16 +25,23 @@ static_loader! {
 pub enum Lang {
     Tr,
     En,
+    De,
+    Es,
+    Ja,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 2] = [Lang::Tr, Lang::En];
+    /// In the order of the language menu.
+    pub const ALL: [Lang; 5] = [Lang::Tr, Lang::En, Lang::De, Lang::Es, Lang::Ja];
 
-    /// BCP 47 code ("tr", "en").
+    /// BCP 47 code ("tr", "en", …).
     pub fn code(self) -> &'static str {
         match self {
             Lang::Tr => "tr",
             Lang::En => "en",
+            Lang::De => "de",
+            Lang::Es => "es",
+            Lang::Ja => "ja",
         }
     }
 
@@ -45,6 +52,9 @@ impl Lang {
         match self {
             Lang::Tr => "Türkçe",
             Lang::En => "English",
+            Lang::De => "Deutsch",
+            Lang::Es => "Español",
+            Lang::Ja => "日本語",
         }
     }
 
@@ -64,6 +74,18 @@ impl Lang {
         match self {
             Lang::Tr => langid!("tr"),
             Lang::En => langid!("en"),
+            Lang::De => langid!("de"),
+            Lang::Es => langid!("es"),
+            Lang::Ja => langid!("ja"),
+        }
+    }
+
+    /// Name of a province / state. The map data has only Turkish and English
+    /// names; the other languages show the English one.
+    pub fn region_name(self, info: &seismira_core::region::RegionInfo) -> &str {
+        match self {
+            Lang::Tr => &info.name_tr,
+            _ => &info.name_en,
         }
     }
 
@@ -99,6 +121,26 @@ impl Lang {
             "." => s,
             sep => s.replacen('.', sep, 1),
         }
+    }
+
+    /// Whole number with the thousands separator of the language ("12.000" /
+    /// "12,000").
+    pub fn count(self, v: f64) -> String {
+        let sep = match self {
+            Lang::Tr | Lang::De => '.',
+            // The Spanish standard (RAE) separates groups with a space; no-break.
+            Lang::Es => '\u{a0}',
+            Lang::En | Lang::Ja => ',',
+        };
+        let digits = format!("{}", v.round().max(0.0) as u64);
+        let mut out = String::new();
+        for (k, ch) in digits.chars().enumerate() {
+            if k > 0 && (digits.len() - k) % 3 == 0 {
+                out.push(sep);
+            }
+            out.push(ch);
+        }
+        out
     }
 
     /// Latitude/longitude: "41,01° K, 28,97° D" in Turkish.
@@ -141,13 +183,15 @@ mod tests {
 
     #[test]
     fn all_languages_have_same_keys_and_variables() {
-        let tr = messages("tr");
         let en = messages("en");
-        assert!(!tr.is_empty());
-        assert_eq!(
-            tr, en,
-            "tr ve en çeviri anahtarları ya da değişkenleri farklı"
-        );
+        assert!(!en.is_empty());
+        for lang in Lang::ALL {
+            let l = messages(lang.code());
+            assert_eq!(
+                l, en,
+                "{lang:?} ve en çeviri anahtarları ya da değişkenleri farklı"
+            );
+        }
     }
 
     #[test]
@@ -190,13 +234,19 @@ mod tests {
     fn language_code_parsing() {
         assert_eq!(Lang::from_code("tr-TR"), Some(Lang::Tr));
         assert_eq!(Lang::from_code("en_US.UTF-8"), Some(Lang::En));
-        assert_eq!(Lang::from_code("de-DE"), None);
+        assert_eq!(Lang::from_code("de-DE"), Some(Lang::De));
+        assert_eq!(Lang::from_code("es_MX.UTF-8"), Some(Lang::Es));
+        assert_eq!(Lang::from_code("ja-JP"), Some(Lang::Ja));
+        assert_eq!(Lang::from_code("fr-FR"), None);
     }
 
     #[test]
     fn coordinate_format() {
         assert_eq!(Lang::Tr.lonlat(28.974, 41.012), "41,01° K, 28,97° D");
         assert_eq!(Lang::En.lonlat(-70.6, -33.45), "33.45° S, 70.60° W");
+        assert_eq!(Lang::De.lonlat(28.974, 41.012), "41,01° N, 28,97° O");
+        assert_eq!(Lang::Es.lonlat(-70.6, -33.45), "33,45° S, 70,60° O");
+        assert_eq!(Lang::Ja.lonlat(139.7, 35.68), "35.68° N, 139.70° E");
     }
 
     #[test]
@@ -212,5 +262,6 @@ mod tests {
     fn turkish_text() {
         assert_eq!(Lang::Tr.t("button-start"), "Başlat");
         assert_eq!(Lang::En.t("button-start"), "Start");
+        assert_eq!(Lang::Ja.t("button-start"), "開始");
     }
 }

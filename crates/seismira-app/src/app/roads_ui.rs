@@ -204,6 +204,7 @@ impl SeismiraApp {
         egui::Window::new(t("roads-title"))
             .open(&mut open)
             .default_pos([360.0, 120.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(560.0)
             .show(ctx, |ui| {
                 if self.roads_data.is_none() {
@@ -226,9 +227,9 @@ impl SeismiraApp {
                         ui.label(lang.t_args(
                             "roads-sum-roads-v",
                             &[
-                                ("closed", lang.num(s.km_closed, 0)),
-                                ("expected", lang.num(s.km_expected, 0)),
-                                ("total", lang.num(s.km_total, 0)),
+                                ("closed", lang.count(s.km_closed)),
+                                ("expected", lang.count(s.km_expected)),
+                                ("total", lang.count(s.km_total)),
                             ],
                         ));
                         ui.end_row();
@@ -236,8 +237,8 @@ impl SeismiraApp {
                         ui.label(lang.t_args(
                             "roads-sum-of",
                             &[
-                                ("n", lang.num(s.bridges_closed as f64, 0)),
-                                ("total", lang.num(s.bridges as f64, 0)),
+                                ("n", lang.count(s.bridges_closed as f64)),
+                                ("total", lang.count(s.bridges as f64)),
                             ],
                         ));
                         ui.end_row();
@@ -245,21 +246,21 @@ impl SeismiraApp {
                         ui.label(lang.t_args(
                             "roads-sum-of",
                             &[
-                                ("n", lang.num(s.tunnels_closed as f64, 0)),
-                                ("total", lang.num(s.tunnels as f64, 0)),
+                                ("n", lang.count(s.tunnels_closed as f64)),
+                                ("total", lang.count(s.tunnels as f64)),
                             ],
                         ));
                         ui.end_row();
                         ui.label(t("roads-sum-hospitals"));
-                        ui.label(lang.num(r.hospitals as f64, 0));
+                        ui.label(lang.count(r.hospitals as f64));
                         ui.end_row();
                         ui.label(t("roads-sum-access"));
                         ui.label(lang.t_args(
                             "roads-sum-access-v",
                             &[
-                                ("delayed", lang.num(r.km_delayed, 0)),
-                                ("cut", lang.num(r.km_cut, 0)),
-                                ("total", lang.num(r.km_reachable, 0)),
+                                ("delayed", lang.count(r.km_delayed)),
+                                ("cut", lang.count(r.km_cut)),
+                                ("total", lang.count(r.km_reachable)),
                             ],
                         ));
                         ui.end_row();
@@ -296,7 +297,7 @@ impl SeismiraApp {
                 );
                 let h = 18.0;
                 egui::ScrollArea::vertical()
-                    .max_height(300.0)
+                    .max_height(super::list_height(ui.ctx(), 350.0))
                     .auto_shrink([false, true])
                     .show_rows(ui, h, rows.len() + 1, |ui, range| {
                         egui::Grid::new("roads-list")
@@ -348,7 +349,11 @@ impl SeismiraApp {
                                         RichText::new(t("roads-cut")).small().strong().color(RED)
                                     } else {
                                         let d = (a.after_s - a.before_s) / 60.0;
-                                        let txt = format!("+{}", lang.num(d, 0));
+                                        let txt = if d < 0.5 {
+                                            "0".to_owned()
+                                        } else {
+                                            format!("+{}", lang.count(d))
+                                        };
                                         if d >= 10.0 {
                                             RichText::new(txt).small().strong()
                                         } else {

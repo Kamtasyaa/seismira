@@ -133,6 +133,7 @@ impl SeismiraApp {
         egui::Window::new(t("real-title"))
             .open(&mut open)
             .default_pos([340.0, 90.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(520.0)
             .show(ctx, |ui| {
                 let st = &mut self.real;
@@ -258,11 +259,9 @@ impl SeismiraApp {
                     let row_h = ui.text_style_height(&egui::TextStyle::Small)
                         + 2.0 * ui.spacing().button_padding.y
                         + ui.spacing().item_spacing.y;
-                    egui::ScrollArea::vertical().max_height(320.0).show_rows(
-                        ui,
-                        row_h,
-                        st.list.len(),
-                        |ui, rows| {
+                    egui::ScrollArea::vertical()
+                        .max_height(super::list_height(ui.ctx(), 300.0))
+                        .show_rows(ui, row_h, st.list.len(), |ui, rows| {
                             for (i, q) in
                                 st.list.iter().enumerate().skip(rows.start).take(rows.len())
                             {
@@ -284,8 +283,7 @@ impl SeismiraApp {
                                     st.selected = Some(i);
                                 }
                             }
-                        },
-                    );
+                        });
                     ui.horizontal(|ui| {
                         let busy = st.applying.is_some();
                         if ui

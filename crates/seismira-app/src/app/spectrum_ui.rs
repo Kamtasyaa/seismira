@@ -128,6 +128,7 @@ impl SeismiraApp {
         egui::Window::new(t("spectrum-title"))
             .open(&mut open)
             .default_pos([360.0, 90.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(520.0)
             .show(ctx, |ui| {
                 let st = &mut self.spectrum;

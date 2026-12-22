@@ -1,7 +1,7 @@
 //! City layer: points, names, P arrival markers, Shindo boxes (CLAUDE.md
 //! Section 2 steps 4–5, Section 10).
 
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, vec2};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke, vec2};
 use seismira_core::cities::City;
 use seismira_core::intensity::Shindo;
 
@@ -216,7 +216,7 @@ impl CityLayer {
                     painter.circle_filled(p, 2.5, dot);
                 }
             }
-            painter.galley(label_rect.min, galley, text);
+            draw_label(&painter, label_rect.min, galley, text);
             occupied.push(label_rect);
             occupied.push(dot_rect);
             candidates.push((i, p, None));
@@ -241,6 +241,21 @@ impl CityLayer {
         });
         Drawn { hovered }
     }
+}
+
+/// City name with a thin halo in the background colour, so that it can be read
+/// on the shaking and hazard colours too.
+fn draw_label(painter: &egui::Painter, pos: Pos2, galley: Arc<egui::Galley>, color: Color32) {
+    let halo = crate::theme::label_halo();
+    for d in [
+        vec2(-1.0, 0.0),
+        vec2(1.0, 0.0),
+        vec2(0.0, -1.0),
+        vec2(0.0, 1.0),
+    ] {
+        painter.galley_with_override_text_color(pos + d, galley.clone(), halo);
+    }
+    painter.galley(pos, galley, color);
 }
 
 /// Colour of the model validity limit line.
@@ -274,7 +289,23 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, title: &str, limit_note: Option<&s
         .iter()
         .map(|(_, l)| shindo_style::box_size(l).x + 2.0)
         .collect();
-    let width: f32 = widths.iter().sum();
+    let boxes_w: f32 = widths.iter().sum();
+    let title = painter.layout_no_wrap(
+        title.to_owned(),
+        FontId::proportional(12.0),
+        ui.visuals().text_color(),
+    );
+    let note = limit_note.map(|n| {
+        painter.layout_no_wrap(
+            n.to_owned(),
+            FontId::proportional(11.5),
+            ui.visuals().weak_text_color(),
+        )
+    });
+    // The note can be wider than the row of boxes (long languages).
+    let width = boxes_w
+        .max(title.size().x)
+        .max(note.as_ref().map_or(0.0, |g| 28.0 + g.size().x));
     let note_h = if limit_note.is_some() { 18.0 } else { 0.0 };
     let origin = rect.right_bottom() - vec2(12.0 + width, 12.0 + shindo_style::BOX_SIZE.y + note_h);
     let bg = Rect::from_min_max(
@@ -282,11 +313,9 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, title: &str, limit_note: Option<&s
         rect.right_bottom() - vec2(6.0, 6.0),
     );
     painter.rect_filled(bg, 4.0, crate::theme::box_bg(0.85));
-    painter.text(
-        origin - vec2(0.0, 4.0),
-        Align2::LEFT_BOTTOM,
+    painter.galley(
+        origin - vec2(0.0, 4.0 + title.size().y),
         title,
-        FontId::proportional(12.0),
         ui.visuals().text_color(),
     );
     let mut x = 0.0;
@@ -295,7 +324,7 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, title: &str, limit_note: Option<&s
         shindo_style::draw_labeled_box(&painter, c, *fill, label);
         x += w;
     }
-    if let Some(note) = limit_note {
+    if let Some(note) = note {
         let y = origin.y + shindo_style::BOX_SIZE.y + 11.0;
         painter.add(egui::Shape::dashed_line(
             &[egui::pos2(origin.x, y), egui::pos2(origin.x + 22.0, y)],
@@ -303,11 +332,9 @@ pub fn draw_legend(ui: &egui::Ui, rect: Rect, title: &str, limit_note: Option<&s
             5.0,
             3.0,
         ));
-        painter.text(
-            egui::pos2(origin.x + 28.0, y),
-            Align2::LEFT_CENTER,
+        painter.galley(
+            egui::pos2(origin.x + 28.0, y - note.size().y / 2.0),
             note,
-            FontId::proportional(11.5),
             ui.visuals().weak_text_color(),
         );
     }

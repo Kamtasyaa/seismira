@@ -213,6 +213,7 @@ impl SeismiraApp {
         egui::Window::new(t("user-title"))
             .open(&mut open)
             .default_pos([320.0, 80.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(460.0)
             .show(ctx, |ui| {
                 ui.label(RichText::new(t("user-intro")).small());
@@ -377,6 +378,7 @@ impl SeismiraApp {
         egui::Window::new(t("export-title"))
             .open(&mut open)
             .default_pos([340.0, 120.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(440.0)
             .show(ctx, |ui| {
                 ui.label(RichText::new(t("export-intro")).small());
@@ -541,10 +543,7 @@ impl SeismiraApp {
                 let Some(info) = reg.info(id) else {
                     continue;
                 };
-                let name = match lang {
-                    crate::i18n::Lang::Tr => &info.name_tr,
-                    _ => &info.name_en,
-                };
+                let name = lang.region_name(info);
                 let d = self.damage.as_ref().and_then(|d| d.region(id));
                 let gf = |k: usize| {
                     self.ground_failure[k]

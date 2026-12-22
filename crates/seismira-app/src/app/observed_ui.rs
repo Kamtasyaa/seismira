@@ -172,6 +172,7 @@ impl SeismiraApp {
         egui::Window::new(t("obs-title"))
             .open(&mut open)
             .default_pos([340.0, 110.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(460.0)
             .show(ctx, |ui| {
                 let Some(d) = &self.observed.data else {

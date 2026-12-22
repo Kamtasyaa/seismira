@@ -47,6 +47,7 @@ const STORAGE_LINES: &str = "base_lines";
 const STORAGE_QUALITY: &str = "quality";
 const STORAGE_SCALE: &str = "intensity_scale";
 const STORAGE_TOUR_DONE: &str = "tour_done";
+const STORAGE_FOLLOW_THEME: &str = "follow_system_theme";
 
 /// Blink frequency of the region borders (Hz). Sections 3 / 9: ≤ ~1 Hz, soft.
 const BLINK_HZ: f64 = 1.0;
@@ -518,8 +519,8 @@ pub struct SeismiraApp {
     hazard_gem: Option<Arc<hazard_ui::Hazard>>,
     /// Hazard map layer ([`hazard_ui`]).
     hazard: hazard_ui::HazardState,
-    /// Dark / light theme (View → Theme; for the session, dark at every
-    /// launch).
+    /// Theme (View → Theme): dark / light for the session (dark at every
+    /// launch); "follow system" is remembered.
     theme_mode: theme::Mode,
     /// Estimated building damage of the last computation.
     damage: Option<compute::DamageResults>,
@@ -589,9 +590,10 @@ fn initial_view() -> MapView {
 
 impl SeismiraApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let lang = cc
-            .storage
-            .and_then(|s| s.get_string(STORAGE_LANG))
+        // For development `SEISMIRA_LANG=<code>`.
+        let lang = std::env::var("SEISMIRA_LANG")
+            .ok()
+            .or_else(|| cc.storage.and_then(|s| s.get_string(STORAGE_LANG)))
             .and_then(|code| Lang::from_code(&code))
             .unwrap_or_else(Lang::from_system);
         if let Some(rs) = &cc.wgpu_render_state {
@@ -610,11 +612,17 @@ impl SeismiraApp {
         let assets = paths::assets_dir();
         log::info!("varlık klasörü: {}", assets.display());
         // Theme: dark at every launch (user request 2026-11-27: the light theme
-        // is only for that session and is not remembered); for development
-        // `SEISMIRA_THEME=light|dark`.
+        // is only for that session and is not remembered) unless "follow
+        // system" was chosen; for development `SEISMIRA_THEME=light|dark|system`.
         let theme_mode = std::env::var("SEISMIRA_THEME")
             .ok()
             .and_then(|v| theme::Mode::from_code(&v))
+            .or_else(|| {
+                cc.storage
+                    .and_then(|s| s.get_string(STORAGE_FOLLOW_THEME))
+                    .filter(|v| v == "1")
+                    .map(|_| theme::Mode::System)
+            })
             .unwrap_or_default();
         theme::apply(&cc.egui_ctx, theme_mode);
         fonts::install(&cc.egui_ctx, &assets, lang);
@@ -999,6 +1007,7 @@ impl SeismiraApp {
                     let before = self.theme_mode;
                     ui.radio_value(&mut self.theme_mode, theme::Mode::Dark, t("theme-dark"));
                     ui.radio_value(&mut self.theme_mode, theme::Mode::Light, t("theme-light"));
+                    ui.radio_value(&mut self.theme_mode, theme::Mode::System, t("theme-system"));
                     if self.theme_mode != before {
                         theme::apply(ui.ctx(), self.theme_mode);
                     }
@@ -1317,6 +1326,19 @@ impl SeismiraApp {
             painter.galley(pos, galley, weak);
         }
     }
+}
+
+/// Area in which the windows stay: everything below the menu bar.
+fn window_area(ctx: &egui::Context) -> egui::Rect {
+    let mut r = ctx.content_rect();
+    r.min.y += 32.0;
+    r
+}
+
+/// Height of a long list in a window whose other content takes `other` points:
+/// at most 300, less in a low application window.
+fn list_height(ctx: &egui::Context, other: f32) -> f32 {
+    (window_area(ctx).height() - other).clamp(90.0, 300.0)
 }
 
 /// Information card on the map: rows and (if any) an intensity box at the top
@@ -1682,10 +1704,7 @@ impl SeismiraApp {
         let s = &res.summary;
         let text = ui.visuals().text_color();
         let weak = ui.visuals().weak_text_color();
-        let name = match lang {
-            Lang::Tr => info.name_tr.clone(),
-            Lang::En => info.name_en.clone(),
-        };
+        let name = lang.region_name(info).to_owned();
         let mut lines = vec![(name, text), (info.iso.clone(), weak)];
         let mw = self.sim.as_ref().map_or(0.0, |s| s.quake.mw);
         let max = region_level(self.scale, mw, s.max, s.pgv_max);
@@ -1979,8 +1998,10 @@ impl SeismiraApp {
                 }
             }
         }
-        // Legend: bottom left.
+        // Legend: bottom left. The long note wraps when the map is narrow.
+        const LEGENDS_RIGHT: f32 = 320.0;
         let font = FontId::proportional(12.0);
+        let max_w = (rect.width() - LEGENDS_RIGHT - 30.0).clamp(240.0, 560.0);
         let rows: Vec<(Option<Category>, String)> = vec![
             (None, lang.t("tsunami-legend-title")),
             (Some(Category::Major), lang.t("tsunami-legend-major")),
@@ -1997,15 +2018,20 @@ impl SeismiraApp {
                 } else {
                     ui.visuals().text_color()
                 };
-                painter.layout_no_wrap(t.clone(), font.clone(), c)
+                painter.layout(t.clone(), font.clone(), c, max_w)
             })
             .collect();
         let w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + 26.0;
-        let h = galleys.len() as f32 * 17.0 + 10.0;
-        let bg = egui::Rect::from_min_size(
-            egui::pos2(rect.left() + 12.0, rect.bottom() - 48.0 - h),
-            egui::vec2(w, h),
-        );
+        let row_h = |g: &egui::Galley| g.size().y + 1.0;
+        let h = galleys.iter().map(|g| row_h(g)).sum::<f32>() + 10.0;
+        // On a narrow map there is no room next to the legends at the bottom
+        // right: this one goes to the top left.
+        let top = if w + LEGENDS_RIGHT > rect.width() {
+            rect.top() + 12.0
+        } else {
+            rect.bottom() - 48.0 - h
+        };
+        let bg = egui::Rect::from_min_size(egui::pos2(rect.left() + 12.0, top), egui::vec2(w, h));
         painter.rect_filled(bg, 4.0, theme::box_bg(0.85));
         let mut y = bg.top() + 5.0;
         for ((color, _), g) in rows.iter().zip(galleys) {
@@ -2015,8 +2041,9 @@ impl SeismiraApp {
                 painter.line_segment([a, b], Stroke::new(OUTER, Color32::from_black_alpha(150)));
                 painter.line_segment([a, b], Stroke::new(inner(*c), c.color()));
             }
+            let dy = row_h(&g);
             painter.galley(egui::pos2(x + 18.0, y), g, theme::box_text());
-            y += 17.0;
+            y += dy;
         }
         // Tooltip: the nearest point.
         if let Some((_, c)) = best
@@ -2212,28 +2239,26 @@ impl SeismiraApp {
     fn legend(&self, ui: &egui::Ui, rect: egui::Rect) {
         let painter = ui.painter_at(rect);
         let font = FontId::proportional(13.0);
-        let mut y = rect.top() + 12.0;
-        let right = rect.right() - 12.0;
-        for (key, color) in [("wave-p", P_COLOR), ("wave-s", S_COLOR)] {
-            let galley =
-                painter.layout_no_wrap(self.lang.t(key), font.clone(), ui.visuals().text_color());
-            let text_pos = egui::pos2(right - galley.size().x, y);
-            let line_y = y + galley.size().y / 2.0;
-            let bg = egui::Rect::from_min_max(
-                egui::pos2(text_pos.x - 30.0, y),
-                egui::pos2(right, y + galley.size().y),
+        let color = ui.visuals().text_color();
+        let rows = [("wave-p", P_COLOR), ("wave-s", S_COLOR)].map(|(k, c)| {
+            (
+                painter.layout_no_wrap(self.lang.t(k), font.clone(), color),
+                c,
             )
-            .expand(4.0);
-            painter.rect_filled(bg, 4.0, theme::box_bg(0.85));
+        });
+        const ROW: f32 = 19.0;
+        let w = rows.iter().map(|(g, _)| g.size().x).fold(0.0, f32::max) + 26.0;
+        let origin = rect.right_top() + egui::vec2(-16.0 - w, 14.0);
+        let bg = egui::Rect::from_min_size(origin, egui::vec2(w, ROW * rows.len() as f32));
+        painter.rect_filled(bg.expand2(egui::vec2(6.0, 4.0)), 4.0, theme::box_bg(0.85));
+        for (k, (galley, line)) in rows.into_iter().enumerate() {
+            let mid = origin.y + ROW * (k as f32 + 0.5);
             painter.line_segment(
-                [
-                    egui::pos2(text_pos.x - 26.0, line_y),
-                    egui::pos2(text_pos.x - 6.0, line_y),
-                ],
-                Stroke::new(2.0, color),
+                [egui::pos2(origin.x, mid), egui::pos2(origin.x + 20.0, mid)],
+                Stroke::new(2.0, line),
             );
-            painter.galley(text_pos, galley, ui.visuals().text_color());
-            y += 24.0;
+            let pos = egui::pos2(origin.x + 26.0, mid - galley.size().y / 2.0);
+            painter.galley(pos, galley, color);
         }
     }
 
@@ -2348,10 +2373,7 @@ impl SeismiraApp {
                 let Some(info) = regions.info(e.region) else {
                     continue;
                 };
-                let region = match lang {
-                    Lang::Tr => info.name_tr.clone(),
-                    Lang::En => info.name_en.clone(),
-                };
+                let region = lang.region_name(info).to_owned();
                 let level = region_level(self.scale, mw, e.shindo, e.pgv);
                 // "Highest: city" only if the city's value equals the maximum
                 // of the region (the region value comes from the grid).
@@ -2399,10 +2421,7 @@ impl SeismiraApp {
                 .iter()
                 .take(SHOWN)
                 .filter_map(|&id| regions.info(id))
-                .map(|i| match lang {
-                    Lang::Tr => i.name_tr.clone(),
-                    Lang::En => i.name_en.clone(),
-                })
+                .map(|i| lang.region_name(i).to_owned())
                 .collect();
             let mut list = names.join(", ");
             if alert.regions.len() > SHOWN {
@@ -2543,10 +2562,7 @@ impl SeismiraApp {
                     .regions
                     .as_ref()
                     .and_then(|r| r.info(b.region))
-                    .map(|i| match lang {
-                        Lang::Tr => i.name_tr.clone(),
-                        Lang::En => i.name_en.clone(),
-                    })
+                    .map(|i| lang.region_name(i).to_owned())
                     .or_else(|| {
                         let layer = self.cities.as_ref().ok()?;
                         let d2 = |c: &seismira_core::cities::City| {
@@ -2641,6 +2657,7 @@ impl eframe::App for SeismiraApp {
 
         let ctx = ui.ctx().clone();
         crate::gpu_guard::frame(&ctx);
+        theme::sync(&ctx, self.theme_mode);
         self.user_poll(&ctx);
 
         let mut rects = tour_ui::Rects::empty();
@@ -2845,6 +2862,7 @@ impl eframe::App for SeismiraApp {
         egui::Window::new(t("text-test-title"))
             .open(&mut open)
             .default_pos([240.0, 48.0])
+            .constrain_to(window_area(&ctx))
             .default_size([520.0, 700.0])
             .vscroll(true)
             .show(ui.ctx(), |ui| {
@@ -2877,6 +2895,7 @@ impl eframe::App for SeismiraApp {
         egui::Window::new(t("sources-title"))
             .open(&mut open)
             .default_pos([300.0, 60.0])
+            .constrain_to(window_area(&ctx))
             .default_size([620.0, 640.0])
             .show(ui.ctx(), |ui| crate::sources::ui(ui, lang, &self.sources));
         self.show_sources = open;
@@ -2888,6 +2907,7 @@ impl eframe::App for SeismiraApp {
         egui::Window::new(t("shortcuts-title"))
             .open(&mut open)
             .default_pos([360.0, 120.0])
+            .constrain_to(window_area(&ctx))
             .resizable(false)
             .collapsible(false)
             .show(ui.ctx(), |ui| shortcuts_ui(ui, lang));
@@ -2908,6 +2928,10 @@ impl eframe::App for SeismiraApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string(STORAGE_LANG, self.lang.code().to_owned());
+        storage.set_string(
+            STORAGE_FOLLOW_THEME,
+            u8::from(self.theme_mode == theme::Mode::System).to_string(),
+        );
         storage.set_string(
             STORAGE_REDUCE_MOTION,
             if self.reduce_motion { "1" } else { "0" }.to_owned(),
@@ -3012,19 +3036,7 @@ fn fmt_count(lang: Lang, n: f64) -> String {
     } else {
         n.round()
     };
-    let digits = format!("{}", r as u64);
-    let sep = match lang {
-        Lang::Tr => '.',
-        Lang::En => ',',
-    };
-    let mut out = String::new();
-    for (k, ch) in digits.chars().enumerate() {
-        if k > 0 && (digits.len() - k) % 3 == 0 {
-            out.push(sep);
-        }
-        out.push(ch);
-    }
-    out
+    lang.count(r)
 }
 
 /// Fraction (0–1) → percentage text: one decimal below 10%, an integer above;
@@ -3048,6 +3060,9 @@ mod damage_fmt_tests {
     fn number_and_percent_format() {
         assert_eq!(fmt_count(Lang::Tr, 12_345.0), "12.000");
         assert_eq!(fmt_count(Lang::En, 1_234_567.0), "1,200,000");
+        assert_eq!(fmt_count(Lang::De, 12_345.0), "12.000");
+        assert_eq!(fmt_count(Lang::Es, 12_345.0), "12\u{a0}000");
+        assert_eq!(fmt_count(Lang::Ja, 12_345.0), "12,000");
         assert_eq!(fmt_count(Lang::Tr, 87.4), "87");
         assert_eq!(fmt_count(Lang::Tr, 156.0), "160");
         assert_eq!(fmt_percent(Lang::Tr, 0.0312), "3,1");

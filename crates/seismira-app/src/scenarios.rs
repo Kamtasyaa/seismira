@@ -93,7 +93,7 @@ mod tests {
         for p in &presets {
             let issues = seismira_core::quake::validate(&p.quake);
             assert!(issues.iter().all(|i| !i.blocks()), "{}: {issues:?}", p.id);
-            for lang in ["tr", "en"] {
+            for lang in crate::i18n::Lang::ALL.map(crate::i18n::Lang::code) {
                 let ftl = std::fs::read_to_string(format!(
                     "{}/locales/{lang}/main.ftl",
                     env!("CARGO_MANIFEST_DIR")

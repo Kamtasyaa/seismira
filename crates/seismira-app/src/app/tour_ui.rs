@@ -175,8 +175,8 @@ mod tests {
     use super::*;
     use crate::i18n::Lang;
 
-    /// The title and the text of each step are in the translation file in both
-    /// languages.
+    /// The title and the text of each step are in the translation file in every
+    /// language.
     #[test]
     fn tour_texts_exist() {
         for lang in Lang::ALL {

@@ -296,6 +296,7 @@ impl SeismiraApp {
         egui::Window::new(t("batch-title"))
             .open(&mut open)
             .default_pos([340.0, 110.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(520.0)
             .show(ctx, |ui| {
                 let st = &mut self.batch;

@@ -24,6 +24,8 @@ mod roads_dl;
 mod scenarios;
 mod shindo_style;
 mod sources;
+#[cfg(target_os = "linux")]
+mod system_theme;
 mod text_test;
 mod theme;
 mod timeline;
@@ -66,7 +68,11 @@ fn main() -> eframe::Result {
             .with_title(i18n::Lang::from_system().t("app-title"))
             .with_app_id("seismira")
             .with_inner_size([1280.0, 800.0])
-            .with_min_inner_size([900.0, 600.0]),
+            .with_min_inner_size([900.0, 600.0])
+            // On Wayland winit knows only the whole-number monitor scale (2 for
+            // 125%), so eframe took a 1920 × 1080 monitor for 960 × 540 points
+            // and shrank the window to that. The compositor limits it anyway.
+            .with_clamp_size_to_monitor_size(std::env::var_os("WAYLAND_DISPLAY").is_none()),
         multisampling: MSAA as u16,
         // Only the fonts shipped with the application (see fonts.rs).
         system_font_fallback: false,

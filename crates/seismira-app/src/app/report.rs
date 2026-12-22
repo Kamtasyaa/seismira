@@ -321,11 +321,7 @@ impl SeismiraApp {
                 .take(25)
                 .filter_map(|x| {
                     let info = reg.info(x.summary.id)?;
-                    let name = if lang == Lang::Tr {
-                        &info.name_tr
-                    } else {
-                        &info.name_en
-                    };
+                    let name = lang.region_name(info);
                     Some(vec![
                         format!("{name} ({})", String::from_utf8_lossy(&info.country)),
                         x.summary.max.label().to_string(),

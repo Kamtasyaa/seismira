@@ -85,6 +85,7 @@ impl SeismiraApp {
         egui::Window::new(t("infra-title"))
             .open(&mut open)
             .default_pos([340.0, 110.0])
+            .constrain_to(super::window_area(ctx))
             .default_width(560.0)
             .show(ctx, |ui| {
                 if self.infra_data.is_none() {
@@ -101,8 +102,8 @@ impl SeismiraApp {
                     RichText::new(lang.t_args(
                         "infra-count",
                         &[
-                            ("n", lang.num(r.assessed.len() as f64, 0)),
-                            ("q", lang.num(r.facilities.len() as f64, 0)),
+                            ("n", lang.count(r.assessed.len() as f64)),
+                            ("q", lang.count(r.facilities.len() as f64)),
                         ],
                     ))
                     .small(),
@@ -146,9 +147,9 @@ impl SeismiraApp {
                                 symbol_ui(ui, *k);
                                 ui.label(t(kind_key(*k)));
                             });
-                            ui.label(lang.num(rows.len() as f64, 0));
-                            ui.label(lang.num(a5 as f64, 0));
-                            ui.label(lang.num(a6 as f64, 0));
+                            ui.label(lang.count(rows.len() as f64));
+                            ui.label(lang.count(a5 as f64));
+                            ui.label(lang.count(a6 as f64));
                             ui.end_row();
                         }
                     });
@@ -170,7 +171,7 @@ impl SeismiraApp {
                 ui.label(RichText::new(t("infra-list-note")).small().weak());
                 let h = 18.0;
                 egui::ScrollArea::vertical()
-                    .max_height(300.0)
+                    .max_height(super::list_height(ui.ctx(), 350.0))
                     .auto_shrink([false, true])
                     .show_rows(ui, h, rows.len(), |ui, range| {
                         egui::Grid::new("infra-list")

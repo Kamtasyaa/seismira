@@ -660,3 +660,4 @@ spectrum-hover-uhs =  · ESHM20 %{ $p }: { $v } g
 menu-theme = Tema
 theme-dark = Koyu
 theme-light = Açık
+theme-system = Sistemi takip et

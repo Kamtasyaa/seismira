@@ -807,9 +807,13 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 ## Açık tema (2026-11-27, kullanıcı isteği)
 
-- Görünüm → Tema: Koyu (varsayılan) / Açık; seçim HATIRLANMAZ, her açılış
-  koyu (kullanıcı isteği 2026-11-27); geliştirme için
-  `SEISMIRA_THEME=light|dark`. Açık temada erken uyarı il sınırı ve yanıp
+- Görünüm → Tema: Koyu (varsayılan) / Açık / Sistemi takip et (2026-12-22).
+  Koyu / Açık seçimi HATIRLANMAZ, her açılış koyu (kullanıcı isteği
+  2026-11-27); "Sistemi takip et" hatırlanır. Windows ve macOS'ta sistem
+  teması winit'ten gelir; Linux'ta winit vermez, masaüstü portalından
+  (D-Bus, `org.freedesktop.appearance color-scheme`; `system_theme.rs`)
+  okunur ve değişince arayüz de değişir. Portal yoksa koyu. Geliştirme için
+  `SEISMIRA_THEME=light|dark|system`. Açık temada erken uyarı il sınırı ve yanıp
   sönen dolgusu mavi-mor (#3F3DB8; beyaz / koyu gri okunmuyordu).
 - `theme.rs` renk işlevleri: harita zemini / karası / sınırlar
   (açıkta OSM benzeri açık mavi deniz, krem kara), harita üstü kutu zemini
@@ -890,3 +894,24 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   çizgileri kapalı (`map::SHOW_DISTRICTS = false`). İlçe hesabı sürer;
   yalnızca bölge kartında tıklanan noktanın ilçesi ("Gölcük ilçesi: en
   yüksek Shindo 6+"). Veri ve kod duruyor.
+
+## Arayüz dilleri (2026-12-22)
+
+- Türkçe, İngilizce, Almanca, İspanyolca, Japonca (`Lang::ALL`, `i18n.rs`);
+  metinler `locales/<dil>/main.ftl`. Test bütün dillerde aynı anahtar ve
+  değişkenleri ister; `panel_content_fits` sağ paneli her dilde 260 ve 300 px
+  genişlikte dener.
+- Almanca, İspanyolca ve Japonca çeviriler anadili olan biri tarafından
+  KONTROL EDİLMEDİ (sürüm notunda yazılır).
+- Şehir, il ve ülke adları bu üç dilde İngilizce kaynaktaki biçimiyle görünür
+  (veride yalnızca Türkçe ve İngilizce il adı var). Shindo 5- / 5+ yazımı
+  Japoncada da aynıdır (5弱 / 5強 değil).
+- Binlik ayırıcı: Türkçe / Almanca nokta, İspanyolca bölünmez boşluk (RAE),
+  İngilizce / Japonca virgül (`Lang::count`).
+- Geliştirme: `SEISMIRA_LANG=<kod>`. Ekran görüntüsü alırken ayar dosyasını
+  bozmamak için `XDG_DATA_HOME` ayrı bir klasöre verilir.
+- Görsel düzeltmeler (2026-12-22): şehir adlarının çevresinde ince hâle;
+  açıklama kutuları metne göre genişler, dar haritada satır kırar; pencereler
+  menü çubuğunun altında kalır, uzun listeler alçak pencerede kısalır;
+  Wayland'da kesirli ölçekte ilk pencere 1280 × 800 açılır (960 × 540'a
+  küçülüyordu).

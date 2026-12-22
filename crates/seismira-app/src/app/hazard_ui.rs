@@ -225,12 +225,15 @@ impl SeismiraApp {
         let font = egui::FontId::proportional(12.0);
         let text_c = ui.visuals().text_color();
         let weak = ui.visuals().weak_text_color();
-        let title = painter.layout_no_wrap(
+        // Long texts wrap; the box stays inside the map.
+        let max_w = (rect.width() - 40.0).clamp(200.0, 480.0);
+        let title = painter.layout(
             lang.t_args(title_key, &[("layer", layer_text(lang, &info))]),
             egui::FontId::proportional(13.0),
             text_c,
+            max_w,
         );
-        let credit = painter.layout_no_wrap(lang.t(credit_key), font.clone(), weak);
+        let credit = painter.layout(lang.t(credit_key), font.clone(), weak, max_w);
         let sw = 30.0;
         let w = (title.size().x.max(credit.size().x)).max(sw * 10.0) + 16.0;
         let h_box = title.size().y + 14.0 + 16.0 + credit.size().y + 16.0;

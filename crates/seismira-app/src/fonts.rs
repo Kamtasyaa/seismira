@@ -63,12 +63,12 @@ const SCRIPT_FONTS: &[&str] = &[
 
 /// Order of the CJK fonts by interface language.
 fn cjk_order(lang: Lang) -> [&'static str; 4] {
-    // When Japanese, Chinese and Korean are added as interface languages, each
-    // will put its own regional font first. For now (TR/EN) the Japanese forms
-    // are the default: the JMA Shindo scale and the Japanese scenarios are
-    // prominent.
+    // When Chinese and Korean are added as interface languages, each will put
+    // its own regional font first. In all current languages the Japanese forms
+    // come first: Japanese itself, and in the others the JMA Shindo scale and
+    // the Japanese scenarios are prominent.
     match lang {
-        Lang::Tr | Lang::En => [
+        Lang::Tr | Lang::En | Lang::Es | Lang::De | Lang::Ja => [
             "cjk/NotoSansJP-Regular.otf",
             "cjk/NotoSansKR-Regular.otf",
             "cjk/NotoSansSC-Regular.otf",

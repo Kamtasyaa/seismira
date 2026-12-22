@@ -1,6 +1,7 @@
 //! Theme: dark (default; plain colours that bring the map forward) and light
 //! (user request 2026-11-27; View → Theme, for the session: dark at every
-//! launch).
+//! launch), or the desktop's own setting (2026-12-22; this choice is
+//! remembered).
 //!
 //! The map and the drawings on it use the functions here instead of fixed
 //! colours ([`map_bg`], [`map_land`], [`box_bg`], [`box_text`], [`map_ink`],
@@ -16,6 +17,8 @@ pub enum Mode {
     #[default]
     Dark,
     Light,
+    /// Follows the light / dark setting of the operating system.
+    System,
 }
 
 impl Mode {
@@ -23,6 +26,7 @@ impl Mode {
         match s {
             "dark" => Some(Mode::Dark),
             "light" => Some(Mode::Light),
+            "system" => Some(Mode::System),
             _ => None,
         }
     }
@@ -134,6 +138,15 @@ pub fn halo() -> Color32 {
     }
 }
 
+/// Halo around the city names on the map.
+pub fn label_halo() -> Color32 {
+    if light() {
+        Color32::from_rgba_premultiplied(200, 200, 200, 200)
+    } else {
+        Color32::from_rgba_premultiplied(5, 7, 10, 200)
+    }
+}
+
 /// Coloured text to be read on the panel background (warning, notification):
 /// darkened in the light theme (bright yellow / red cannot be read on a light
 /// background).
@@ -173,42 +186,66 @@ pub fn warn_text() -> Color32 {
 
 const ACCENT: Color32 = Color32::from_rgb(0x3B, 0xA7, 0xB8);
 
+fn dark_visuals() -> egui::Visuals {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = Color32::from_rgb(0x15, 0x19, 0x1F);
+    v.window_fill = Color32::from_rgb(0x1A, 0x1F, 0x27);
+    v.extreme_bg_color = map_bg();
+    v.faint_bg_color = Color32::from_rgb(0x1E, 0x24, 0x2D);
+    v.hyperlink_color = ACCENT;
+    // Accessibility (Phase 10 step 6, WCAG 2.2 AA, docs/arayuz.md):
+    // egui's default text (grey 140) gave 5.2:1 on the panel and its
+    // weak text (60% alpha) 2.7:1. Text grey 175 (8.4:1 on the panel),
+    // weak text grey 135 (4.9:1 on the panel, 4.7:1 in a window).
+    v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(175);
+    v.weak_text_color = Some(Color32::from_gray(135));
+    v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+    v
+}
+
+fn light_visuals() -> egui::Visuals {
+    let mut v = egui::Visuals::light();
+    v.panel_fill = Color32::from_rgb(0xF4, 0xF5, 0xF7);
+    v.window_fill = Color32::from_rgb(0xFB, 0xFB, 0xFC);
+    v.extreme_bg_color = Color32::WHITE;
+    v.faint_bg_color = Color32::from_rgb(0xEC, 0xEE, 0xF1);
+    v.hyperlink_color = Color32::from_rgb(0x0B, 0x6E, 0x7C);
+    // WCAG 2.2 AA: text grey 30 (~14:1 on the panel), weak text grey 90
+    // (~6.8:1 on the panel, ~7.2:1 in a window).
+    v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(30);
+    v.weak_text_color = Some(Color32::from_gray(90));
+    v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    v
+}
+
 /// Applies and selects the theme.
 pub fn apply(ctx: &egui::Context, mode: Mode) {
-    LIGHT.store(mode == Mode::Light, Ordering::Relaxed);
-    match mode {
-        Mode::Dark => {
-            let mut v = egui::Visuals::dark();
-            v.panel_fill = Color32::from_rgb(0x15, 0x19, 0x1F);
-            v.window_fill = Color32::from_rgb(0x1A, 0x1F, 0x27);
-            v.extreme_bg_color = map_bg();
-            v.faint_bg_color = Color32::from_rgb(0x1E, 0x24, 0x2D);
-            v.hyperlink_color = ACCENT;
-            // Accessibility (Phase 10 step 6, WCAG 2.2 AA, docs/arayuz.md):
-            // egui's default text (grey 140) gave 5.2:1 on the panel and its
-            // weak text (60% alpha) 2.7:1. Text grey 175 (8.4:1 on the panel),
-            // weak text grey 135 (4.9:1 on the panel, 4.7:1 in a window).
-            v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(175);
-            v.weak_text_color = Some(Color32::from_gray(135));
-            v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
-            ctx.set_visuals_of(Theme::Dark, v);
-            ctx.set_theme(Theme::Dark);
-        }
-        Mode::Light => {
-            let mut v = egui::Visuals::light();
-            v.panel_fill = Color32::from_rgb(0xF4, 0xF5, 0xF7);
-            v.window_fill = Color32::from_rgb(0xFB, 0xFB, 0xFC);
-            v.extreme_bg_color = Color32::WHITE;
-            v.faint_bg_color = Color32::from_rgb(0xEC, 0xEE, 0xF1);
-            v.hyperlink_color = Color32::from_rgb(0x0B, 0x6E, 0x7C);
-            // WCAG 2.2 AA: text grey 30 (~14:1 on the panel), weak text grey 90
-            // (~6.8:1 on the panel, ~7.2:1 in a window).
-            v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(30);
-            v.weak_text_color = Some(Color32::from_gray(90));
-            v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
-            ctx.set_visuals_of(Theme::Light, v);
-            ctx.set_theme(Theme::Light);
-        }
+    ctx.set_visuals_of(Theme::Dark, dark_visuals());
+    ctx.set_visuals_of(Theme::Light, light_visuals());
+    ctx.set_theme(match mode {
+        Mode::Dark => egui::ThemePreference::Dark,
+        Mode::Light => egui::ThemePreference::Light,
+        Mode::System => egui::ThemePreference::System,
+    });
+    sync(ctx, mode);
+}
+
+/// Called at every frame: takes over a change of the system setting. egui
+/// knows it on Windows and macOS; on Linux it comes from the desktop portal
+/// and is given to egui as the fallback. Unknown → dark.
+pub fn sync(ctx: &egui::Context, mode: Mode) {
+    #[cfg(target_os = "linux")]
+    if mode == Mode::System {
+        let system = crate::system_theme::get(ctx).unwrap_or(Theme::Dark);
+        ctx.options_mut(|o| o.fallback_theme = system);
+    }
+    let light = match mode {
+        Mode::Dark => false,
+        Mode::Light => true,
+        Mode::System => ctx.theme() == Theme::Light,
+    };
+    if LIGHT.swap(light, Ordering::Relaxed) != light {
+        ctx.request_repaint();
     }
 }
 
