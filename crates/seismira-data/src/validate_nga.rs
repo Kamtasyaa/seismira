@@ -1,19 +1,21 @@
-//! NGA-West2 kayıtlarıyla CY14 doğrulaması (yalnızca sonuç karşılaştırma).
+//! CY14 validation with the NGA-West2 records (comparison of results only).
 //!
-//! Kaynak: PEER NGA-West2 "Updated_NGA_West2_Flatfile_RotD50_d050_public_version"
-//! (Ancheta vd. 2014, Earthquake Spectra 30(3) 989–1005, doi:10.1193/070913EQS197M).
-//! Ham dosya `data/raw/validation/nga/` altında durur, depoya girmez
-//! (yeniden dağıtım izni sorulmuş, yanıt yok; bkz. docs/dogrulama.md).
+//! Source: PEER NGA-West2
+//! "Updated_NGA_West2_Flatfile_RotD50_d050_public_version" (Ancheta et al.
+//! 2014, Earthquake Spectra 30(3) 989–1005, doi:10.1193/070913EQS197M). The raw
+//! file is under `data/raw/validation/nga/` and does not go into the repository
+//! (permission to redistribute was requested, no answer; see
+//! docs/dogrulama.md).
 //!
-//! Üç karşılaştırma, hata kaynaklarını ayırmak için:
-//! - A: NGA'nın kendi Mw, mesafe (Rrup, Rjb, Rx), Ztor, eğim, mekanizma ve
-//!   ölçülmüş Vs30 değeri → yalnızca CY14 uygulaması ve olayın kendi terimi.
-//! - B: bizim fay geometrimiz (senaryo ya da NGA odak parametreleriyle
-//!   otomatik boyut) + ölçülmüş Vs30 → geometri etkisi.
-//! - C: bizim geometri + bizim Vs30 haritası → uygulamadaki sonuç.
+//! Three comparisons, to separate the sources of error:
+//! - A: NGA's own Mw, distances (Rrup, Rjb, Rx), Ztor, dip, mechanism and
+//!   measured Vs30 → only the CY14 implementation and the event's own term.
+//! - B: our fault geometry (scenario, or automatic size with the NGA hypocentre
+//!   parameters) + measured Vs30 → effect of the geometry.
+//! - C: our geometry + our Vs30 map → the result in the application.
 //!
-//! Gözlem RotD50 PGV (cm/s). Model de RotD50 verir (CY14), dolayısıyla
-//! bileşen dönüşümü gerekmez.
+//! The observation is RotD50 PGV (cm/s). The model gives RotD50 too (CY14), so
+//! no component conversion is needed.
 
 use anyhow::{Context, Result, bail};
 use seismira_core::gmpe::{Imt, ngaw2};
@@ -44,7 +46,7 @@ struct Event {
     width: f64,
 }
 
-/// Sütun adları (flatfile başlığı, satır sonları boşluğa çevrilmiş).
+/// Column names (header of the flatfile, line breaks converted to spaces).
 const COLS: [&str; 18] = [
     "Earthquake Name",
     "Station Name",
@@ -108,7 +110,7 @@ fn read(path: &Path, event: &str) -> Result<(Event, Vec<Record>, usize)> {
         }
         let pgv: f64 = row.get(pgv_ix).unwrap_or("").trim().parse()?;
         if pgv <= 0.0 {
-            no_pgv += 1; // flatfile'da -999: değer yok
+            no_pgv += 1; // -999 in the flatfile: no value
             continue;
         }
         recs.push(Record {
@@ -149,8 +151,8 @@ pub fn run(flatfile: &Path, event: &str, scenario: Option<&str>) -> Result<()> {
     let ours = Rupture::from_quake(&q);
     let region = crate::crust_region_at((ev.hypo.0, ev.hypo.1))?;
     let clamp = |v: f64| v.clamp(ngaw2::VS30_MIN, ngaw2::VS30_MAX);
-    // Dört NGA-West2 modelinin ortalaması (uygulamayla aynı). Odak derinliği
-    // ve genişlik: A'da NGA'nın, B/C'de bizim fayımızınki.
+    // Mean of the four NGA-West2 models (as in the application). Hypocentre
+    // depth and width: NGA's in A, those of our fault in B/C.
     #[allow(clippy::too_many_arguments)]
     let cy = |mw, rrup, rjb, rx, ztor, dip, fault, vs30, zhyp, width| {
         ngaw2::predict(
@@ -190,7 +192,7 @@ pub fn run(flatfile: &Path, event: &str, scenario: Option<&str>) -> Result<()> {
         ours.width
     );
 
-    // (istasyon, Rrup_NGA, ln gözlem, [A, B, C] ln tahmin)
+    // (station, Rrup_NGA, ln observation, [A, B, C] ln estimate)
     let mut rows: Vec<(&Record, f64, [Option<f64>; 3])> = Vec::new();
     let mut vs_ratio = Vec::new();
     let mut out_of_range = 0;

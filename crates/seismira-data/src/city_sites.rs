@@ -1,10 +1,10 @@
-//! Şehir başına zemin (`.ssit`): Vs30 haritası + GHSL yapılaşma alanı.
+//! Ground per city (`.ssit`): Vs30 map + GHSL built-up area.
 //!
-//! Her şehir için Vs30'un yapılaşma ağırlıklı medyanı
-//! ([`seismira_core::site::Vs30Map::built_weighted`]); pencerede yapılaşma
-//! yoksa nokta kuralı ([`seismira_core::site::Vs30Map::site`]).
-//! GHSL: GHS-BUILT-S R2023A, 2020, EPSG:4326 30″ (hücre başına yapılaşmış
-//! alan, m²), JRC, CC BY 4.0.
+//! For each city the median of Vs30 weighted by built-up area
+//! ([`seismira_core::site::Vs30Map::built_weighted`]); if there is nothing
+//! built-up in the window, the point rule
+//! ([`seismira_core::site::Vs30Map::site`]). GHSL: GHS-BUILT-S R2023A, 2020,
+//! EPSG:4326 30″ (built-up area per cell, m²), JRC, CC BY 4.0.
 
 use crate::geotiff::GeoTiff;
 use anyhow::Result;
@@ -18,7 +18,8 @@ pub fn run(cities: &Path, vs30: &Path, ghsl: &Path, output: &Path) -> Result<()>
     let map = Vs30Map::open(std::fs::read(vs30)?)?;
     let mut built = GeoTiff::open(ghsl)?;
 
-    // Önbellek yerelliği için enleme göre sırayla işle, sonucu yerine yaz.
+    // Process in order of latitude for cache locality, write the result to its
+    // place.
     let mut order: Vec<usize> = (0..cities.len()).collect();
     order.sort_by(|&a, &b| cities[b].lat.total_cmp(&cities[a].lat));
     let mut sites = vec![Site::reference(); cities.len()];

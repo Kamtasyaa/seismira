@@ -1,7 +1,7 @@
-//! Deneme: tek bir deprem için tsunami tahmini (Faz 8 adım 5). Merkez üssü
-//! çevresinde ± `radius_deg` pencerede 1′ derinlik (k × k birleştirilmiş),
-//! kıyı noktaları, `tsunami::forecast::compute`. Özet ve en yüksek
-//! tırmanmalı kıyı noktaları yazılır.
+//! Trial: tsunami forecast for a single earthquake (Phase 8 step 5). 1′ depth
+//! (merged k × k) in a window of ± `radius_deg` around the epicentre, coastal
+//! points, `tsunami::forecast::compute`. Prints a summary and the coastal
+//! points with the highest runup.
 
 use anyhow::{Context, Result};
 use seismira_core::cities;
@@ -13,9 +13,9 @@ use std::io::BufReader;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-/// 1′ derinlik rasterından (boylam `west`, enlem `north` köşeli, w1 × h1
-/// hücre) k × k birleştirilmiş derinlik (m; NaN kara). Uygulamadaki
-/// `tsunami::TsunamiData::window` ile aynı kural.
+/// Depth (m; NaN land) merged k × k from the 1′ depth raster (corner at
+/// longitude `west`, latitude `north`, w1 × h1 cells). The same rule as
+/// `tsunami::TsunamiData::window` in the application.
 pub(crate) fn depth_window(
     r: &Raster<Vec<u8>>,
     west: f64,

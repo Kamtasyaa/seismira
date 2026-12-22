@@ -1,17 +1,19 @@
-//! ESA CCI Land Cover 2009 (v2.0.7, 300 m) → `.sras` (tek katman `cci_lc`,
-//! Vs30 ızgarası). Kod = CCI sınıf değeri (0–220). GlobCover 2009
-//! sınıflarına eşleme (Jessee 2018 katsayıları için) çekirdekte:
+//! ESA CCI Land Cover 2009 (v2.0.7, 300 m) → `.sras` (single layer `cci_lc`,
+//! Vs30 grid). Code = CCI class value (0–220). The mapping to the GlobCover
+//! 2009 classes (for the Jessee 2018 coefficients) is in the core:
 //! `jessee2018::cci_to_globcover` (docs/bilim.md 7.9).
 //!
-//! Lisans: CCI Open Data Portal koşulları, "any user for any purpose",
-//! atıf şartı (data/raw/esacci/terms_and_conditions.txt, docs/veri.md).
+//! Licence: the terms of the CCI Open Data Portal, "any user for any purpose",
+//! attribution required (data/raw/esacci/terms_and_conditions.txt,
+//! docs/veri.md).
 //!
-//! Örnekleme: CCI pikseli 1/360°, Vs30 hücresi 1/120°; her hücreye tam
-//! 3 × 3 piksel düşer (kenarlar hizalı, PixelIsArea). Hücre değeri bu 9
-//! pikselin çoğunluk sınıfıdır; eşitlikte merkez piksel (hücre merkeziyle
-//! çakışır) eşit olanlar arasındaysa o, değilse en küçük kod. Su (210) ve
-//! veri yok (0) çoğunluğa katılmaz; Vs30'da kara olan hücrede 9 pikselin
-//! hepsi su/veri yoksa `CODE_NODATA`. Vs30 okyanus/göl kodu korunur.
+//! Sampling: a CCI pixel is 1/360°, a Vs30 cell 1/120°; exactly 3 × 3 pixels
+//! fall in each cell (edges aligned, PixelIsArea). The cell value is the
+//! majority class of these 9 pixels; in a tie, the centre pixel (which
+//! coincides with the cell centre) if it is among the tied ones, otherwise the
+//! smallest code. Water (210) and no data (0) do not take part in the majority;
+//! in a cell that is land in Vs30, `CODE_NODATA` if all 9 pixels are water/no
+//! data. The Vs30 ocean/lake code is kept.
 
 use crate::geotiff::GeoTiff;
 use crate::ground_inputs::encode_full;
@@ -34,8 +36,8 @@ pub fn layers() -> Vec<LayerInfo> {
     }]
 }
 
-/// 3 × 3 bloğun hücre değeri (modül belgesindeki kural); `None` = kara
-/// sınıfı yok.
+/// Cell value of the 3 × 3 block (the rule in the module documentation); `None`
+/// = no land class.
 fn block_class(px: &[u8; 9]) -> Option<u8> {
     let center = px[4];
     let mut counts = [0u32; 256];
@@ -146,12 +148,12 @@ mod tests {
             block_class(&[10, 10, 10, 50, 50, 50, 50, 210, 210]),
             Some(50)
         );
-        // Eşitlik: merkez (50) eşit olanlar arasında.
+        // Tie: the centre (50) is among the tied ones.
         assert_eq!(
             block_class(&[10, 10, 10, 210, 50, 50, 50, 210, 0]),
             Some(50)
         );
-        // Eşitlik, merkez su: en küçük kod.
+        // Tie, centre water: smallest code.
         assert_eq!(
             block_class(&[30, 30, 20, 20, 210, 210, 210, 210, 0]),
             Some(20)

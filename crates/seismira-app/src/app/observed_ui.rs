@@ -1,12 +1,13 @@
-//! "Gözlemlerle karşılaştır" (README "Gerçek depremler için devamı"): USGS'den
-//! yüklenen gerçek depremde ShakeMap istasyonlarının gözlenen PGV'si ile bu
-//! simülasyonun tahmini ([`seismira_core::observed`]). Hesap arka planda,
-//! simülasyon her başladığında (ayarlar değişince yeniden).
+//! "Compare with observations" (README, continuation for real earthquakes): for
+//! a real earthquake loaded from USGS, the observed PGV of the ShakeMap
+//! stations versus the estimate of this simulation
+//! ([`seismira_core::observed`]). Computed in the background each time a
+//! simulation starts (again when the settings change).
 //!
-//! Haritada işaretler: |ΔI| < 0,5 içi boş daire (uyumlu); ΔI ≥ 0,5 yukarı
-//! üçgen (gözlem daha güçlü, model az tahmin); ΔI ≤ −0,5 aşağı üçgen (gözlem
-//! daha zayıf). Biçim ve renk birlikte (renk tek bilgi taşıyıcı değil,
-//! CLAUDE.md Bölüm 3).
+//! Markers on the map: |ΔI| < 0.5 hollow circle (consistent); ΔI ≥ 0.5 upward
+//! triangle (observation stronger, the model underestimates); ΔI ≤ −0.5
+//! downward triangle (observation weaker). Shape and colour together (colour is
+//! not the only carrier of information, CLAUDE.md Section 3).
 
 use super::SeismiraApp;
 use eframe::egui::{self, Color32, RichText, Stroke, vec2};
@@ -15,10 +16,10 @@ use seismira_core::quake::Quake;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// Yüklenen deprem ile simülasyondaki deprem bu mesafeden uzaksa
-/// karşılaştırma yapılmaz (kullanıcı başka bir yere deprem koymuş).
+/// If the loaded earthquake and the simulated one are further apart than this,
+/// no comparison is made (the user has placed an earthquake somewhere else).
 const SAME_EVENT_KM: f64 = 50.0;
-/// İşaret eşiği (JMA birimi).
+/// Marker threshold (JMA units).
 const MARK_DELTA: f64 = 0.5;
 
 const UNDER: Color32 = Color32::from_rgb(235, 105, 80);
@@ -54,12 +55,12 @@ impl Default for ObservedState {
 }
 
 impl ObservedState {
-    /// Karşılaştırılacak istasyon kaydı var mı?
+    /// Are there station records to compare?
     pub fn has_data(&self) -> bool {
         self.data.is_some()
     }
 
-    /// Yeni gerçek deprem yüklendi: istasyonları (boşsa yok) kaydeder.
+    /// A new real earthquake was loaded: stores its stations (none if empty).
     pub fn set(&mut self, epicenter: (f64, f64), place: &str, stations: Vec<Station>) {
         self.job = None;
         self.result = None;
@@ -72,15 +73,16 @@ impl ObservedState {
 }
 
 impl SeismiraApp {
-    /// Simülasyondaki deprem yüklenen gerçek depremle aynı mı (merkez üssü
-    /// [`SAME_EVENT_KM`] içinde)?
+    /// Is the simulated earthquake the same as the loaded real one (epicentre
+    /// within [`SAME_EVENT_KM`])?
     fn observed_matches(&self, q: &Quake) -> bool {
         self.observed.data.as_ref().is_some_and(|d| {
             seismira_core::geo::distance_km(d.epicenter, q.epicenter) <= SAME_EVENT_KM
         })
     }
 
-    /// Her kare: gerekirse arka plan hesabını başlatır, sonucu alır.
+    /// Each frame: starts the background computation if needed and receives the
+    /// result.
     pub(super) fn observed_update(&mut self, ctx: &egui::Context) {
         if let Some((q, rx)) = &self.observed.job {
             match rx.try_recv() {
@@ -90,7 +92,7 @@ impl SeismiraApp {
                     self.observed.job = None;
                 }
                 Err(TryRecvError::Empty) => {
-                    // Simülasyon değiştiyse eski iş bırakılır.
+                    // If the simulation changed the old job is dropped.
                     if self.sim.as_ref().map(|s| s.quake) != Some(*q) {
                         self.observed.job = None;
                     } else {
@@ -124,7 +126,8 @@ impl SeismiraApp {
         let _ = std::thread::Builder::new()
             .name("gözlem-karşılaştırma".into())
             .spawn(move || {
-                // Uygulamanın hesabıyla aynı bölge ve zemin (compute.rs).
+                // The same region and ground as the application's computation
+                // (compute.rs).
                 let country = regions.as_deref().and_then(|r| {
                     seismira_core::region::country_near(&r.map, &r.infos, q.epicenter, 100.0)
                 });
@@ -153,7 +156,7 @@ impl SeismiraApp {
         self.observed.job = Some((q, rx));
     }
 
-    /// Geçerli simülasyonun sonucu (varsa).
+    /// Result of the current simulation (if any).
     fn observed_current(&self) -> Option<(&[Residual], Option<&Summary>)> {
         let q = self.sim.as_ref()?.quake;
         let (rq, rows, s) = self.observed.result.as_ref()?;
@@ -202,9 +205,9 @@ impl SeismiraApp {
                             ui.label(t("obs-no-overlap"));
                         }
                         Some((rows, Some(s))) => {
-                            // Önce sonuç (tek cümle), ayrıntı katlanmış:
-                            // kullanıcı ilk sürümü "fazla karmaşık" buldu
-                            // (2026-11-27).
+                            // The result first (one sentence), the details
+                            // collapsed: the user found the first version too
+                            // complicated (2026-11-27).
                             verdict_ui(ui, lang, s);
                             ui.checkbox(&mut on_map, t("obs-on-map"));
                             legend_ui(ui, lang);
@@ -231,9 +234,10 @@ impl SeismiraApp {
         self.observed.on_map = on_map;
     }
 
-    /// Haritada istasyon işaretleri ve fare üstündeki istasyonun etiketi.
-    /// Fare üstündeki işaretin etiketi (metin, nokta) döner; etiket en son
-    /// çizilir ([`SeismiraApp::paint_map_tip`]) ki kutuların üstünde kalsın.
+    /// Station markers on the map and the label of the station under the mouse.
+    /// Returns the label (text, point) of the marker under the mouse; the label
+    /// is drawn last ([`SeismiraApp::paint_map_tip`]) so that it stays above
+    /// the boxes.
     pub(super) fn draw_observed(
         &self,
         ui: &egui::Ui,
@@ -310,7 +314,8 @@ fn signed(lang: crate::i18n::Lang, v: f64) -> String {
     }
 }
 
-/// Sonuç: tek cümlelik yargı ve "farkı 1 birimden küçük" oranı.
+/// Result: a one-sentence verdict and the fraction with a difference below 1
+/// unit.
 fn verdict_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
     let key = if s.mean_delta > 0.3 {
         "obs-verdict-under"
@@ -330,7 +335,7 @@ fn verdict_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
     ));
 }
 
-/// Ayrıntı: özet sayılar ve faya uzaklığa göre ortalama fark.
+/// Details: summary numbers and the mean difference by distance to the fault.
 fn details_ui(ui: &mut egui::Ui, lang: crate::i18n::Lang, s: &Summary) {
     let t = |k: &str| lang.t(k);
     egui::Grid::new("obs-summary")

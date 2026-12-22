@@ -1,34 +1,34 @@
-//! Linux / Wayland: dokunmatik yüzeyde sıkıştırarak yakınlaştırma.
+//! Linux / Wayland: pinch zooming on a touchpad.
 //!
-//! Neden (2026-12-02 kullanıcı isteği: "her yerde aynı olsun"): winit 0.30
-//! dokunmatik yüzey sıkıştırmasını yalnızca macOS ve iOS'ta iletir
-//! (`WindowEvent::PinchGesture`, winit 0.30.13 kaynağı). Linux'ta hareket
-//! uygulamaya hiç ulaşmıyordu. İki parmak kaydırma zaten çalışıyor (eksen
-//! olayları, map/mod.rs).
+//! Why (user request 2026-12-02: "her yerde aynı olsun", it should be the same
+//! everywhere): winit 0.30 delivers touchpad pinching only on macOS and iOS
+//! (`WindowEvent::PinchGesture`, winit 0.30.13 source). On Linux the gesture
+//! never reached the application. Two-finger scrolling already works (axis
+//! events, map/mod.rs).
 //!
-//! Çözüm: Wayland `zwp_pointer_gestures_v1` protokolü (pointer-gestures-
-//! unstable-v1.xml, wayland-protocols). winit'in açtığı Wayland bağlantısı
-//! paylaşılır (`Backend::from_foreign_display`); ayrı bir olay kuyruğunda
-//! aynı koltuğa (seat) ikinci bir wl_pointer ve onun sıkıştırma nesnesi
-//! açılır. Kuyruk kendi iş parçacığında bekler (libwayland çok iş parçacıklı
-//! okumayı prepare_read ile destekler), arayüz iş parçacığı bloklanmaz.
+//! Solution: the Wayland protocol `zwp_pointer_gestures_v1`
+//! (pointer-gestures-unstable-v1.xml, wayland-protocols). The Wayland
+//! connection opened by winit is shared (`Backend::from_foreign_display`); on a
+//! separate event queue a second wl_pointer and its pinch object are created
+//! for the same seat. The queue waits in its own thread (libwayland supports
+//! multi-threaded reading with prepare_read), so the interface thread is not
+//! blocked.
 //!
-//! Sıkıştırma yalnızca imleç haritanın üstündeyken başlarsa haritaya
-//! uygulanır. `update` olayındaki ölçek harekete göre birikimlidir
-//! (protokol: "scale relative to the initial finger position"); kareler
-//! arası oran kullanılır. dx/dy (parmak ortasının kayması) KULLANILMAZ:
-//! sıkıştırırken parmaklar hiç simetrik açılmadığı için harita
-//! yakınlaşırken bir yandan kayıyordu (2026-12-03 kullanıcı bildirimi).
-//! Sıkıştırma yalnızca imleç çevresinde yakınlaştırır; kaydırmak için iki
-//! parmak kaydırma ayrı bir hareket. Hareket sürerken (ve bitişten hemen
-//! sonra kısa süre) gelen iki parmak kaydırma olayları da haritada yok
-//! sayılır (`pinch_active`).
+//! A pinch is applied to the map only if it starts while the cursor is over the
+//! map. The scale in the `update` event is cumulative over the gesture
+//! (protocol: "scale relative to the initial finger position"); the ratio
+//! between frames is used. dx/dy (shift of the midpoint of the fingers) is NOT
+//! used: since fingers never open symmetrically while pinching, the map drifted
+//! while zooming (user report 2026-12-03). A pinch only zooms around the
+//! cursor; panning is a separate gesture, two-finger scrolling. Two-finger
+//! scroll events that arrive during the gesture (and shortly after it ends) are
+//! also ignored on the map (`pinch_active`).
 //!
-//! X11 desteklenmez (kullanıcı kararı 2026-12-02). Wayland dışında,
-//! protokolü sunmayan bileşikçide ya da `SEISMIRA_NO_PINCH=1` ile modül
-//! kapanır; uygulama eski yolla (Ctrl + iki parmak, + / − düğmeleri)
-//! çalışır. winit sıkıştırmayı Wayland'de kendisi iletmeye başlayınca bu
-//! dosya kaldırılabilir.
+//! X11 is not supported (user decision 2026-12-02). Outside Wayland, on a
+//! compositor without the protocol or with `SEISMIRA_NO_PINCH=1` the module
+//! switches itself off; the application works with the old path (Ctrl + two
+//! fingers, + / − buttons). Once winit delivers pinching on Wayland itself this
+//! file can be removed.
 
 use super::Gesture;
 use eframe::egui;
@@ -47,21 +47,21 @@ use wayland_protocols::wp::pointer_gestures::zv1::client::{
 
 struct Shared {
     map_hovered: AtomicBool,
-    /// Bekleyen yakınlaştırma çarpanı ve kaydırma (nokta).
+    /// Pending zoom factor and panning (points).
     pending: Mutex<(f32, egui::Vec2)>,
-    /// Haritadaki sıkıştırma sürüyor mu; bittiyse ne zaman bitti.
+    /// Is a pinch over the map in progress; if it ended, when.
     pinch: Mutex<(bool, Option<Instant>)>,
     ctx: egui::Context,
 }
 
-/// Sıkıştırma bittikten sonra iki parmak kaydırmanın yok sayıldığı süre
-/// (parmaklar yüzeyden tam aynı anda kalkmaz; son temas kısa bir kaydırma
-/// olarak gelebilir).
+/// How long two-finger scrolling is ignored after a pinch ends (the fingers do
+/// not leave the surface at exactly the same moment; the last contact may
+/// arrive as a short scroll).
 const PINCH_GRACE: Duration = Duration::from_millis(150);
 
 static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
 
-/// Pencere oluştuktan sonra bir kez çağrılır.
+/// Called once after the window is created.
 pub fn init(cc: &eframe::CreationContext<'_>) {
     if std::env::var("SEISMIRA_NO_PINCH").is_ok_and(|v| v == "1") {
         log::info!("sıkıştırma: Wayland hareketleri kapalı (SEISMIRA_NO_PINCH=1)");
@@ -95,15 +95,16 @@ pub fn init(cc: &eframe::CreationContext<'_>) {
     }
 }
 
-/// Her karede: imleç haritanın üstünde mi (ve önünde başka katman yok mu).
+/// In each frame: is the cursor over the map (with no other layer in front of
+/// it).
 pub fn set_map_hovered(on: bool) {
     if let Some(s) = SHARED.get() {
         s.map_hovered.store(on, Ordering::Relaxed);
     }
 }
 
-/// Haritada sıkıştırma sürüyor ya da az önce bitti: iki parmak kaydırma
-/// bu sırada haritayı kaydırmasın.
+/// A pinch over the map is in progress or has just ended: two-finger scrolling
+/// must not pan the map during this time.
 pub fn pinch_active() -> bool {
     let Some(s) = SHARED.get() else {
         return false;
@@ -113,7 +114,7 @@ pub fn pinch_active() -> bool {
         .is_ok_and(|p| p.0 || p.1.is_some_and(|t| t.elapsed() < PINCH_GRACE))
 }
 
-/// Bekleyen hareketi alır.
+/// Takes the pending gesture.
 pub fn poll(_ctx: &egui::Context) -> Option<Gesture> {
     let s = SHARED.get()?;
     let mut p = s.pending.lock().ok()?;
@@ -126,7 +127,8 @@ struct State {
     gestures: ZwpPointerGesturesV1,
     pointer: Option<wl_pointer::WlPointer>,
     pinch: Option<ZwpPointerGesturePinchV1>,
-    /// Bu harekette haritaya uygulanacak mı (başlangıçta imleç haritada).
+    /// Will this gesture be applied to the map (cursor over the map at the
+    /// start).
     accept: bool,
     last_scale: f64,
     logged: bool,
@@ -141,8 +143,9 @@ impl State {
 }
 
 fn run(display: usize, shared: Arc<Shared>) -> Result<(), String> {
-    // SAFETY: wl_display winit'e aittir ve pencere (uygulama) yaşadıkça
-    // geçerlidir; bu iş parçacığı uygulamayla birlikte sona erer.
+    // SAFETY: the wl_display belongs to winit and is valid as long as the
+    // window (application) lives; this thread ends together with the
+    // application.
     #[allow(unsafe_code)]
     let backend = unsafe { Backend::from_foreign_display(display as *mut _) };
     let conn = Connection::from_backend(backend);
@@ -207,8 +210,8 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
     }
 }
 
-// İkinci wl_pointer'ın olayları (enter, motion...) kullanılmaz; winit'in
-// kendi işaretçisi bunları zaten iletir.
+// The events of the second wl_pointer (enter, motion...) are not used; winit's
+// own pointer already delivers them.
 impl Dispatch<wl_pointer::WlPointer, ()> for State {
     fn event(
         _: &mut Self,

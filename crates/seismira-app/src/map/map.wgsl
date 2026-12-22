@@ -1,11 +1,11 @@
-// Harita geometrisi: Web Mercator birim karesindeki köşeleri, görünümün
-// merkez ve ölçeğine göre NDC'ye taşır. Yatay tekrar instance_index ile:
-// her örnek bir dünya kopyasıdır (x + kopya).
+// Map geometry: moves vertices in the Web Mercator unit square to NDC according
+// to the centre and scale of the view. Horizontal repetition uses
+// instance_index: each instance is a copy of the world (x + copy).
 
 struct Uniforms {
-    scale: vec2<f32>,   // dünya birimi → NDC (y ters)
-    center: vec2<f32>,  // görünüm merkezi (dünya birimi)
-    color: vec4<f32>,   // önceden çarpılmış alfa, egui ile aynı renk uzayı
+    scale: vec2<f32>,   // world units → NDC (y flipped)
+    center: vec2<f32>,  // view centre (world units)
+    color: vec4<f32>,   // premultiplied alpha, the same colour space as egui
     first_copy: f32,
     _pad0: f32,
     _pad1: f32,

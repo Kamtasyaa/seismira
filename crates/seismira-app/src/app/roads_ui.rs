@@ -1,13 +1,14 @@
-//! Yol kapanması ve hastaneye erişim ([`seismira_core::roads`]). Veri:
-//! OpenStreetMap (ODbL), ana veri paketinde ayrı dosya.
+//! Road closure and hospital access ([`seismira_core::roads`]). Data:
+//! OpenStreetMap (ODbL), a separate file in the main data package.
 //!
-//! Harita: sarsıntı yola ulaşınca (kenar ortasında ilk S; bölge durumları
-//! zamanın saf fonksiyonu), kapanma olasılığı [`MAP_MIN_P`] ve üstü olan
-//! kenarlar. Biçim + renk (renk tek bilgi taşıyıcı değil): P ≥ %50 kalın
-//! düz, %20–50 ince kesikli; ikisi de camgöbeği, siyah kenarlı (Shindo
-//! renklerinin sıcak tonlarında seçilsin diye; Shindo 1–3 mavileri bu
-//! şiddetlerde yok); köprü / tünel kenarının ortasında küçük kare. Pencere: özet, en çok etkilenen şehirler (önce /
-//! sonra en yakın hastaneye süre), CSV.
+//! Map: when the shaking reaches the road (first S at the middle of the edge;
+//! the region states are a pure function of time), edges with a closure
+//! probability of [`MAP_MIN_P`] or above. Shape + colour (colour is not the
+//! only carrier of information): P ≥ 50% thick solid, 20–50% thin dashed; both
+//! cyan with a black edge (to stand out from the warm tones of the Shindo
+//! colours; the blues of Shindo 1–3 do not occur at these intensities); a small
+//! square at the middle of a bridge / tunnel edge. Window: summary, most
+//! affected cities (time to the nearest hospital before / after), CSV.
 
 use super::SeismiraApp;
 use crate::compute::RoadResults;
@@ -20,7 +21,7 @@ pub(super) struct RoadsState {
     pub on_map: bool,
     pub results: Option<Arc<RoadResults>>,
     msg: Option<String>,
-    /// Yol ağı dosyasının indirilmesi (crate::roads_dl).
+    /// Downloading the road network file (crate::roads_dl).
     download: Option<crate::roads_dl::Download>,
     dl_error: Option<String>,
 }
@@ -38,11 +39,11 @@ impl Default for RoadsState {
     }
 }
 
-/// Haritada çizilen en küçük kapanma olasılığı.
+/// Smallest closure probability drawn on the map.
 const MAP_MIN_P: f32 = 0.2;
 const CLOSED: Color32 = Color32::from_rgb(0, 229, 255);
 const LIKELY: Color32 = Color32::from_rgb(140, 240, 255);
-/// Pencerede "kopuk" yazısı.
+/// The "cut off" text in the window.
 const RED: Color32 = Color32::from_rgb(230, 40, 40);
 
 fn minutes(lang: crate::i18n::Lang, s: f64) -> String {
@@ -53,7 +54,7 @@ fn minutes(lang: crate::i18n::Lang, s: f64) -> String {
     }
 }
 
-/// Şehir satırının sıralama anahtarı: kopanlar önce, sonra artış (dk).
+/// Sort key of a city row: those cut off first, then by increase (min).
 pub(super) fn severity(a: &seismira_core::roads::Access) -> f64 {
     if !a.before_s.is_finite() {
         return -1.0;
@@ -81,7 +82,7 @@ fn cause_key(e: &Edge, s: &EdgeState) -> &'static str {
     }
 }
 
-/// Özet sayıları.
+/// Summary numbers.
 pub(super) struct Summary {
     pub km_total: f64,
     pub km_closed: f64,
@@ -122,7 +123,7 @@ pub(super) fn summarize(r: &RoadResults) -> Summary {
 }
 
 impl SeismiraApp {
-    /// Süren yol ağı indirmesi bittiyse dosyayı yükler.
+    /// Loads the file if a road network download in progress has finished.
     fn roads_download_poll(&mut self) {
         let Some(r) = self.roads.download.as_ref().and_then(|d| d.poll()) else {
             return;
@@ -138,7 +139,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Yol ağı yokken: açıklama, indirme düğmesi / ilerleme.
+    /// Without a road network: explanation, download button / progress.
     fn roads_download_ui(&mut self, ui: &mut egui::Ui) {
         let lang = self.lang;
         let gb = |b: u64| lang.num(b as f64 / 1e9, 2);
@@ -372,7 +373,7 @@ impl SeismiraApp {
         }
     }
 
-    /// CSV: kapanma olasılığı ≥ %5 olan kenarlar ve şehirlerin erişimi.
+    /// CSV: edges with a closure probability ≥ 5% and the access of the cities.
     fn roads_export(&self) -> String {
         use std::fmt::Write as _;
         let lang = self.lang;
@@ -441,8 +442,8 @@ impl SeismiraApp {
         }
     }
 
-    /// Haritada kapanması olası yollar (sarsıntı ulaşmış). Fare üstündeki
-    /// kenarın etiketi döner.
+    /// Roads likely to be closed on the map (reached by shaking). Returns the
+    /// label of the edge under the mouse.
     pub(super) fn draw_roads(
         &self,
         ui: &egui::Ui,
@@ -458,7 +459,8 @@ impl SeismiraApp {
         let painter = ui.painter_at(rect);
         let hover = ui.input(|i| i.pointer.hover_pos());
         let mut best: Option<(f32, usize, egui::Pos2)> = None;
-        // Önce olası (ince), sonra kapalı (kalın) çizilir: kapalılar üstte.
+        // The possible ones (thin) are drawn first, then the closed ones
+        // (thick): the closed ones are on top.
         for pass in 0..2 {
             for (i, (e, st)) in r.edges.iter().zip(&r.states).enumerate() {
                 if st.p_closed < MAP_MIN_P || now < st.t_s {

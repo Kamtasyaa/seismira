@@ -1,13 +1,13 @@
-//! Bölge sınırı vurgusu (Bölüm 9): etkilenen bölgelerin sınırları bir kez
-//! GPU'ya yüklenir; her karede yalnızca hangi bölgenin hangi renk, kalınlık
-//! ve opaklıkla çizileceği (küçük uniform dilimleri) güncellenir.
+//! Region border highlighting (Section 9): the borders of the affected regions
+//! are uploaded to the GPU once; in each frame only which region is drawn with
+//! which colour, width and opacity (small uniform slices) is updated.
 
 use eframe::wgpu::{self, util::DeviceExt as _};
 use seismira_core::region::RegionId;
 use std::collections::HashMap;
 use std::ops::Range;
 
-/// WGSL `VsIn` ile aynı.
+/// Same as `VsIn` in WGSL.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LineVertex {
@@ -17,7 +17,7 @@ pub struct LineVertex {
     pub end: f32,
 }
 
-/// WGSL `LineUniforms` ile aynı.
+/// Same as `LineUniforms` in WGSL.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LineUniforms {
@@ -29,7 +29,7 @@ pub struct LineUniforms {
     pub color: [f32; 4],
 }
 
-/// WGSL `map.wgsl` `Uniforms` ile aynı (dolgu için harita shader'ı).
+/// Same as `Uniforms` in `map.wgsl` (the map shader is used for the fill).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct FillUniforms {
@@ -40,25 +40,25 @@ pub struct FillUniforms {
     pub _pad: [f32; 3],
 }
 
-/// CPU'da hazırlanmış sınır ve dolgu geometrisi (arka planda üretilir).
+/// Border and fill geometry prepared on the CPU (produced in the background).
 #[derive(Default)]
 pub struct RegionLines {
     pub vertices: Vec<LineVertex>,
     pub ranges: HashMap<RegionId, Range<u32>>,
     pub fill_vertices: Vec<[f32; 2]>,
     pub fill_indices: Vec<u32>,
-    /// Bölge → indeks aralığı.
+    /// Region → index range.
     pub fill_ranges: HashMap<RegionId, Range<u32>>,
 }
 
 impl RegionLines {
-    /// Verilen bölgelerin halkalarından parça dörtgenleri üretir.
+    /// Produces segment quads from the rings of the given regions.
     ///
-    /// `near`: sarsıntı alanının Mercator kutusu (x0, y0 kuzey, x1, y1 güney;
-    /// x 1'i aşabilir, 180° meridyeni). Çok parçalı bölgelerde yalnızca bu
-    /// kutuya değen parçalar (ada, eksklav) çizilir: Aleut adalarındaki bir
-    /// depremde 2000 km ötedeki Alaska anakarası boyanmasın (2026-11-30
-    /// kullanıcı bildirimi). Hiçbir parça değmiyorsa bölgenin tamamı.
+    /// `near`: Mercator box of the shaking domain (x0, y0 north, x1, y1 south;
+    /// x may exceed 1, 180° meridian). For regions with several parts only the
+    /// parts touching this box (island, exclave) are drawn: an earthquake in
+    /// the Aleutians must not colour mainland Alaska 2000 km away (user report
+    /// 2026-11-30). If no part touches it, the whole region.
     pub fn build(
         outlines: &seismira_core::region::Outlines,
         ids: impl IntoIterator<Item = RegionId>,
@@ -113,8 +113,8 @@ impl RegionLines {
 }
 
 impl RegionLines {
-    /// `other`ı sona ekler; kimlikleri `offset` kadar kaydırır (ilçe
-    /// katmanı il kimlikleriyle çakışmasın).
+    /// Appends `other`; shifts its ids by `offset` (so that the district layer
+    /// does not clash with the province ids).
     pub fn append(&mut self, other: Self, offset: RegionId) {
         let v0 = self.vertices.len() as u32;
         let f0 = self.fill_vertices.len() as u32;
@@ -133,9 +133,9 @@ impl RegionLines {
     }
 }
 
-/// Halkanın sınır kutusu `b`ye (Mercator; x0, y0, x1, y1) değiyor mu?
-/// Halka x'i [0, 1) aralığındadır; kutu 180° meridyenini aşabilir, bu
-/// yüzden ±1 kaydırılmış kopyalar da denenir.
+/// Does the bounding box of the ring touch `b` (Mercator; x0, y0, x1, y1)? The
+/// ring's x is in [0, 1); the box may cross the 180° meridian, so copies
+/// shifted by ±1 are tried too.
 fn ring_touches(r: &seismira_core::region::Ring, b: [f64; 4]) -> bool {
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for p in &r.points {
@@ -150,14 +150,14 @@ fn ring_touches(r: &seismira_core::region::Ring, b: [f64; 4]) -> bool {
         .any(|s| x0 + s <= b[2] && x1 + s >= b[0])
 }
 
-/// Bir karede çizilecek bölge sınırı.
+/// A region border to draw in a frame.
 #[derive(Clone, Debug)]
 pub struct RegionDraw {
     pub range: Range<u32>,
     pub uniforms: LineUniforms,
 }
 
-/// Bir karede çizilecek bölge dolgusu.
+/// A region fill to draw in a frame.
 #[derive(Clone, Debug)]
 pub struct FillDraw {
     pub range: Range<u32>,
@@ -165,15 +165,16 @@ pub struct FillDraw {
 }
 
 const SLOT: u64 = 256;
-/// Bir karede vurgulanabilecek en fazla bölge. Natural Earth'te bazı
-/// ülkelerin birinci düzey birimleri çok küçüktür (Slovenya 193, Birleşik
-/// Krallık 232): Ljubljana yakınında Mw 8,0 için 392 bölge ölçüldü
-/// (2026-11-15). Aşılırsa en zayıf bölgeler atlanır (bkz. `MapWidget`).
+/// Maximum number of regions that can be highlighted in a frame. In Natural
+/// Earth the first-level units of some countries are very small (Slovenia 193,
+/// United Kingdom 232): 392 regions were measured for Mw 8.0 near Ljubljana
+/// (2026-11-15). If exceeded, the weakest regions are skipped (see
+/// `MapWidget`).
 pub const MAX_REGIONS: usize = 1024;
-/// Sınır çizimleri: bölge başına koyu kontur + renkli çizgi.
+/// Border draws: a dark outline + a coloured line per region.
 const MAX_LINE_DRAWS: usize = 2 * MAX_REGIONS;
 
-/// Çizim başına bir dilim olacak şekilde uniform verisini tek seferde yazar.
+/// Writes the uniform data in one go, with one slice per draw.
 fn write_slots<T: bytemuck::Pod>(
     queue: &wgpu::Queue,
     buffer: &wgpu::Buffer,
@@ -366,7 +367,7 @@ impl RegionLinesGpu {
     }
 }
 
-/// Dolgu hattı: harita shader'ı (`map.wgsl`), üçgen listesi.
+/// Fill pipeline: map shader (`map.wgsl`), triangle list.
 fn fill_pipeline(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,

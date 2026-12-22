@@ -1,26 +1,26 @@
-//! Ekran görüntüsü kaydetme (Görünüm menüsü, F12; yol haritası "ekran
-//! görüntüsü"). Pencerenin o anki görüntüsü PNG olarak
-//! `~/Seismira/seismira-ekran-<UTC>.png` dosyasına yazılır. PNG kodlama ve
-//! yazma arka plan iş parçacığında (arayüz bloklanmaz); sonuç haritanın
-//! üstünde birkaç saniye görünür.
+//! Saving a screenshot (View menu, F12; roadmap item "screenshot"). The current
+//! image of the window is written as a PNG to
+//! `~/Seismira/seismira-ekran-<UTC>.png`. PNG encoding and writing happen in a
+//! background thread (the interface is not blocked); the result is shown above
+//! the map for a few seconds.
 
 use super::SeismiraApp;
 use eframe::egui;
 use std::sync::{Arc, Mutex};
 
-/// Sonuç iletisinin görünme süresi (s).
+/// How long the result message is visible (s).
 const SHOW_S: f64 = 5.0;
 
 #[derive(Default)]
 pub(super) struct ShotState {
-    /// Arka plandan gelen sonuç: Ok(yol) ya da Err(hata).
+    /// Result from the background: Ok(path) or Err(error).
     done: Arc<Mutex<Option<Result<std::path::PathBuf, String>>>>,
-    /// Gösterilen ileti ve gösterilmeye başladığı an.
+    /// The message shown and the moment it appeared.
     shown: Option<(String, f64)>,
 }
 
 impl SeismiraApp {
-    /// Bir sonraki karenin görüntüsünü ister.
+    /// Requests an image of the next frame.
     pub(super) fn take_screenshot(&mut self, ctx: &egui::Context) {
         let done = self.shot.done.clone();
         let ctx2 = ctx.clone();
@@ -53,7 +53,7 @@ impl SeismiraApp {
         });
     }
 
-    /// F12 ve sonuç iletisi (harita alanının üstünde ortada).
+    /// F12 and the result message (centred at the top of the map area).
     pub(super) fn screenshot_ui(&mut self, ui: &egui::Ui, rect: egui::Rect) {
         let ctx = ui.ctx().clone();
         if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F12)) {

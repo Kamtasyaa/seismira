@@ -1,14 +1,14 @@
-//! Fan vd. (2017) yıllık ortalama yeraltı su seviyesi → `.sras` (tek katman
-//! `wtd_m`, Vs30 ızgarası). Girdi: scripts/gen_fan_wtd.py'nin ham int16
-//! çıktısı (santimetre, -32768 veri yok).
+//! Annual mean water table depth of Fan et al. (2017) → `.sras` (single layer
+//! `wtd_m`, Vs30 grid). Input: raw int16 output of scripts/gen_fan_wtd.py
+//! (centimetres, -32768 no data).
 //!
-//! LİSANS: yalnızca araştırma amaçlı serbest; yeniden dağıtım izni
-//! beklenirken çıktı yalnızca yerelde kullanılır (docs/veri.md). Bu yüzden
-//! diğer girdilerden AYRI bir dosyadır.
+//! LICENCE: free for research purposes only; while the redistribution
+//! permission is awaited the output is used only locally (docs/veri.md). It is
+//! therefore a file SEPARATE from the other inputs.
 //!
-//! Kuantalama: logaritmik 0,1–1000 m (göreli adım %3,7). Zhu 2017'de
-//! −0,0333/m: 10 m'de adım 0,37 m (logit 0,012); 0,1 m altı 0,1'e kırpılır
-//! (logit farkı ≤ 0,003).
+//! Quantization: logarithmic 0.1–1000 m (relative step 3.7%). −0.0333/m in Zhu
+//! 2017: at 10 m the step is 0.37 m (logit 0.012); below 0.1 m it is clipped to
+//! 0.1 (logit difference ≤ 0.003).
 
 use crate::ground_inputs::encode_full;
 use crate::vs30::{CODE_LAKE, CODE_NODATA, CODE_OCEAN};

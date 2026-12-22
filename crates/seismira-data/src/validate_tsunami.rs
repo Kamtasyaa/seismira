@@ -1,16 +1,18 @@
-//! Tsunami doğrulaması (Faz 8 adım 7; docs/dogrulama.md): NOAA NCEI Küresel
-//! Tarihsel Tsunami Veritabanı gözlemleriyle (scripts/fetch_tsunami_validation.py).
+//! Tsunami validation (Phase 8 step 7; docs/dogrulama.md) with the observations
+//! of the NOAA NCEI Global Historical Tsunami Database
+//! (scripts/fetch_tsunami_validation.py).
 //!
-//! Ölçüm türü (typeMeasurementId; kayıt adlarından çıkarıldı, API tanım
-//! vermiyor): 2 mareograf, 3 DART (BPR), 4 / 5 saha araştırması, 1 görgü.
+//! Measurement type (typeMeasurementId; inferred from the record names, the API
+//! gives no definition): 2 tide gauge, 3 DART (BPR), 4 / 5 field survey, 1
+//! eyewitness.
 //!
-//! - Varış: tür 2 ve 3, `travHours` / `travMins` verilmiş kayıtlar. Model:
-//!   bölgesel 1′ pencerede (uygulamayla aynı yarıçap kuralı) ya da Mw ≥ 7,9
-//!   ise küresel 4′ ızgarada, gözlem noktasına 15 km içindeki en yakın deniz
-//!   hücresinin varış süresi.
-//! - Yükseklik: tür 2 ve 4 (`runupHt`), modelin yakın alan tırmanması olan
-//!   kıyı noktasına ≤ 20 km olanlar; JMA kategorisi uyumu ve ln(model /
-//!   gözlem).
+//! - Arrival: types 2 and 3, records with `travHours` / `travMins`. Model: the
+//!   arrival time at the nearest sea cell within 15 km of the observation
+//!   point, in the regional 1′ window (the same radius rule as the application)
+//!   or, if Mw ≥ 7.9, on the global 4′ grid.
+//! - Height: types 2 and 4 (`runupHt`), those ≤ 20 km from a coastal point for
+//!   which the model has a near-field runup; agreement of the JMA category and
+//!   ln(model / observation).
 
 use crate::tsunami_scenario::depth_window;
 use anyhow::{Context, Result};
@@ -59,7 +61,7 @@ impl Win {
         }
     }
 
-    /// Noktaya 15 km içindeki en yakın denizdeki varış (s).
+    /// Nearest arrival at sea within 15 km of a point (s).
     fn eta_near(&self, lon: f64, lat: f64) -> Option<f64> {
         let d = self.dw();
         let step = (15.0 / 111.0 / self.cell).ceil() as i64;
@@ -117,7 +119,8 @@ pub fn run(
         data.join("tsunami").join(coast::FILE),
     )?))?;
     let cancel = AtomicBool::new(false);
-    // Bölgesel pencere: uygulamadaki kural (crates/seismira-app/src/tsunami.rs).
+    // Regional window: the rule in the application
+    // (crates/seismira-app/src/tsunami.rs).
     let pre = trigger::assess(mw, depth_km, true, epi);
     let rad = match pre {
         trigger::Assessment::Threat {
@@ -168,7 +171,7 @@ pub fn run(
         glob = Some(w);
     }
     let items: Vec<serde_json::Value> = serde_json::from_reader(BufReader::new(File::open(obs)?))?;
-    // Varış süreleri.
+    // Arrival times.
     let mut rows = Vec::new();
     for it in &items {
         let ty = it["typeMeasurementId"].as_i64().unwrap_or(0);
@@ -234,17 +237,18 @@ pub fn run(
             r.4.map_or("-".into(), |m| format!("{:.0} dk", m / 60.0))
         );
     }
-    // Yükseklikler (yakın alan). Korunaklı kıyılar (yükseklik verilmez):
-    // uygulamadaki gibi tehdit bölgesindeyse "sarı" (kategori 1), değilse 0;
-    // nokta bazında oran hesabına girmez, kategori karşılaştırmasına girer.
+    // Heights (near field). Sheltered coasts (no height given): as in the
+    // application "yellow" (category 1) if in the threat area, otherwise 0;
+    // they do not enter the ratio per point but do enter the category
+    // comparison.
     let near: Vec<(f64, f64, Option<f64>, u8)> = f
         .coast
         .iter()
         .filter(|c| c.runup_m.is_some() || c.sheltered || c.small_island)
         .map(|c| {
             let p = &pts[c.point];
-            // Uygulama (crates/seismira-app/src/tsunami.rs): yükseklikten
-            // kategori; 0,2 m altı ya da yükseklik yoksa tehdit → sarı.
+            // Application (crates/seismira-app/src/tsunami.rs): category from
+            // the height; below 0.2 m or without a height, threat → yellow.
             let from_h = c.runup_m.map_or(0, category);
             let cat = if from_h > 0 {
                 from_h
@@ -297,20 +301,19 @@ pub fn run(
             lnsum += (hm.max(0.01) / ho).ln();
         }
     }
-    // Bölge bazında (NCEI `area`, Japonya'da il): JMA kategorisi tahmin
-    // bölgesindeki EN YÜKSEK değere göre verilir ("高いところで"); gözlenen
-    // en yüksek ile bölgedeki gözlemlere ≤ 20 km kıyı noktalarındaki model en
-    // yükseği karşılaştırılır.
-    // Değer: (gözlenen en yüksek, model en yüksek kategori, model en yüksek
-    // yükseklik (korunaklıda NaN)).
+    // Per region (NCEI `area`, the prefecture in Japan): the JMA category is
+    // given by the HIGHEST value in the forecast region ("高いところで"); the highest
+    // observation is compared with the highest model value at coastal points ≤
+    // 20 km from the observations in the region. Value: (highest observed,
+    // highest model category, highest model height (NaN if sheltered)).
     let mut areas: std::collections::BTreeMap<String, (f64, u8, f64)> = Default::default();
     for it in &items {
         let ty = it["typeMeasurementId"].as_i64().unwrap_or(0);
         if ty != 2 && ty != 4 {
             continue;
         }
-        // `area` yoksa (ör. Sisam 2020, olay 5757) ülke: daha kaba ama aynı
-        // "en yüksek / en yüksek" ölçüsü.
+        // Without `area` (e.g. Samos 2020, event 5757) the country: coarser,
+        // but the same "highest / highest" measure.
         let (Some(lon), Some(lat), Some(ho), Some(area)) = (
             it["longitude"].as_f64(),
             it["latitude"].as_f64(),

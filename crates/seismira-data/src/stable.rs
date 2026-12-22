@@ -1,5 +1,5 @@
-//! USGS STREC `stable.geojson` → `data/regions/stable.sout` (kararlı kıta
-//! içi bölgeler; seismira_core::tectonic). Noktalar (boylam, enlem) derece.
+//! USGS STREC `stable.geojson` → `data/regions/stable.sout` (stable continental
+//! regions; seismira_core::tectonic). Points (longitude, latitude) in degrees.
 
 use std::path::Path;
 

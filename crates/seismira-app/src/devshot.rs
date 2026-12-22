@@ -1,11 +1,12 @@
-//! Geliştirme aracı: gerçek pencerenin (GPU çizimi dahil) ekran görüntüsü.
+//! Development tool: screenshot of the actual window (including the GPU
+//! drawing).
 //!
 //! ```text
-//! SEISMIRA_SCREENSHOT=/tmp/a.png SEISMIRA_VIEW=lon,lat,ölçek \
+//! SEISMIRA_SCREENSHOT=/tmp/a.png SEISMIRA_VIEW=lon,lat,scale \
 //!     cargo run -p seismira-app --features screenshot
 //! ```
-//! Harita hazır olduktan birkaç kare sonra görüntü kaydedilir ve uygulama
-//! kapanır. Yalnızca `screenshot` özelliğiyle derlenir.
+//! The image is saved a few frames after the map is ready and the application
+//! closes. Compiled only with the `screenshot` feature.
 
 use eframe::egui;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -20,7 +21,7 @@ pub fn tick(ctx: &egui::Context, map_ready: bool) {
         ctx.request_repaint();
         return;
     }
-    // Birkaç kare bekle: yazı tipleri ve ince harita yüklensin.
+    // Wait a few frames: the fonts and the fine map must load.
     let n = FRAMES_READY.fetch_add(1, Ordering::Relaxed);
     if n < 30 {
         ctx.request_repaint_after(std::time::Duration::from_millis(30));

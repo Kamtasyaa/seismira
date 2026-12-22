@@ -1,7 +1,7 @@
-//! Seismira masaüstü uygulaması (egui + eframe).
+//! Seismira desktop application (egui + eframe).
 
-// Windows sürüm derlemesinde uygulamanın yanında konsol penceresi açılmasın.
-// Log yine de dosyaya yazılır (bkz. `init_logging`).
+// No console window should open next to the application in a Windows release
+// build. The log is still written to the file (see `init_logging`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
@@ -31,14 +31,15 @@ mod touchpad;
 mod tsunami;
 mod userdata;
 
-/// Çoklu örnekleme (MSAA): harita çizgileri ve kıyılar için kenar yumuşatma.
-/// Harita çizim hattı da aynı örnek sayısını kullanmak zorundadır.
+/// Multisampling (MSAA): anti-aliasing for map lines and coasts. The map
+/// pipeline has to use the same sample count.
 pub const MSAA: u32 = 4;
 
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    // Açılış bekçisi log'dan önce: bekçi süreci log dosyasına dokunmaz.
+    // The startup guard comes before the log: the guard process does not touch
+    // the log file.
     let (force_gl, note) = match gpu_guard::start() {
         gpu_guard::Start::Exit(code) => std::process::exit(code),
         gpu_guard::Start::Run { force_gl, note } => (force_gl, note),
@@ -49,10 +50,10 @@ fn main() -> eframe::Result {
         log::info!("{n}");
     }
 
-    // Çizim: wgpu (Vulkan / DirectX 12 / Metal). Bunlar yoksa wgpu kendi
-    // OpenGL arka ucuna düşer; WGPU_BACKEND=opengl ile zorlanabilir.
-    // Varsayılan arka uç açılışta başarısız olduysa bekçi GL'yi seçer
-    // (bkz. gpu_guard.rs).
+    // Drawing: wgpu (Vulkan / DirectX 12 / Metal). Without these wgpu falls
+    // back to its own OpenGL backend; it can be forced with
+    // WGPU_BACKEND=opengl. If the default backend failed at startup the guard
+    // chooses GL (see gpu_guard.rs).
     let mut wgpu_options = eframe::egui_wgpu::WgpuConfiguration::default();
     if force_gl {
         let mut setup = eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle();
@@ -67,7 +68,7 @@ fn main() -> eframe::Result {
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 600.0]),
         multisampling: MSAA as u16,
-        // Yalnızca uygulamayla gelen yazı tipleri (bkz. fonts.rs).
+        // Only the fonts shipped with the application (see fonts.rs).
         system_font_fallback: false,
         ..Default::default()
     };
@@ -76,28 +77,29 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(app::SeismiraApp::new(cc)))),
     );
-    // Windows'ta konsol yok: pencere açılamazsa tek iz log dosyasıdır.
+    // There is no console on Windows: if the window cannot open, the log file
+    // is the only trace.
     if let Err(e) = &r {
         log::error!("pencere açılamadı: {e}");
     }
     r
 }
 
-/// Log hem stderr'e hem de uygulama durum klasöründeki `seismira.log`
-/// dosyasına yazılır (her açılışta baştan). Böylece terminal açmadan da
-/// log gönderilebilir; Windows sürümünde konsol olmadığı için tek yol budur.
-/// Klasör: Linux `~/.local/share/seismira`, macOS
-/// `~/Library/Application Support/seismira`, Windows
-/// `%APPDATA%\seismira\data` (eframe'in kayıt klasörüyle aynı).
-/// Panik iletisi de log'a düşer. Bir önceki açılışın log'u
-/// `seismira-onceki.log` olarak kalır.
+/// The log is written both to stderr and to the file `seismira.log` in the
+/// application state folder (from scratch at every launch). A log can thus be
+/// sent without opening a terminal; in the Windows release this is the only
+/// way, as there is no console. Folder: Linux `~/.local/share/seismira`, macOS
+/// `~/Library/Application Support/seismira`, Windows `%APPDATA%\seismira\data`
+/// (the same as eframe's storage folder). Panic messages go to the log too. The
+/// log of the previous launch remains as `seismira-onceki.log`.
 fn init_logging() {
     use std::io::Write;
 
     struct Tee(Option<std::fs::File>);
     impl Write for Tee {
         fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            // stderr yoksa (Windows konsolsuz) hata yok sayılır.
+            // Errors are ignored if there is no stderr (Windows without a
+            // console).
             let _ = std::io::stderr().write_all(buf);
             if let Some(f) = &mut self.0 {
                 let _ = f.write_all(buf);
@@ -116,8 +118,8 @@ fn init_logging() {
     let path = eframe::storage_dir("seismira").map(|d| d.join("seismira.log"));
     let file = path.as_ref().and_then(|p| {
         std::fs::create_dir_all(p.parent()?).ok()?;
-        // Önceki açılışın log'u saklanır (çöken açılıştan sonra yeniden
-        // denenince iz kaybolmasın).
+        // The log of the previous launch is kept (so that the trace is not lost
+        // when retrying after a crashed launch).
         let _ = std::fs::rename(p, p.with_file_name("seismira-onceki.log"));
         std::fs::File::create(p).ok()
     });

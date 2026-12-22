@@ -1,4 +1,4 @@
-//! Ana pencere ve panel düzeni (CLAUDE.md Bölüm 10).
+//! Main window and panel layout (CLAUDE.md Section 10).
 
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Stroke};
 use seismira_core::intensity::Shindo;
@@ -29,12 +29,12 @@ mod spectrum_ui;
 mod tour_ui;
 mod user_ui;
 
-/// Dalga halkası renkleri. P (önce gelen, zayıf sarsıntı) soğuk, S (güçlü
-/// sarsıntı) sıcak renk. Renk tek bilgi taşıyıcı değildir: haritada
-/// açıklama kutusu var (Bölüm 3.2).
+/// Wave ring colours. P (arrives first, weak shaking) is cool, S (strong
+/// shaking) is warm. Colour is not the only carrier of information: the map has
+/// a legend (Section 3.2).
 const P_COLOR: Color32 = Color32::from_rgb(0x5A, 0xB0, 0xFF);
 const S_COLOR: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x45);
-/// Halka başına jeodezik nokta sayısı.
+/// Number of geodesic points per ring.
 const RING_POINTS: usize = 256;
 
 const STORAGE_LANG: &str = "lang";
@@ -48,33 +48,33 @@ const STORAGE_QUALITY: &str = "quality";
 const STORAGE_SCALE: &str = "intensity_scale";
 const STORAGE_TOUR_DONE: &str = "tour_done";
 
-/// Bölge sınırı yanıp sönme frekansı (Hz). Bölüm 3 / 9: ≤ ~1 Hz, yumuşak.
+/// Blink frequency of the region borders (Hz). Sections 3 / 9: ≤ ~1 Hz, soft.
 const BLINK_HZ: f64 = 1.0;
 
-/// Bölgelerin bu karedeki görünümü (Bölüm 9; 2026-11-15 kullanıcı
-/// isteğiyle: il ALANI düşük kontrastla yanıp söner, sınır yüksek
-/// kontrastlı ve sabittir). `t` simülasyon zamanı, `wall` duvar saati
-/// (yanıp sönme simülasyon hızından bağımsız). Dönen ikinci değer: yanıp
-/// sönen bölge var mı (sürekli çizim gerekir).
-/// Bir bölge görselinin ekranda kalacağı en kısa süre (duvar saniyesi).
-/// Bölüm 9: hızlı oynatmada bir durum çok kısa sürerse görsel en az ~1 s
-/// ekranda kalır (yalnızca sunum; simülasyon durumu değişmez).
+/// Appearance of the regions in this frame (Section 9; since the user request
+/// of 2026-11-15 the province AREA blinks with low contrast while the border is
+/// high-contrast and steady). `t` is simulation time, `wall` the wall clock
+/// (blinking does not depend on the simulation speed). Second return value: is
+/// any region blinking (continuous redraw needed). Shortest time a region
+/// visual stays on screen (wall seconds). Section 9: if a state lasts very
+/// briefly during fast playback, its visual stays on screen for at least ~1 s
+/// (presentation only; the simulation state does not change).
 const MIN_SHOW_S: f64 = 1.0;
 
-/// Bölgenin EKRANDA gösterilen aşaması: 0 sessiz, 1 uyarı, 2 sarsıntı,
-/// 3 yatışmış; `since`: bu aşamanın ekrana geldiği duvar saati.
+/// Phase of the region shown ON SCREEN: 0 quiet, 1 warning, 2 shaking, 3
+/// settled; `since`: wall clock time when this phase appeared on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shown {
     stage: u8,
     since: f64,
 }
 
-/// Gösterilen aşamayı gerçek aşamaya (`actual`, simülasyon zamanının saf
-/// fonksiyonu) doğru ilerletir. `hold` açıkken (oynatma sürerken) uyarı ve
-/// sarsıntı görseli en az [`MIN_SHOW_S`] ekranda kalır ve aşamalar sırayla
-/// gösterilir; bölge uyarı aşamasından hiç geçmiyorsa (`passes_warning`
-/// değil) o aşama atlanır. Geri sarmada ve duraklatılmışken gerçek aşama
-/// hemen gösterilir.
+/// Advances the displayed phase towards the actual one (`actual`, a pure
+/// function of simulation time). With `hold` (while playing) the warning and
+/// shaking visuals stay on screen for at least [`MIN_SHOW_S`] and the phases
+/// are shown in order; if the region never goes through the warning phase (not
+/// `passes_warning`), that phase is skipped. When rewinding or paused, the
+/// actual phase is shown at once.
 fn advance_shown(shown: Shown, actual: u8, passes_warning: bool, wall: f64, hold: bool) -> Shown {
     if actual == shown.stage {
         return shown;
@@ -85,7 +85,8 @@ fn advance_shown(shown: Shown, actual: u8, passes_warning: bool, wall: f64, hold
             since: wall,
         };
     }
-    // İleri: sessiz aşama beklemez, diğerleri en az MIN_SHOW_S görünür.
+    // Forwards: the quiet phase does not wait, the others stay for at least
+    // MIN_SHOW_S.
     if shown.stage != 0 && wall - shown.since < MIN_SHOW_S {
         return shown;
     }
@@ -109,24 +110,26 @@ fn region_styles(
     (scale, mw): (crate::mmi_style::Scale, f64),
 ) -> (Vec<crate::map::RegionStyle>, bool) {
     use seismira_core::region::RegionState;
-    // 0–1 arası yumuşak dalga (kosinüs); "Hareketi azalt" açıkken ortada sabit.
+    // Soft wave between 0 and 1 (cosine); fixed at the middle with "Reduce
+    // motion".
     let pulse = if reduce_motion {
         0.5
     } else {
         (0.5 + 0.5 * (std::f64::consts::TAU * BLINK_HZ * wall).cos()) as f32
     };
-    // Dolgu opaklığı: yanıp sönen %8–%30, yatışmış %12 sabit (Bölüm 9
-    // "çok hafif aynı renkle dolar"). Görsel ayar.
+    // Fill opacity: 8%–30% when blinking, a constant 12% when settled (Section
+    // 9 asks for a very light fill of the same colour). Visual setting.
     let blink_fill = |c: Color32| c.gamma_multiply(0.08 + 0.22 * pulse);
     let mut out = Vec::new();
     let mut blinking = false;
     for r in results {
         let s = &r.summary;
-        // Yaygın değerin seçili ölçekteki karşılığı (renk bununla).
+        // Widespread value in the selected scale (used for the colour).
         let typical = region_level(scale, mw, s.typical, s.pgv_typical);
         let t_alert = alert.filter(|a| a.regions.contains(&s.id)).map(|a| a.t);
         let end = s.t_end.is_finite().then_some(s.t_end);
-        // Sunum: gerçek durum → en az ~1 s görünen aşama (Bölüm 9).
+        // Presentation: actual state → phase shown for at least ~1 s (Section
+        // 9).
         let actual = s.state(t, t_alert, end);
         let actual_stage = match actual {
             RegionState::Quiet => 0,
@@ -134,7 +137,7 @@ fn region_styles(
             RegionState::Shaking(_) => 2,
             RegionState::Settled(_) => 3,
         };
-        // Uyarı, sarsıntı başlamadan önce (P ulaştıktan sonra) görünüyor mu?
+        // Is the warning visible before shaking starts (after P arrives)?
         let passes_warning =
             t_alert.is_some_and(|a| a.max(s.t_first_p) < s.class_times[Shindo::S1 as usize]);
         let entry = shown.entry(s.id).or_insert(Shown {
@@ -142,7 +145,8 @@ fn region_styles(
             since: wall,
         });
         *entry = advance_shown(*entry, actual_stage, passes_warning, wall, hold);
-        // Gösterilen aşama gerçeğin gerisindeyse çizim sürmeli.
+        // If the displayed phase lags behind the actual one, drawing must
+        // continue.
         blinking |= entry.stage != actual_stage;
         let visible = match entry.stage {
             0 => RegionState::Quiet,
@@ -150,11 +154,12 @@ fn region_styles(
             2 => RegionState::Shaking(s.typical_at(t).unwrap_or(Shindo::S1)),
             _ => RegionState::Settled(s.typical),
         };
-        // (sıra, sınır rengi, kalınlık, dolgu, yanıp sönüyor mu)
+        // (order, border colour, width, fill, is it blinking)
         let style = match visible {
             RegionState::Quiet => None,
-            // Uyarıda beyaz dolgu daha da hafif (%4–%14): kapsam geniş
-            // olabilir (ör. 41 il) ve tüm haritayı grileştirmesin.
+            // For a warning the white fill is even lighter (4%–14%): the
+            // coverage can be wide (e.g. 41 provinces) and must not turn the
+            // whole map grey.
             RegionState::Warning => Some((
                 0u8,
                 theme::warning_edge(),
@@ -164,7 +169,7 @@ fn region_styles(
             )),
             RegionState::Shaking(now) => {
                 let c = typical.rising(now, s.typical).color();
-                // Nihai en yüksek Shindo'su 3'ün altındaki bölgeler yanıp sönmez.
+                // Regions whose final maximum Shindo is below 3 do not blink.
                 if s.max >= Shindo::S3 {
                     Some((1 + now as u8, c, 2.5, blink_fill(c), true))
                 } else {
@@ -195,14 +200,14 @@ fn region_styles(
             ));
         }
     }
-    // Güçlü olan üstte (ortak sınırlarda).
+    // The stronger one on top (at shared borders).
     out.sort_by_key(|(o, _)| *o);
     (out.into_iter().map(|(_, s)| s).collect(), blinking)
 }
 
-/// İlçe sınırları: ince çizgi, ilçenin o anki yaygın sınıfının renginde
-/// (sarsıntı başladıktan sonra; yanıp sönmez, dolgu yok). İl stillerinin
-/// ALTINDA çizilsin diye önce gelir.
+/// District borders: thin line in the colour of the district's current
+/// widespread class (after shaking starts; no blinking, no fill). Comes first
+/// so that it is drawn BELOW the province styles.
 fn district_styles(
     results: &[compute::RegionResult],
     t: f64,
@@ -232,9 +237,9 @@ fn district_styles(
     out.into_iter().map(|(_, s)| s).collect()
 }
 
-/// Bölge değerinin seçili ölçekteki karşılığı: Shindo ızgaradan, MMI
-/// aynı hücrelerin büyük bileşen PGV'sinden (Worden vd. 2012; mesafe
-/// katsayısı sıfır, Rrup etkisiz; ızgara gösterimiyle aynı kural).
+/// Region value in the selected scale: Shindo from the grid, MMI from the
+/// larger-component PGV of the same cells (Worden et al. 2012; the distance
+/// coefficient is zero, Rrup has no effect; same rule as the grid display).
 fn region_level(
     scale: crate::mmi_style::Scale,
     mw: f64,
@@ -249,7 +254,7 @@ fn region_level(
     crate::mmi_style::Level::of(scale, shindo, mmi)
 }
 
-/// Şehir bildirimleri (bildirim akışında yer alır).
+/// City notifications (part of the notification feed).
 #[derive(Clone, Copy, Debug)]
 enum CityEventKind {
     PArrived,
@@ -260,13 +265,14 @@ enum CityEventKind {
 struct CityEvent {
     t: f64,
     city: usize,
-    /// Bölgenin (il/eyalet) en kalabalık şehri; bildirimde bölge adı yerine
-    /// kullanılır (admin1 adları GeoNames'te İngilizce ve bazen boş).
+    /// Most populous city of the region (province/state); used in notifications
+    /// instead of the region name (admin1 names in GeoNames are in English and
+    /// sometimes empty).
     region_main: usize,
     kind: CityEventKind,
 }
 
-/// Haritadaki bir işaretin fare üstü etiketi (tesis, istasyon).
+/// Hover label of a marker on the map (facility, station).
 fn paint_map_tip(ui: &egui::Ui, rect: egui::Rect, text: String, at: egui::Pos2) {
     let painter = ui.painter_at(rect);
     let galley =
@@ -277,15 +283,15 @@ fn paint_map_tip(ui: &egui::Ui, rect: egui::Rect, text: String, at: egui::Pos2) 
     painter.galley(pos, galley, ui.visuals().text_color());
 }
 
-/// Varsayımsal erken uyarı (Bölüm 7.3; `seismira_core::warning`).
+/// Hypothetical early warning (Section 7.3; `seismira_core::warning`).
 #[derive(Clone, Debug)]
 struct Alert {
     t: f64,
-    /// Uyarı kapsamındaki bölgeler, en güçlüden başlayarak.
+    /// Regions covered by the warning, strongest first.
     regions: Vec<seismira_core::region::RegionId>,
 }
 
-/// Uyarı yayımlanır mı, hangi bölgelere? (JMA ölçütü)
+/// Is a warning issued, and to which regions? (JMA criterion)
 fn early_warning(
     results: &[compute::RegionResult],
     tt: &seismira_core::traveltime::TravelTimes,
@@ -318,21 +324,22 @@ fn early_warning(
     })
 }
 
-/// Bölge Shindo bildirimi (ızgaradan; bölge kimliği rasterı ile).
+/// Region Shindo notification (from the grid, with the region identity raster).
 #[derive(Clone, Copy, Debug)]
 struct RegionEvent {
-    /// Bölgenin en yüksek Shindo'ya ulaştığı an.
+    /// Moment the region reaches its maximum Shindo.
     t: f64,
     region: seismira_core::region::RegionId,
     shindo: Shindo,
-    /// Bölgenin en yüksek PGV'si (MMI gösterimi için).
+    /// Highest PGV of the region (for the MMI display).
     pgv: f32,
     best_city: Option<usize>,
     at: (f64, f64),
 }
 
-/// Bölge bildirimleri: en yüksek Shindo'su 5- ve üstü olanlar ile en güçlü
-/// 3 bölge (daha düşükler haritada görünür). Kimlik sırasından bağımsız.
+/// Region notifications: those with a maximum Shindo of 5- or above and the 3
+/// strongest regions (lower ones are visible on the map). Independent of the id
+/// order.
 fn region_events(results: &[compute::RegionResult]) -> Vec<RegionEvent> {
     let mut v: Vec<_> = results
         .iter()
@@ -358,19 +365,20 @@ fn region_events(results: &[compute::RegionResult]) -> Vec<RegionEvent> {
         .collect()
 }
 
-/// Bildirim akışına girecek şehir olayları. Kalabalığı önlemek için il /
-/// eyalet (GeoNames admin1) başına toplanır (Bölüm 10 örnekleri de bölge
-/// düzeyindedir; GeoNames büyük şehirlerin ilçelerini ayrı şehir sayar):
-/// - P varışı: hissedilen bölgelerin en kalabalık şehri, nüfusu ≥ 1 milyon
-///   ya da başkentse; en erken 10 bölge.
-/// - Shindo: bölgedeki en yüksek Shindo; 5- ve üstü bölgeler ile en güçlü
-///   3 bölge (daha düşükler haritada ve şehir kartında görünür). Olay
-///   zamanı, o şehrin kutusunun son değere vardığı an (S varışından sonra
-///   kademeli yükselme; fiziksel tepe anı t_tepe, `SiteResult::rise`).
+/// City events for the notification feed. To avoid clutter they are grouped by
+/// province / state (GeoNames admin1) (the examples in Section 10 are also at
+/// region level; GeoNames counts districts of large cities as separate cities):
+/// - P arrival: the most populous city of the regions where it is felt, if its
+///   population is ≥ 1 million or it is a capital; the earliest 10 regions.
+/// - Shindo: the maximum Shindo in the region; regions at 5- and above and the
+///   3 strongest regions (lower ones are visible on the map and the city card).
+///   The event time is the moment that city's box reaches its final value
+///   (stepped rise after the S arrival; physical peak time t_peak,
+///   `SiteResult::rise`).
 fn city_events(layer: &CityLayer, results: &CityResults) -> Vec<CityEvent> {
     use std::collections::HashMap;
     let jma = |i: usize| results.sites[i].motion.map(|m| m.jma).unwrap_or(f64::MIN);
-    // bölge → (en kalabalık şehir, en güçlü sarsılan şehir)
+    // region → (most populous city, city that shakes most)
     let mut regions: HashMap<([u8; 2], &str), (usize, usize)> = HashMap::new();
     for (i, r) in results.sites.iter().enumerate() {
         if !r.motion.is_some_and(|m| m.shindo() >= Shindo::S1) {
@@ -436,139 +444,144 @@ pub struct SeismiraApp {
     lang: Lang,
     assets: PathBuf,
     show_text_test: bool,
-    /// "Veri Kaynakları ve Lisanslar" penceresi.
+    /// "Data Sources and Licences" window.
     show_sources: bool,
-    /// Klavye kısayolları penceresi (F1, Yardım menüsü).
+    /// Keyboard shortcuts window (F1, Help menu).
     show_shortcuts: bool,
-    /// İlk kullanım turu: açıksa adım (tour_ui.rs).
+    /// First-use tour: the step if open (tour_ui.rs).
     tour_step: Option<usize>,
-    /// Tur bir kez bitirildi / atlandı (kayıtlı).
+    /// The tour was finished / skipped once (saved).
     tour_done: bool,
     sources: Result<Vec<crate::sources::Source>, String>,
-    /// Eğitim uyarısı. Kapatılabilir ama her açılışta yeniden görünür
-    /// (bilerek kaydedilmez); Görünüm menüsünden geri açılır.
+    /// Education notice. Can be closed but reappears at every launch
+    /// (deliberately not saved); it can be reopened from the View menu.
     show_disclaimer: bool,
-    /// Sarsıntı alanı (ızgara) katmanı görünsün mü (Görünüm menüsü).
+    /// Is the shaking area (grid) layer visible (View menu).
     show_grid: bool,
-    /// "Hareketi azalt": yanıp sönme yok, sabit kalın çizgi (Bölüm 3).
+    /// "Reduce motion": no blinking, steady thick line (Section 3).
     reduce_motion: bool,
-    /// Simülasyon sonunda modelin fay kırılma izi (Bölüm 2.8; varsayılan
-    /// kapalı, Görünüm menüsü, kaydedilir).
+    /// The model's fault rupture trace at the end of the simulation (Section
+    /// 2.8; off by default, View menu, saved).
     show_fault_trace: bool,
-    /// Kalite ayarı (Görünüm menüsü; kaydedilir).
+    /// Quality setting (View menu; saved).
     quality: compute::Quality,
-    /// Haritadaki şiddet ölçeği (Görünüm menüsü; kaydedilir).
+    /// Intensity scale on the map (View menu; saved).
     scale: crate::mmi_style::Scale,
-    /// Sıvılaşma katmanı (Bölüm 2.6; varsayılan açık, Görünüm menüsü,
-    /// kaydedilir).
+    /// Liquefaction layer (Section 2.6; on by default, View menu, saved).
     show_ground: bool,
-    /// Heyelan katmanı (Bölüm 2.6; varsayılan açık, Görünüm menüsü,
-    /// kaydedilir; veri yoksa menüde görünmez).
+    /// Landslide layer (Section 2.6; on by default, View menu, saved; not shown
+    /// in the menu if there is no data).
     show_landslide: bool,
-    /// Tsunami katmanı ve bildirimleri (Bölüm 2.7; varsayılan açık,
-    /// Görünüm menüsü, kaydedilir).
+    /// Tsunami layer and notifications (Section 2.7; on by default, View menu,
+    /// saved).
     show_tsunami: bool,
-    /// Altlık: ana yollar ve demiryolları (Türkiye; lines_ui.rs).
+    /// Base map: main roads and railways (Türkiye; lines_ui.rs).
     base_lines: Option<Arc<Vec<seismira_core::lines::Line>>>,
     show_lines: bool,
-    /// Ekran görüntüsü (shot_ui.rs).
+    /// Screenshot (shot_ui.rs).
     shot: shot_ui::ShotState,
     map: MapWidget,
-    /// Sağ paneldeki taslak deprem.
+    /// Draft earthquake in the right panel.
     draft: panel::Draft,
-    /// Hazır senaryolar (data/scenarios/scenarios.json; yoksa boş).
+    /// Built-in scenarios (data/scenarios/scenarios.json; empty if absent).
     presets: Vec<crate::scenarios::Preset>,
-    /// Çalışan simülasyon; taslak değişince iptal edilir.
+    /// Running simulation; cancelled when the draft changes.
     sim: Option<Simulation>,
     clock: Clock,
     travel_times: Result<Arc<TravelTimes>, String>,
     cities: Result<CityLayer, String>,
-    /// Vs30 haritası; yoksa referans zemin kullanılır (kartta belirtilir).
+    /// Vs30 map; if absent the reference soil is used (stated on the card).
     vs30: Option<Arc<compute::Vs30>>,
-    /// Slab2 levha geometrisi (~2 MB, açılışta okunur; zonlar ilk
-    /// kullanımda açılır). Yoksa dalma-batmada küresel model.
+    /// Slab2 slab geometry (~2 MB, read at startup; zones are decompressed on
+    /// first use). Without it, the global model for subduction.
     slab: Option<Arc<Slab2>>,
-    /// Kararlı kıta içi bölgeler (STREC; yoksa uyarı çıkmaz, günlükte not).
+    /// Stable continental regions (STREC; without it no warning appears, only a
+    /// log entry).
     stable: Option<seismira_core::tectonic::StableRegions>,
-    /// ESRM20 bina stoku ve kırılganlık (~0,3 MB, açılışta okunur).
+    /// ESRM20 building stock and fragility (~0.3 MB, read at startup).
     exposure: Option<Arc<seismira_core::exposure::Exposure>>,
-    /// GEM paketi (isteğe bağlı, CC BY-NC-SA; data/gem/gem.svul).
+    /// GEM package (optional, CC BY-NC-SA; data/gem/gem.svul).
     vuln: compute::GemSlot,
-    /// Kritik tesis dosyası (OSM, ODbL); yoksa `None`.
+    /// Critical facility file (OSM, ODbL); `None` if absent.
     infra_data: Option<Arc<compute::InfraMap>>,
-    /// Kritik tesisler penceresi ve sonuçları ([`infra_ui`]).
+    /// Critical facilities window and results ([`infra_ui`]).
     infra: infra_ui::InfraState,
-    /// Yol ağı dosyası (OSM, ODbL); yoksa `None`.
+    /// Road network file (OSM, ODbL); `None` if absent.
     roads_data: Option<Arc<compute::RoadMap>>,
-    /// Yol kapanması / hastaneye erişim penceresi ve sonuçları ([`roads_ui`]).
+    /// Road closure / hospital access window and results ([`roads_ui`]).
     roads: roads_ui::RoadsState,
-    /// Toplu senaryo penceresi ve sonucu ([`batch_ui`]).
+    /// Batch scenario window and result ([`batch_ui`]).
     batch: batch_ui::BatchState,
-    /// ESHM20 tehlike haritaları (CC BY 4.0); yoksa `None`.
+    /// ESHM20 hazard maps (CC BY 4.0); `None` if absent.
     hazard_data: Option<Arc<hazard_ui::Hazard>>,
-    /// GEM küresel tehlike haritası (`data/gem/gshm2023.shaz`).
+    /// GEM global hazard map (`data/gem/gshm2023.shaz`).
     hazard_gem: Option<Arc<hazard_ui::Hazard>>,
-    /// Tehlike haritası katmanı ([`hazard_ui`]).
+    /// Hazard map layer ([`hazard_ui`]).
     hazard: hazard_ui::HazardState,
-    /// Koyu / açık tema (Görünüm → Tema; oturumluk, her açılışta koyu).
+    /// Dark / light theme (View → Theme; for the session, dark at every
+    /// launch).
     theme_mode: theme::Mode,
-    /// Son hesabın tahmini bina hasarı.
+    /// Estimated building damage of the last computation.
     damage: Option<compute::DamageResults>,
-    /// Zemin yenilmesi girdileri (`data/ground/`); yoksa katman gösterilmez.
+    /// Ground failure inputs (`data/ground/`); without them the layer is not
+    /// shown.
     ground: Option<Arc<compute::Ground>>,
-    /// Tsunami verisi (`data/tsunami/`); yoksa tsunami hesaplanmaz.
+    /// Tsunami data (`data/tsunami/`); without it no tsunami is computed.
     tsunami_data: Option<Arc<crate::tsunami::TsunamiData>>,
-    /// Son hesabın tsunami tahmini.
+    /// Tsunami forecast of the last computation.
     tsunami: Option<crate::tsunami::TsunamiResult>,
-    /// Bölge kartı için bölge başına tsunami özeti: (en yüksek kategori,
-    /// en yüksek tahmin, ilk varış).
+    /// Tsunami summary per region for the region card: (highest category,
+    /// highest estimate, first arrival).
     tsunami_regions: std::collections::HashMap<
         seismira_core::region::RegionId,
         (crate::tsunami::Category, Option<f64>, f64),
     >,
-    /// Son hesabın zemin yenilmesi sonuçları ([`compute::GroundKind`]
-    /// sırası): bölge özetleri (kimliğe göre sıralı; bölge kartı) ve
-    /// haritadaki kırmızı kareler (belirme anına göre sıralı).
+    /// Ground failure results of the last computation (in the order of
+    /// [`compute::GroundKind`]): region summaries (sorted by id; region card)
+    /// and the red squares on the map (sorted by appearance time).
     ground_failure: [(Vec<compute::RegionGroundFailure>, Vec<compute::GroundBox>); 2],
-    /// Bölge kimliği rasterı (il / eyalet); yoksa bölge bildirimleri
-    /// GeoNames admin1 adlarıyla şehirlerden üretilir.
+    /// Region identity raster (province / state); without it region
+    /// notifications are derived from cities using GeoNames admin1 names.
     regions: Option<Arc<compute::Regions>>,
     region_events: Vec<RegionEvent>,
-    /// Bölge sonuçları (durum ve vurgu için) ve varsayımsal erken uyarı.
+    /// Region results (for state and highlighting) and the hypothetical early
+    /// warning.
     region_results: Vec<compute::RegionResult>,
-    /// İlçe sonuçları (Türkiye; yalnızca harita çizgisi ve bölge kartı).
+    /// District results (Türkiye; only the map line and the region card).
     district_results: Vec<compute::RegionResult>,
-    /// İlçe sınırları altlığı (arka planda okunur; district_ui.rs).
+    /// District border base map (read in the background; district_ui.rs).
     district_base: district_ui::DistrictBase,
     alert: Option<Alert>,
-    /// Şehir hesabı (arka planda) ve sonuçları.
+    /// City computation (in the background) and its results.
     job: Option<compute::Job>,
     results: Option<CityResults>,
     ranked: Vec<usize>,
     city_events: Vec<CityEvent>,
-    /// İmlecin altındaki nokta (boylam, enlem).
+    /// Point under the cursor (longitude, latitude).
     hover: Option<(f64, f64)>,
-    /// Açık bölge kartı: bölge ve tıklanan nokta (kart oraya bağlı durur).
+    /// Open region card: the region and the clicked point (the card stays
+    /// attached to it).
     region_card: Option<(seismira_core::region::RegionId, (f64, f64))>,
-    /// Bölgelerin ekranda gösterilen aşaması (en az ~1 s görünme kuralı).
+    /// Phase of the regions shown on screen (the at-least ~1 s visibility
+    /// rule).
     region_shown: std::collections::HashMap<seismira_core::region::RegionId, Shown>,
-    /// Kullanıcının kendi verisi ve dışa aktarma ([`user_ui`]).
+    /// The user's own data and export ([`user_ui`]).
     user: user_ui::UserState,
-    /// Tepki spektrumu penceresi ([`spectrum_ui`]).
+    /// Response spectrum window ([`spectrum_ui`]).
     spectrum: spectrum_ui::SpectrumState,
-    /// Gerçek depremler penceresi ([`real_ui`]).
+    /// Real earthquakes window ([`real_ui`]).
     real: real_ui::RealState,
-    /// Gerçek depremde ShakeMap istasyonlarıyla karşılaştırma.
+    /// Comparison with ShakeMap stations for a real earthquake.
     observed: observed_ui::ObservedState,
 }
 
-/// Başlangıç görünümü. Geliştirme için `SEISMIRA_VIEW=boylam,enlem,ölçek`.
+/// Initial view. For development `SEISMIRA_VIEW=longitude,latitude,scale`.
 fn initial_view() -> MapView {
     let parsed = std::env::var("SEISMIRA_VIEW").ok().and_then(|s| {
         let v: Vec<f64> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         (v.len() == 3).then(|| (v[0], v[1], v[2]))
     });
-    // Varsayılan: Avrupa, Afrika ve Asya'nın batısı görünür.
+    // Default: Europe, Africa and the west of Asia are visible.
     let (lon, lat, scale) = parsed.unwrap_or((30.0, 30.0, 1800.0));
     let (x, y) = mercator::to_unit(lon, lat);
     MapView::new([x, y], scale)
@@ -596,8 +609,8 @@ impl SeismiraApp {
         crate::clip::install(&cc.egui_ctx);
         let assets = paths::assets_dir();
         log::info!("varlık klasörü: {}", assets.display());
-        // Tema: her açılışta koyu (kullanıcı isteği 2026-11-27: açık tema
-        // yalnızca o oturum için, hatırlanmaz); geliştirme için
+        // Theme: dark at every launch (user request 2026-11-27: the light theme
+        // is only for that session and is not remembered); for development
         // `SEISMIRA_THEME=light|dark`.
         let theme_mode = std::env::var("SEISMIRA_THEME")
             .ok()
@@ -605,18 +618,18 @@ impl SeismiraApp {
             .unwrap_or_default();
         theme::apply(&cc.egui_ctx, theme_mode);
         fonts::install(&cc.egui_ctx, &assets, lang);
-        // Küçük tablo (~0.5 MB): açılışta, ilk kareden önce okunur.
+        // Small table (~0.5 MB): read at startup, before the first frame.
         let tt_path = paths::data_dir().join("traveltime").join("ak135.ttt");
         let travel_times = TravelTimes::load(&tt_path).map(Arc::new).map_err(|e| {
             log::error!("{}: {e}", tt_path.display());
             format!("{}: {e}", tt_path.display())
         });
-        // Şehir listesi (~1.3 MB) de açılışta okunur.
+        // The city list (~1.3 MB) is also read at startup.
         let cities = CityLayer::load(&paths::data_dir().join("cities").join("cities15000.scty"));
         if let Err(e) = &cities {
             log::error!("{e}");
         }
-        // Vs30 (~150 MB) belleğe eşlenir; açılışta yalnızca başlık okunur.
+        // Vs30 (~150 MB) is memory-mapped; only the header is read at startup.
         let vs30 = compute::load_vs30(&paths::data_dir().join("vs30").join("vs30.sras"))
             .inspect_err(|e| log::warn!("Vs30 haritası yok, referans zemin kullanılacak: {e}"))
             .ok();
@@ -640,7 +653,7 @@ impl SeismiraApp {
                 log::warn!("{}: {e} (bina hasarı gösterilmez)", exposure_path.display())
             })
             .ok();
-        // GEM eğrileri arka planda (~1,7 s; açılışı bekletmesin).
+        // GEM curves in the background (~1.7 s; must not delay the startup).
         let vuln = compute::load_gem(paths::data_dir().join("gem").join("gem.svul"));
         let presets =
             crate::scenarios::load(&paths::data_dir().join("scenarios").join("scenarios.json"))
@@ -650,25 +663,26 @@ impl SeismiraApp {
             .map(Arc::new)
             .inspect_err(|e| log::warn!("Slab2 yok, dalma-batmada küresel model: {e}"))
             .ok();
-        // 17 KB: arayüz iş parçacığında okunması sorun değil.
-        // Kritik tesisler (~30 MB, belleğe eşlenir; yalnızca dizin okunur).
+        // 17 KB: reading it on the interface thread is fine. Critical
+        // facilities (~30 MB, memory-mapped; only the index is read).
         let infra_data = compute::load_infra(&paths::data_dir().join("infra").join("infra.sinf"))
             .inspect_err(|e| log::info!("kritik tesis verisi yok: {e}"))
             .ok();
-        // Yol ağı (belleğe eşlenir; yalnızca dizin okunur).
-        // Paketteki / elle konan dosya, yoksa uygulama içinden indirilen
-        // (crate::roads_dl; 2026-11-30'dan beri platform paketinde yok).
+        // Road network (memory-mapped; only the index is read). The file in the
+        // package / placed by hand, otherwise the one downloaded from within
+        // the application (crate::roads_dl; not in the platform package since
+        // 2026-11-30).
         let roads_data = crate::roads_dl::candidates().iter().find_map(|p| {
             compute::load_roads(p)
                 .inspect_err(|e| log::info!("yol ağı verisi yok: {e}"))
                 .ok()
         });
-        // Tehlike haritaları: ESHM20 (~1,8 MB) ve GEM küresel (~1,4 MB);
-        // belleğe eşlenir, katmanlar ilk kullanımda açılır.
+        // Hazard maps: ESHM20 (~1.8 MB) and GEM global (~1.4 MB);
+        // memory-mapped, layers are decompressed on first use.
         let open_hazard = |path: std::path::PathBuf| {
             std::fs::File::open(&path)
                 .and_then(|f| {
-                    // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
+                    // SAFETY: same as load_vs30 (read-only data file).
                     #[allow(unsafe_code)]
                     let m = unsafe { memmap2::Mmap::map(&f) }?;
                     seismira_core::hazard::HazardMap::open(m)
@@ -692,9 +706,9 @@ impl SeismiraApp {
             show_text_test: false,
             show_sources: std::env::var("SEISMIRA_SOURCES").is_ok_and(|v| v == "1"),
             show_shortcuts: std::env::var("SEISMIRA_SHORTCUTS").is_ok_and(|v| v == "1"),
-            // İlk açılışta bir kez (yalnızca kayıt deposu olan gerçek
-            // pencerede; testlerde ve ekran görüntüsü aracında çıkmaz).
-            // `SEISMIRA_TOUR=<adım>`: o adımı açar (ekran görüntüsü için).
+            // Once, on the first launch (only in the real window, which has a
+            // settings store; not in tests or the screenshot tool).
+            // `SEISMIRA_TOUR=<step>`: opens that step (for screenshots).
             tour_step: std::env::var("SEISMIRA_TOUR")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -772,8 +786,8 @@ impl SeismiraApp {
             hazard_data,
             hazard_gem,
             theme_mode,
-            // `SEISMIRA_HAZARD=<katman>`: tehlike katmanını açık başlatır
-            // (ekran görüntüsü / deneme).
+            // `SEISMIRA_HAZARD=<layer>`: starts with the hazard layer on
+            // (screenshot / trial).
             hazard: hazard_ui::HazardState {
                 layer: std::env::var("SEISMIRA_HAZARD")
                     .ok()
@@ -807,36 +821,37 @@ impl SeismiraApp {
         .with_demo(&cc.egui_ctx)
     }
 
-    /// Geliştirme: `SEISMIRA_DEMO=boylam,enlem,Mw,derinlik,saniye[,doğrultu]` ile depremi
-    /// (ve isteğe bağlı `SEISMIRA_DEMO_SETTING=interface[,eğim]`)
-    /// başlatıp verilen anda duraklatır (ekran görüntüsü testleri için).
+    /// Development: starts the earthquake given by
+    /// `SEISMIRA_DEMO=longitude,latitude,Mw,depth,seconds[,strike]` (and
+    /// optionally `SEISMIRA_DEMO_SETTING=interface[,dip]`) and pauses at the
+    /// given moment (for screenshot tests).
     fn with_demo(mut self, ctx: &egui::Context) -> Self {
-        // `SEISMIRA_QUALITY=low|medium|high|ultra`: kalite (kayıtlı ayarı
-        // ezer; ölçüm için).
+        // `SEISMIRA_QUALITY=low|medium|high|ultra`: quality (overrides the
+        // saved setting; for measurements).
         if let Some(q) = std::env::var("SEISMIRA_QUALITY")
             .ok()
             .and_then(|v| compute::Quality::from_code(&v))
         {
             self.quality = q;
         }
-        // `SEISMIRA_SCALE=shindo|mmi`: haritadaki şiddet ölçeği.
+        // `SEISMIRA_SCALE=shindo|mmi`: intensity scale on the map.
         if let Some(s) = std::env::var("SEISMIRA_SCALE")
             .ok()
             .and_then(|v| crate::mmi_style::Scale::from_code(&v))
         {
             self.scale = s;
         }
-        // `SEISMIRA_PRESET=kimlik`: hazır senaryoyu seçili açar (panel
-        // yerleşimi ekran görüntüsü için; başlatmaz).
+        // `SEISMIRA_PRESET=id`: opens with a built-in scenario selected (for a
+        // screenshot of the panel layout; does not start it).
         if let Ok(id) = std::env::var("SEISMIRA_PRESET")
             && let Some(p) = self.presets.iter().find(|p| p.id == id)
         {
             self.draft.quake = p.quake;
             self.draft.has_epicenter = true;
             self.draft.preset = Some(p.id.clone());
-            // `SEISMIRA_OBSERVED=<stationlist.json>`: yerel ShakeMap istasyon
-            // listesini gözlem karşılaştırmasına yükler, pencereyi açar
-            // (ekran görüntüsü / deneme; normalde gerçek depremden gelir).
+            // `SEISMIRA_OBSERVED=<stationlist.json>`: loads a local ShakeMap
+            // station list into the observation comparison and opens the window
+            // (screenshot / trial; normally it comes from a real earthquake).
             if let Some(path) = std::env::var_os("SEISMIRA_OBSERVED") {
                 match std::fs::read_to_string(&path)
                     .map_err(|e| e.to_string())
@@ -849,13 +864,13 @@ impl SeismiraApp {
                     Err(e) => log::error!("SEISMIRA_OBSERVED: {e}"),
                 }
             }
-            // `SEISMIRA_PRESET_START=1`: hemen başlatır (rapor / dışa
-            // aktarma denemesi; `SEISMIRA_EXPORT=1` ile birlikte).
+            // `SEISMIRA_PRESET_START=1`: starts immediately (report / export
+            // trial; together with `SEISMIRA_EXPORT=1`).
             if std::env::var("SEISMIRA_PRESET_START").is_ok_and(|v| v == "1") {
                 self.start_sim(ctx);
-                // `SEISMIRA_T=<s>`: simülasyon saatini ileri alır, durdurur;
-                // `SEISMIRA_SHOW_INFRA=1`: kritik tesis penceresini açar
-                // (ekran görüntüsü için).
+                // `SEISMIRA_T=<s>`: moves the simulation clock forward and
+                // stops it; `SEISMIRA_SHOW_INFRA=1`: opens the critical
+                // facilities window (for screenshots).
                 if let Some(t) = std::env::var("SEISMIRA_T")
                     .ok()
                     .and_then(|v| v.parse().ok())
@@ -866,8 +881,8 @@ impl SeismiraApp {
                 self.infra.show |= std::env::var("SEISMIRA_SHOW_INFRA").is_ok_and(|v| v == "1");
                 self.roads.show |= std::env::var("SEISMIRA_SHOW_ROADS").is_ok_and(|v| v == "1");
             }
-            // `SEISMIRA_BATCH=1`: hazır senaryonun fayında toplu senaryoyu
-            // başlatır, pencereyi açar (ekran görüntüsü / deneme).
+            // `SEISMIRA_BATCH=1`: starts batch scenarios on the built-in
+            // scenario's fault and opens the window (screenshot / trial).
             if std::env::var("SEISMIRA_BATCH").is_ok_and(|v| v == "1") {
                 self.batch.show = true;
                 self.batch_start_dev(ctx);
@@ -893,8 +908,8 @@ impl SeismiraApp {
             if depth > quake::limits::CRUST_DEPTH.1 {
                 q.setting = quake::Setting::Intraslab;
             }
-            // `SEISMIRA_DEMO_SETTING=interface[,eğim]`: dalma-batma arayüzü
-            // (ters fay; eğim verilmezse ters fayın varsayılanı).
+            // `SEISMIRA_DEMO_SETTING=interface[,dip]`: subduction interface
+            // (reverse fault; the reverse fault default if no dip is given).
             if let Ok(s) = std::env::var("SEISMIRA_DEMO_SETTING") {
                 let mut it = s.split(',');
                 if it.next() == Some("interface") {
@@ -906,7 +921,8 @@ impl SeismiraApp {
                 }
             }
             self.draft.has_epicenter = true;
-            // `SEISMIRA_DEMO_TRACE=1`: fay izi açık (kayıtlı ayara dokunmadan).
+            // `SEISMIRA_DEMO_TRACE=1`: fault trace on (without touching the
+            // saved setting).
             if std::env::var("SEISMIRA_DEMO_TRACE").is_ok_and(|v| v == "1") {
                 self.show_fault_trace = true;
             }
@@ -917,8 +933,8 @@ impl SeismiraApp {
         self
     }
 
-    /// Geliştirme: `SEISMIRA_CARD=şehir adı` o şehrin kartını imleç olmadan
-    /// gösterir (ekran görüntüsü testleri için).
+    /// Development: `SEISMIRA_CARD=city name` shows that city's card without
+    /// the cursor (for screenshot tests).
     fn dev_card(&self, rect: egui::Rect) -> Option<(usize, egui::Pos2)> {
         let name = std::env::var("SEISMIRA_CARD").ok()?;
         let layer = self.cities.as_ref().ok()?;
@@ -1019,8 +1035,8 @@ impl SeismiraApp {
                     }
                     ui.label(RichText::new(t("quality-note")).small().weak());
                     if self.quality != before {
-                        // Açık simülasyon yeni kaliteyle yeniden hesaplanır
-                        // (saat ve oynatma durumu korunur).
+                        // An open simulation is recomputed with the new quality
+                        // (clock and playback state are kept).
                         let ctx = ui.ctx().clone();
                         self.spawn_job(&ctx);
                     }
@@ -1067,7 +1083,7 @@ impl SeismiraApp {
                 self.clock.playing,
                 (self.scale, self.sim.as_ref().map_or(0.0, |s| s.quake.mw)),
             );
-            // İlçeler yalnızca yakından (görünen genişlik ≤ ~8°).
+            // Districts only at close range (visible width ≤ ~8°).
             let view_deg = f64::from(rect.width()) / self.map.scale() * 360.0;
             let styles = if crate::map::SHOW_DISTRICTS
                 && view_deg <= crate::map::DISTRICT_MAX_VIEW_DEG
@@ -1099,9 +1115,9 @@ impl SeismiraApp {
         self.batch_map_frame();
         let out = self.map.ui(ui, frame, crate::MSAA);
         if let Some(pts) = &mut self.draft.drawing {
-            // Fay izi çizimi: tık nokta ekler, çift tık / Enter bitirir,
-            // Esc iptal, Backspace son noktayı siler (metin kutusu odakta
-            // değilken).
+            // Drawing the fault trace: a click adds a point, double-click /
+            // Enter finishes, Esc cancels, Backspace deletes the last point
+            // (when no text box has focus).
             let typing = ui.ctx().memory(|m| m.focused().is_some());
             let (enter, esc, back) = ui.input(|i| {
                 (
@@ -1111,7 +1127,8 @@ impl SeismiraApp {
                 )
             });
             if out.double_clicked || (enter && !typing) {
-                // Çift tıkın ikinci tıkı nokta eklemez: ilk tık son noktadır.
+                // The second click of a double-click does not add a point: the
+                // first click is the last point.
                 if self.draft.finish_drawing() {
                     self.cancel_sim();
                 }
@@ -1130,18 +1147,18 @@ impl SeismiraApp {
         } else if let Some(c) = out.secondary_clicked
             && self.sim.is_some()
         {
-            // Sağ tık: tepki spektrumu noktası.
+            // Right click: response spectrum point.
             self.spectrum_pick(c);
         } else if let Some(c) = out.clicked {
             if self.sim.is_some() {
-                // Simülasyon sürerken tıklama onu bozmaz: bölge kartını açar
-                // ya da kapatır (Bölüm 9). Yeni merkez üssü için önce
-                // "Simülasyonu kapat".
+                // A click does not disturb a running simulation: it opens or
+                // closes the region card (Section 9). For a new epicentre,
+                // "Close simulation" first.
                 self.toggle_region_card(c);
             } else {
                 self.draft.quake.epicenter = c;
                 self.draft.has_epicenter = true;
-                // Merkez üssü değişti: artık hazır senaryo değil.
+                // The epicentre changed: no longer a built-in scenario.
                 self.draft.preset = None;
                 self.cancel_sim();
             }
@@ -1156,7 +1173,7 @@ impl SeismiraApp {
                 if let Front::At(deg) = front
                     && deg > 0.0
                 {
-                    // Hissedilme sınırının ötesinde soluk (Bölüm 7.2).
+                    // Faint beyond the felt limit (Section 7.2).
                     let color = if felt.is_some_and(|f| deg > f) {
                         color.gamma_multiply(0.35)
                     } else {
@@ -1172,7 +1189,8 @@ impl SeismiraApp {
         } else if self.draft.has_epicenter {
             self.draw_fault(ui, rect, &self.draft.quake, false);
         }
-        // Simülasyon bittiyse ve istendiyse modelin fay kırılma izi.
+        // If the simulation has ended and it was requested, the model's fault
+        // rupture trace.
         if let Some(sim) = &self.sim
             && self.show_fault_trace
             && self.clock.t >= sim.end_time()
@@ -1180,7 +1198,7 @@ impl SeismiraApp {
             self.draw_fault(ui, rect, &sim.quake, true);
         }
 
-        // Model geçerlilik sınırı (kesikli): ötesinde şiddet tahmini yok.
+        // Model validity limit (dashed): no intensity estimate beyond it.
         if self.sim.is_some()
             && let Some(limit) = self.results.as_ref().and_then(|r| r.model_limit.as_ref())
         {
@@ -1192,15 +1210,15 @@ impl SeismiraApp {
             );
         }
 
-        // Tesis ve istasyon işaretleri şehir kutularının ve açıklamaların
-        // ALTINDA (2026-11-27: kutuların üstüne çiziliyordu); etiketleri en son.
+        // Facility and station markers go BELOW the city boxes and labels
+        // (2026-11-27: they were drawn over the boxes); their labels come last.
         self.draw_district_base(ui, rect);
         let lines_tip = self.draw_base_lines(ui, rect);
         self.draw_hazard(ui, rect);
         let roads_tip = self.draw_roads(ui, rect);
         let infra_tip = self.draw_infra(ui, rect);
         let observed_tip = self.draw_observed(ui, rect);
-        // Şehirler, P işaretleri ve Shindo kutuları.
+        // Cities, P markers and Shindo boxes.
         let hover_pos = ui
             .input(|i| i.pointer.hover_pos())
             .filter(|p| rect.contains(*p));
@@ -1235,8 +1253,8 @@ impl SeismiraApp {
             self.map
                 .draw_epicenter(ui, rect, self.draft.quake.epicenter);
         }
-        // Geliştirme: `SEISMIRA_REGION=boylam,enlem` o noktadaki bölgenin
-        // kartını tıklama olmadan açar (ekran görüntüsü testleri için).
+        // Development: `SEISMIRA_REGION=longitude,latitude` opens the card of
+        // the region at that point without a click (for screenshot tests).
         if self.region_card.is_none()
             && let Some(v) = std::env::var("SEISMIRA_REGION").ok().map(|s| {
                 s.split(',')
@@ -1283,7 +1301,7 @@ impl SeismiraApp {
                 weak,
             );
         }
-        // Sol altta imlecin koordinatı.
+        // Cursor coordinates at the bottom left.
         if let Some((lon, lat)) = self.hover {
             let galley = painter.layout_no_wrap(
                 match self.hazard_at(lon, lat) {
@@ -1301,9 +1319,9 @@ impl SeismiraApp {
     }
 }
 
-/// Harita üstünde bilgi kartı: satırlar ve (varsa) sol üstte şiddet kutusu
-/// (seçili ölçekte).
-/// Kart `at` noktasının sağ altına, sığmazsa öbür yanına yerleşir.
+/// Information card on the map: rows and (if any) an intensity box at the top
+/// left (in the selected scale). The card is placed to the lower right of `at`,
+/// or on the other side if it does not fit.
 fn paint_card(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -1359,12 +1377,12 @@ fn quake_has_gmpe(q: &quake::Quake) -> bool {
 }
 
 impl SeismiraApp {
-    /// Fay düzlemi: üst kenar ve eğimli fayda yüzey izdüşümü.
-    /// - Önizleme (`trace = false`, simülasyondan önce): ince ve soluk.
-    ///   Bölüm 6: bu, sonuçtaki kırılma izi DEĞİLDİR.
-    /// - Kırılma izi (`trace = true`, simülasyon sonunda, isteğe bağlı;
-    ///   Bölüm 2.8): hesapta kullanılan sonlu fay, belirgin. İlerleyiş
-    ///   animasyonu YOK (Bölüm 2).
+    /// Fault plane: top edge and, for a dipping fault, the surface projection.
+    /// - Preview (`trace = false`, before the simulation): thin and faint.
+    ///   Section 6: this is NOT the resulting rupture trace.
+    /// - Rupture trace (`trace = true`, at the end of the simulation, optional;
+    ///   Section 2.8): the finite fault used in the computation, prominent. NO
+    ///   animation of the propagation (Section 2).
     fn draw_fault(&self, ui: &egui::Ui, rect: egui::Rect, quake: &quake::Quake, trace: bool) {
         let rupture = seismira_core::rupture::Rupture::from_quake(quake);
         let (outline, edge) = if trace {
@@ -1390,7 +1408,8 @@ impl SeismiraApp {
                 })
                 .collect()
         };
-        // Her parçanın yüzey izdüşümü (eğimliyse) ve üst kenar izi.
+        // Surface projection of each segment (if dipping) and the top edge
+        // trace.
         for f in &rupture.segments {
             if f.dip < 89.0 {
                 let c = f.surface_outline_lonlat();
@@ -1409,8 +1428,8 @@ impl SeismiraApp {
         self.map.draw_lonlat_line(ui, rect, &line, edge);
     }
 
-    /// Çizilmekte olan fay izi: noktalar, aralarındaki çizgi ve son noktadan
-    /// imlece kesikli lastik çizgi.
+    /// Fault trace being drawn: the points, the line between them and a dashed
+    /// rubber band from the last point to the cursor.
     fn draw_trace_preview(
         &self,
         ui: &egui::Ui,
@@ -1436,20 +1455,21 @@ impl SeismiraApp {
             painter.circle_filled(c, 5.0, Color32::from_black_alpha(160));
             painter.circle_filled(c, 3.5, theme::map_ink(1.0));
         }
-        // İmleç hareket ettikçe lastik çizgi güncellensin.
+        // Update the rubber band as the cursor moves.
         if hover.is_some() {
             ui.ctx().request_repaint();
         }
     }
 
-    /// Şehrin nihai şiddeti seçili ölçekte (sonuç yoksa `None`).
+    /// Final intensity of the city in the selected scale (`None` if there is no
+    /// result).
     fn city_level(&self, i: usize) -> Option<crate::mmi_style::Level> {
         let m = self.results.as_ref()?.sites[i].motion?;
         Some(crate::mmi_style::Level::of(self.scale, m.shindo(), m.mmi))
     }
 
-    /// Şehir kartı (fare üzerindeyken): Shindo ve olası aralık, PGA, PGV,
-    /// varış zamanları, S − P. Tam şehir kartı Faz 4'te.
+    /// City card (on hover): Shindo and likely range, PGA, PGV, arrival times,
+    /// S − P. The full city card comes in Phase 4.
     fn city_card(&self, ui: &egui::Ui, rect: egui::Rect, i: usize, at: egui::Pos2) {
         let lang = self.lang;
         let Ok(layer) = &self.cities else { return };
@@ -1471,7 +1491,8 @@ impl SeismiraApp {
                 Some(m) => {
                     let (lo, hi) = m.shindo_range();
                     level = Some(crate::mmi_style::Level::of(self.scale, m.shindo(), m.mmi));
-                    // Seçili ölçeğin satırı önce (kutuyla aynı ölçek).
+                    // The row of the selected scale first (the same scale as
+                    // the box).
                     let first = lines.len();
                     lines.push((
                         lang.t_args(
@@ -1529,7 +1550,8 @@ impl SeismiraApp {
                     text,
                 ));
             }
-            // Erken uyarı süresi (uyarı yayımlandıysa ve şehirde Shindo ≥ 4).
+            // Early warning time (if a warning was issued and the city has
+            // Shindo ≥ 4).
             if let (Some(alert), Some(ts), Some(m)) = (&self.alert, r.t_s, r.motion)
                 && seismira_core::warning::region_covered(m.shindo())
             {
@@ -1600,8 +1622,8 @@ impl SeismiraApp {
         paint_card(ui, rect, at, lines, level);
     }
 
-    /// `t`'den sonraki ilk bildirimin zamanı ("sonraki olaya atla"):
-    /// çekirdek olayları, erken uyarı, bölge ve şehir bildirimleri.
+    /// Time of the first notification after `t` ("jump to next event"): core
+    /// events, early warning, region and city notifications.
     fn next_event_after(&self, t: f64) -> Option<f64> {
         let sim = self.sim.as_ref()?;
         sim.next_event_after(t)
@@ -1622,8 +1644,9 @@ impl SeismiraApp {
             .min_by(f64::total_cmp)
     }
 
-    /// Tıklanan noktadaki bölgenin kartını açar; aynı bölgeye ya da sonucu
-    /// olmayan bir yere (deniz, model dışı) tıklanınca kapatır.
+    /// Opens the card of the region at the clicked point; closes it when the
+    /// same region or a place without a result (sea, outside the model) is
+    /// clicked.
     fn toggle_region_card(&mut self, lonlat: (f64, f64)) {
         let id = self
             .regions
@@ -1637,9 +1660,9 @@ impl SeismiraApp {
         };
     }
 
-    /// Bölge kartı (Bölüm 10): en yüksek ve yaygın Shindo, varışlar, erken
-    /// uyarı. Değerler tahminin son hâlidir (şehir kartı gibi). Tahmini
-    /// hasar Faz 6'da, tsunami Faz 8'de eklenecek.
+    /// Region card (Section 10): maximum and widespread Shindo, arrivals, early
+    /// warning. The values are the final estimate (as on the city card).
+    /// Estimated damage is added in Phase 6, tsunami in Phase 8.
     fn draw_region_card(
         &self,
         ui: &egui::Ui,
@@ -1667,8 +1690,8 @@ impl SeismiraApp {
         let mw = self.sim.as_ref().map_or(0.0, |s| s.quake.mw);
         let max = region_level(self.scale, mw, s.max, s.pgv_max);
         let typical = region_level(self.scale, mw, s.typical, s.pgv_typical);
-        // "En yüksek: şehir" yalnızca şehrin değeri bölgeninkine eşitse
-        // (bölge değeri ızgaradan gelir; bildirimlerle aynı kural).
+        // "Highest: city" only if the city's value equals the region's (the
+        // region value comes from the grid; same rule as the notifications).
         let city = self
             .cities
             .as_ref()
@@ -1689,7 +1712,7 @@ impl SeismiraApp {
             lang.t_args("region-typical", &[("s", typical.text(lang))]),
             text,
         ));
-        // Tıklanan noktanın ilçesi (Türkiye): adı ve en yüksek değeri.
+        // District of the clicked point (Türkiye): its name and maximum value.
         if let Some(d) = regions.districts.as_ref()
             && let Ok(did) = d.map.id_at(lonlat.0, lonlat.1)
             && let Some(dres) = self.district_results.iter().find(|r| r.summary.id == did)
@@ -1735,7 +1758,8 @@ impl SeismiraApp {
                 }
             });
         }
-        // Tsunami: bölgenin kıyısındaki en yüksek kategori, tahmin, ilk varış.
+        // Tsunami: highest category on the region's coast, estimate, first
+        // arrival.
         if self.show_tsunami
             && self.clock.t >= crate::tsunami::ISSUE_S
             && let Some(&(cat, h, eta)) = self.tsunami_regions.get(&id)
@@ -1761,7 +1785,8 @@ impl SeismiraApp {
                 text,
             ));
         }
-        // Sıvılaşma ve heyelan: bölgede ilk kare belirdiyse (katman açıksa).
+        // Liquefaction and landslide: if the first square has appeared in the
+        // region (and the layer is on).
         for kind in compute::GroundKind::ALL {
             let (show, key) = match kind {
                 compute::GroundKind::Liquefaction => (self.show_ground, "region-liquefaction"),
@@ -1854,7 +1879,8 @@ impl SeismiraApp {
         paint_card(ui, rect, at, lines, Some(max));
     }
 
-    /// Simülasyonun sonu: S cephesi ya da son tsunami varışı (+10 dk).
+    /// End of the simulation: the S front or the last tsunami arrival (+10
+    /// min).
     fn sim_end(&self) -> Option<f64> {
         let sim = self.sim.as_ref()?;
         let tsu = self
@@ -1865,12 +1891,12 @@ impl SeismiraApp {
         Some(sim.end_time().max(tsu))
     }
 
-    /// Tsunami kıyı şeridi, ipucu ve açıklama (Bölüm 2.7): uyarı anından
-    /// (depremden ~3 dk sonra) itibaren, JMA renkleriyle, 1 Hz TAM yanıp
-    /// söner (açık/kapalı, [`crate::ground_style::blink`]; "Hareketi
-    /// azalt"ta sabit). Komşu kıyı noktaları kalın
-    /// bir bantla birleştirilir (kullanıcı isteği, 2026-11-23); iki farklı
-    /// kategorili nokta arasında renk parçanın ortasında değişir.
+    /// Tsunami coastline, tooltip and legend (Section 2.7): from the moment of
+    /// the warning (~3 min after the earthquake), in JMA colours, blinking
+    /// FULLY at 1 Hz (on/off, [`crate::ground_style::blink`]; steady with
+    /// "Reduce motion"). Neighbouring coastal points are joined by a thick band
+    /// (user request, 2026-11-23); between two points of different categories
+    /// the colour changes in the middle of the piece.
     fn draw_tsunami(&self, ui: &egui::Ui, rect: egui::Rect) {
         use crate::tsunami::{Category, ISSUE_S};
         let Some(ts) = &self.tsunami else {
@@ -1887,8 +1913,9 @@ impl SeismiraApp {
             .input(|i| i.pointer.hover_pos())
             .filter(|p| rect.contains(*p));
         let mut best: Option<(f32, &crate::tsunami::CoastNote)> = None;
-        // Kalınlık kategoriye göre (renk tek bilgi taşıyıcı olmasın;
-        // Faz 10 adım 6): dikkat 3, uyarı 4,5, büyük uyarı 6 point.
+        // Width by category (so that colour is not the only carrier of
+        // information; Phase 10 step 6): advisory 3, warning 4.5, major warning
+        // 6 points.
         let inner = |c: Category| match c {
             Category::Advisory => 3.0,
             Category::Warning => 4.5,
@@ -1900,7 +1927,7 @@ impl SeismiraApp {
             let c = &ts.coast[i as usize];
             (c.lon, c.lat)
         };
-        // Parçalar (ekran uçları, iki ucun kategorisi), görünen kopyalarda.
+        // Pieces (screen ends, categories of both ends), in the visible copies.
         let segs: Vec<([egui::Pos2; 2], Category, Category)> = ts
             .links
             .iter()
@@ -1922,9 +1949,9 @@ impl SeismiraApp {
                     .map(move |p| (p, c))
             })
             .collect();
-        // Önce koyu kenar (bütün bant), sonra renkler; düşük kategoriler
-        // önce, yüksekler üstte kalsın. Uçlardaki daireler eklemleri
-        // yuvarlatır ve bağlantısız noktaları da gösterir.
+        // First the dark edge (the whole band), then the colours; lower
+        // categories first so that the higher ones stay on top. The circles at
+        // the ends round the joints and also show unconnected points.
         for (s, _, _) in &segs {
             painter.line_segment(*s, Stroke::new(OUTER, shadow));
         }
@@ -1952,7 +1979,7 @@ impl SeismiraApp {
                 }
             }
         }
-        // Açıklama: sol altta.
+        // Legend: bottom left.
         let font = FontId::proportional(12.0);
         let rows: Vec<(Option<Category>, String)> = vec![
             (None, lang.t("tsunami-legend-title")),
@@ -1991,7 +2018,7 @@ impl SeismiraApp {
             painter.galley(egui::pos2(x + 18.0, y), g, theme::box_text());
             y += 17.0;
         }
-        // İpucu: en yakın nokta.
+        // Tooltip: the nearest point.
         if let Some((_, c)) = best
             && let Some(hp) = hover
         {
@@ -2022,14 +2049,14 @@ impl SeismiraApp {
             painter.rect_filled(r, 4.0, theme::box_bg(0.95));
             painter.galley(r.min + egui::vec2(5.0, 5.0), g, theme::box_text());
         }
-        // Yalnızca açılma/kapanma anında yeniden çiz (Bölüm 11).
+        // Redraw only at the on/off moments (Section 11).
         if next_toggle.is_finite() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(next_toggle));
         }
     }
 
-    /// Bu türün katmanı Görünüm menüsünde açık mı?
+    /// Is the layer of this kind on in the View menu?
     fn ground_shown(&self, kind: compute::GroundKind) -> bool {
         match kind {
             compute::GroundKind::Liquefaction => self.show_ground,
@@ -2037,7 +2064,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Türün harfi ve adı (kare köşesi, açıklama, bildirim).
+    /// Letter and name of the kind (square corner, legend, notification).
     fn ground_label(&self, kind: compute::GroundKind) -> (String, String) {
         let lang = self.lang;
         match kind {
@@ -2052,7 +2079,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Belirmiş kırmızı kareler ve açıklaması (Bölüm 2.6).
+    /// Red squares that have appeared, and their legend (Section 2.6).
     fn draw_ground_failure(&self, ui: &egui::Ui, rect: egui::Rect) {
         let now = self.clock.t;
         let alpha = crate::ground_style::pulse(ui.input(|i| i.time), self.reduce_motion);
@@ -2098,7 +2125,7 @@ impl SeismiraApp {
 
     fn cancel_sim(&mut self) {
         self.region_card = None;
-        self.job = None; // Drop → arka plan hesabı iptal
+        self.job = None; // Drop → background computation cancelled
         self.map.set_grid(None);
         self.ground_failure = Default::default();
         self.tsunami = None;
@@ -2149,9 +2176,9 @@ impl SeismiraApp {
         };
     }
 
-    /// Açık simülasyonun arka plan hesabını (yeniden) başlatır; eski iş
-    /// düşürülünce iptal edilir, yeni sonuçlar geldikçe eskilerin yerine
-    /// geçer.
+    /// (Re)starts the background computation of the open simulation; the old
+    /// job is cancelled when dropped, and new results replace the old ones as
+    /// they arrive.
     fn spawn_job(&mut self, ctx: &egui::Context) {
         let Ok(tt) = &self.travel_times else {
             return;
@@ -2181,7 +2208,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Sağ üstte dalga renk açıklaması.
+    /// Wave colour legend at the top right.
     fn legend(&self, ui: &egui::Ui, rect: egui::Rect) {
         let painter = ui.painter_at(rect);
         let font = FontId::proportional(13.0);
@@ -2228,7 +2255,8 @@ impl SeismiraApp {
         }
     }
 
-    /// Sol panel: bildirim akışı, en yenisi üstte. Tıklanınca harita oraya gider.
+    /// Left panel: notification feed, newest on top. Clicking moves the map
+    /// there.
     fn notifications(&mut self, ui: &mut egui::Ui) {
         let lang = self.lang;
         ui.add_space(6.0);
@@ -2237,7 +2265,7 @@ impl SeismiraApp {
             ui.label(RichText::new(lang.t("notifications-empty")).weak());
             return;
         };
-        // Çekirdek olayları ve şehir olayları tek akışta, zamana göre.
+        // Core events and city events in a single feed, by time.
         struct Note {
             t: f64,
             text: String,
@@ -2275,8 +2303,8 @@ impl SeismiraApp {
                             .city_level(e.city)
                             .unwrap_or(crate::mmi_style::Level::Shindo(s));
                         let main = &layer.cities[e.region_main];
-                        // Bölge adı: il/eyalet (GeoNames admin1); yoksa
-                        // bölgenin en kalabalık şehri.
+                        // Region name: province/state (GeoNames admin1);
+                        // otherwise the most populous city of the region.
                         let region = if c.admin1.is_empty() {
                             main.name.clone()
                         } else {
@@ -2303,7 +2331,8 @@ impl SeismiraApp {
                 notes.push(Note {
                     t: e.t,
                     text,
-                    // Vurgu: bildirim seçimiyle aynı Shindo ölçütü.
+                    // Highlight: the same Shindo criterion as the notification
+                    // selection.
                     color: if badge.is_some_and(|(_, s)| s >= Shindo::S5Lower) {
                         Color32::from_rgb(0xFF, 0x9A, 0x6B)
                     } else {
@@ -2324,8 +2353,8 @@ impl SeismiraApp {
                     Lang::En => info.name_en.clone(),
                 };
                 let level = region_level(self.scale, mw, e.shindo, e.pgv);
-                // "En yüksek: şehir" yalnızca şehrin değeri bölgenin en
-                // yüksek değerine eşitse (bölge değeri ızgaradan gelir).
+                // "Highest: city" only if the city's value equals the maximum
+                // of the region (the region value comes from the grid).
                 let city = self
                     .cities
                     .as_ref()
@@ -2393,7 +2422,7 @@ impl SeismiraApp {
                 at: sim.quake.epicenter,
             });
         }
-        // Tsunami: uyarı (~3 dk) ve il başına ilk varış.
+        // Tsunami: warning (~3 min) and the first arrival per province.
         if let Some(ts) = self.tsunami.as_ref().filter(|_| self.show_tsunami) {
             use crate::tsunami::{Category, ISSUE_S};
             use seismira_core::tsunami::trigger::{Assessment, Reason};
@@ -2440,7 +2469,7 @@ impl SeismiraApp {
                                 at: sim.quake.epicenter,
                             });
                         }
-                        // Videodaki gibi yükseklik listesi: en yüksek 6 yer.
+                        // Height list as in the video: the 6 highest places.
                         let mut seen = std::collections::HashSet::new();
                         let mut tops: Vec<&crate::tsunami::CoastNote> = ts
                             .coast
@@ -2491,7 +2520,8 @@ impl SeismiraApp {
                 }
             }
         }
-        // Kırmızı kareler: her bölgede (tür başına) ilk karenin belirdiği an.
+        // Red squares: the moment the first square appears in each region (per
+        // kind).
         for kind in compute::GroundKind::ALL {
             if !self.ground_shown(kind) {
                 continue;
@@ -2507,8 +2537,8 @@ impl SeismiraApp {
                     (b.bounds[0] + b.bounds[2]) / 2.0,
                     (b.bounds[1] + b.bounds[3]) / 2.0,
                 );
-                // Bölge rasterında yoksa (ör. kıyı hücreleri): kutuya en
-                // yakın şehrin ili / eyaleti.
+                // If not in the region raster (e.g. coastal cells): the
+                // province / state of the city nearest the box.
                 let region = self
                     .regions
                     .as_ref()
@@ -2531,7 +2561,7 @@ impl SeismiraApp {
                             c.admin1.clone()
                         })
                     });
-                // Bölge başına (tür içinde) yalnızca ilk kare bildirilir.
+                // Only the first square per region (within a kind) is reported.
                 if !seen.insert(region.clone()) {
                     continue;
                 }
@@ -2558,7 +2588,7 @@ impl SeismiraApp {
                 });
             }
         }
-        notes.sort_by(|a, b| b.t.total_cmp(&a.t)); // en yenisi üstte
+        notes.sort_by(|a, b| b.t.total_cmp(&a.t)); // newest on top
         let mut focus = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             for n in &notes {
@@ -2580,7 +2610,7 @@ impl SeismiraApp {
                                     l.label(),
                                 );
                             }
-                            // Kalan genişlikte alt satıra geçsin.
+                            // Wrap to the next line in the remaining width.
                             ui.vertical(|ui| {
                                 ui.add(
                                     egui::Label::new(
@@ -2623,7 +2653,7 @@ impl eframe::App for SeismiraApp {
             .response
             .rect;
 
-        // Alt: zaman çizgisi, altında (kapatılabilir) eğitim uyarısı.
+        // Bottom: timeline, with the (closable) education notice below it.
         rects.bottom = egui::Panel::bottom("bottom")
             .resizable(false)
             .show(ui, |ui| {
@@ -2697,7 +2727,7 @@ impl eframe::App for SeismiraApp {
                         }
                         panel::Action::None => {}
                     }
-                    // Ctrl + Enter (macOS'ta ⌘ + Enter): Başlat.
+                    // Ctrl + Enter (⌘ + Enter on macOS): Start.
                     let start_key = ui.input_mut(|i| {
                         i.consume_shortcut(&egui::KeyboardShortcut::new(
                             egui::Modifiers::COMMAND,
@@ -2723,7 +2753,7 @@ impl eframe::App for SeismiraApp {
             .response
             .rect;
 
-        // Arka plan hesabının sonuçları (şehirler, kaba / ince ızgara).
+        // Results of the background computation (cities, coarse / fine grid).
         if let Some(job) = &self.job {
             let (msgs, done) = job.poll();
             for msg in msgs {
@@ -2732,8 +2762,8 @@ impl eframe::App for SeismiraApp {
                         if let Ok(layer) = &self.cities {
                             self.ranked = layer.rank_for_boxes(&results);
                             self.city_events = city_events(layer, &results);
-                            // Bölge verisi varsa Shindo bildirimleri bölge
-                            // özetinden gelir (JobMsg::Regions).
+                            // If there is region data, Shindo notifications
+                            // come from the region summary (JobMsg::Regions).
                             if self.regions.is_some() {
                                 self.city_events
                                     .retain(|e| matches!(e.kind, CityEventKind::PArrived));
@@ -2784,8 +2814,8 @@ impl eframe::App for SeismiraApp {
             }
             if done {
                 self.job = None;
-                // Geliştirme: `SEISMIRA_EXPORT=1` hesap bitince bir kez dışa
-                // aktarır (rapor denemesi).
+                // Development: `SEISMIRA_EXPORT=1` exports once when the
+                // computation ends (report trial).
                 if std::env::var("SEISMIRA_EXPORT").is_ok_and(|v| v == "1")
                     && !self.user.dev_exported
                 {
@@ -2796,7 +2826,8 @@ impl eframe::App for SeismiraApp {
             }
         }
 
-        // Simülasyon saati: duvar saatine göre ilerler; oynarken sürekli çizim.
+        // Simulation clock: advances with the wall clock; continuous redraw
+        // while playing.
         if let Some(end) = self.sim_end() {
             let dt = f64::from(ui.input(|i| i.stable_dt));
             self.clock.advance(dt, end);
@@ -2867,7 +2898,8 @@ impl eframe::App for SeismiraApp {
         crate::clip::frame(ui.ctx(), lang);
         crate::clip::self_test(ui.ctx());
         #[cfg(feature = "screenshot")]
-        // Arka plan hesabı (ızgara, bölgeler) bitmeden görüntü alınmasın.
+        // Do not take the picture before the background computation (grid,
+        // regions) ends.
         crate::devshot::tick(
             ui.ctx(),
             self.map.is_ready() && self.job.is_none() && !self.batch_busy(),
@@ -2916,28 +2948,31 @@ mod tests {
     #[test]
     fn bolge_gorseli_en_az_bir_saniye_kalir() {
         let at = |stage, since| Shown { stage, since };
-        // Sessizden uyarıya hemen geçilir (sessiz aşama beklemez).
+        // Quiet goes to the warning at once (the quiet phase does not wait).
         let s = advance_shown(at(0, 10.0), 3, true, 10.0, true);
         assert_eq!(s, at(1, 10.0));
-        // Uyarı 1 s dolmadan değişmez; dolunca sarsıntıya, sonra yatışmışa.
+        // The warning does not change before 1 s has passed; then shaking, then
+        // settled.
         assert_eq!(advance_shown(s, 3, true, 10.9, true), s);
         let s = advance_shown(s, 3, true, 11.0, true);
         assert_eq!(s, at(2, 11.0));
         assert_eq!(advance_shown(s, 3, true, 11.5, true), s);
         assert_eq!(advance_shown(s, 3, true, 12.1, true), at(3, 12.1));
-        // Uyarıdan hiç geçmeyen bölge doğrudan sarsıntıyı gösterir.
+        // A region that never goes through the warning shows shaking directly.
         assert_eq!(advance_shown(at(0, 0.0), 3, false, 5.0, true), at(2, 5.0));
-        // Gerçek durum uyarıysa uyarı gösterilir (atlanmaz).
+        // If the actual state is the warning, the warning is shown (not
+        // skipped).
         assert_eq!(advance_shown(at(0, 0.0), 1, false, 5.0, true), at(1, 5.0));
-        // Geri sarma ve duraklatılmışken: gerçek aşama hemen.
+        // Rewinding and paused: the actual phase at once.
         assert_eq!(advance_shown(at(3, 5.0), 1, true, 5.1, true), at(1, 5.1));
         assert_eq!(advance_shown(at(1, 5.0), 3, true, 5.1, false), at(3, 5.1));
-        // Aynı aşamada başlangıç anı korunur.
+        // Within the same phase the start time is kept.
         assert_eq!(advance_shown(at(2, 5.0), 2, true, 9.0, true), at(2, 5.0));
     }
 
-    /// Ekran görüntüsü: `cargo test -p seismira-app -- --ignored ekran`
-    /// Çıktı: target/screenshots/*.png. GPU gerektirdiği için CI'da çalışmaz.
+    /// Screenshot: `cargo test -p seismira-app -- --ignored screenshot`.
+    /// Output: target/screenshots/*.png. It needs a GPU, so it does not run in
+    /// CI.
     #[test]
     #[ignore]
     fn ekran_goruntusu() {
@@ -2968,8 +3003,8 @@ mod tests {
     }
 }
 
-/// Tahmini bina sayısı: 2 anlamlı basamağa yuvarlanır (≥ 100), binlik
-/// ayraçla ("12 000"). Yanlış kesinlik izlenimi vermemek için.
+/// Estimated number of buildings: rounded to 2 significant digits (≥ 100), with
+/// a thousands separator ("12 000"). To avoid an impression of false precision.
 fn fmt_count(lang: Lang, n: f64) -> String {
     let r = if n >= 100.0 {
         let mag = 10f64.powi(n.log10().floor() as i32 - 1);
@@ -2992,8 +3027,8 @@ fn fmt_count(lang: Lang, n: f64) -> String {
     out
 }
 
-/// Oran (0–1) → yüzde metni: %10 altı bir ondalık, üstü tam sayı; %0,1
-/// altı "<0,1".
+/// Fraction (0–1) → percentage text: one decimal below 10%, an integer above;
+/// "<0,1" below 0.1%.
 fn fmt_percent(lang: Lang, x: f64) -> String {
     let p = x * 100.0;
     if p < 0.05 {
@@ -3021,8 +3056,9 @@ mod damage_fmt_tests {
     }
 }
 
-/// Klavye kısayolları listesi (tuşlar her dilde aynı; açıklamalar çeviri
-/// dosyasında). macOS'ta Ctrl yerine ⌘ (egui `Modifiers::COMMAND`).
+/// List of keyboard shortcuts (the keys are the same in every language; the
+/// descriptions are in the translation file). On macOS ⌘ instead of Ctrl (egui
+/// `Modifiers::COMMAND`).
 fn shortcuts_ui(ui: &mut egui::Ui, lang: Lang) {
     let ctrl = if cfg!(target_os = "macos") {
         "⌘"

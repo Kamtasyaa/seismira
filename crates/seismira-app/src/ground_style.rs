@@ -1,23 +1,24 @@
-//! Zemin yenilmesi (sıvılaşma, heyelan) kareleri ve açıklaması (Bölüm 2.6,
-//! docs/arayuz.md "kırmızı kareler").
+//! Ground failure (liquefaction, landslide) squares and their legend (Section
+//! 2.6, docs/arayuz.md on red squares).
 //!
-//! Her riskli ~25 km'lik kutu içi boş, kalın kırmızı bir çerçeveyle
-//! gösterilir; altındaki şehir kutuları görünür kalır. İki tür aynı
-//! çerçeveyi kullanır, köşedeki harf ayırır (renk tek bilgi taşıyıcı değil,
-//! Bölüm 3). Çerçeve ≤ 1 Hz yumuşak yanıp söner; "Hareketi azalt"ta sabit.
+//! Each risky box of ~25 km is shown with a hollow, thick red frame; the city
+//! boxes beneath stay visible. Both kinds use the same frame and the letter in
+//! the corner tells them apart (colour is not the only carrier of information,
+//! Section 3). The frame blinks softly at ≤ 1 Hz; steady with "Reduce motion".
 
 use crate::i18n::Lang;
 use eframe::egui::{self, Color32, FontId, Painter, Rect, Stroke, StrokeKind, vec2};
 
-/// Çerçeve rengi.
+/// Frame colour.
 pub const RED: Color32 = Color32::from_rgb(0xFF, 0x1A, 0x1A);
-/// Çerçeve kalınlığı (piksel); altında koyu bir kontrast çizgisi var.
+/// Frame width (pixels); there is a dark contrast line beneath it.
 const WIDTH: f32 = 3.0;
-/// Bu kenarın (piksel) altındaki kareler noktaya dönüşmesin diye büyütülür.
+/// Squares with a side below this (pixels) are enlarged so that they do not
+/// turn into dots.
 const MIN_SIDE: f32 = 14.0;
 
-/// Yanıp sönmenin opaklığı (`wall`: duvar saati, s): %35–%100 arası
-/// kosinüs, 1 Hz; "Hareketi azalt"ta sabit.
+/// Opacity of the blinking (`wall`: wall clock, s): a cosine between 35% and
+/// 100%, 1 Hz; steady with "Reduce motion".
 pub fn pulse(wall: f64, reduce_motion: bool) -> f32 {
     if reduce_motion {
         1.0
@@ -26,10 +27,10 @@ pub fn pulse(wall: f64, reduce_motion: bool) -> f32 {
     }
 }
 
-/// Tam yanıp sönme (tsunami kıyıları; 2026-11-25 kullanıcı kararı:
-/// yumuşak geçiş yerine açık/kapalı): 1 Hz, periyodun ilk %60'ında tam
-/// görünür, kalanında kapalı (renk okunabilsin diye görünür kısım uzun).
-/// "Hareketi azalt"ta sabit. Dönen: (opaklık, bir sonraki geçişe kalan s).
+/// Full blinking (tsunami coasts; user decision 2026-11-25: on/off instead of a
+/// soft transition): 1 Hz, fully visible in the first 60% of the period and off
+/// for the rest (the visible part is long so that the colour can be read).
+/// Steady with "Reduce motion". Returns: (opacity, s until the next switch).
 pub fn blink(wall: f64, reduce_motion: bool) -> (f32, f64) {
     const ON: f64 = 0.6;
     if reduce_motion {
@@ -43,8 +44,9 @@ pub fn blink(wall: f64, reduce_motion: bool) -> (f32, f64) {
     }
 }
 
-/// Tek kare: `r` ekran dikdörtgeni, `alpha` opaklık, `letter` tür harfi,
-/// `right`: harf sağ üst köşede (aynı kutuda iki tür olunca çakışmasın).
+/// A single square: `r` screen rectangle, `alpha` opacity, `letter` letter of
+/// the kind, `right`: the letter is in the top right corner (so that two kinds
+/// in the same box do not overlap).
 pub fn draw_box(painter: &Painter, r: Rect, alpha: f32, letter: &str, right: bool) {
     let r = if r.width() < MIN_SIDE {
         Rect::from_center_size(r.center(), vec2(MIN_SIDE, MIN_SIDE))
@@ -66,7 +68,7 @@ pub fn draw_box(painter: &Painter, r: Rect, alpha: f32, letter: &str, right: boo
         Stroke::new(WIDTH, RED.gamma_multiply(alpha)),
         StrokeKind::Middle,
     );
-    // Harf: üst köşede, kırmızı zeminli küçük etiket.
+    // Letter: a small label with a red background in the top corner.
     if r.width() >= 2.0 * MIN_SIDE {
         let font = FontId::proportional(11.0);
         let galley = painter.layout_no_wrap(letter.to_owned(), font, Color32::WHITE);
@@ -82,15 +84,15 @@ pub fn draw_box(painter: &Painter, r: Rect, alpha: f32, letter: &str, right: boo
     }
 }
 
-/// Açıklama: Shindo açıklamasının üstünde, sağ altta. `kinds`: gösterilen
-/// türlerin (harf, ad) çiftleri.
+/// Legend: above the Shindo legend, at the bottom right. `kinds`: (letter,
+/// name) pairs of the kinds shown.
 pub fn draw_legend(ui: &egui::Ui, rect: Rect, lang: Lang, kinds: &[(String, String)]) {
     if kinds.is_empty() {
         return;
     }
     let painter = ui.painter_at(rect);
-    // Shindo açıklamasının yüksekliği (city_layer::draw_legend): kutu +
-    // başlık + model sınırı notu + kenar boşlukları.
+    // Height of the Shindo legend (city_layer::draw_legend): box + title +
+    // model limit note + margins.
     let below = 12.0 + crate::shindo_style::BOX_SIZE.y + 18.0 + 22.0 + 14.0;
     let font = FontId::proportional(12.0);
     let rows: Vec<String> = kinds
@@ -155,7 +157,7 @@ mod tests {
             let p = pulse(f64::from(k) * 0.013, false);
             assert!((0.349..=1.0).contains(&p), "{p}");
         }
-        // 1 Hz: bir saniye sonra aynı değer.
+        // 1 Hz: the same value one second later.
         assert!((pulse(0.3, false) - pulse(1.3, false)).abs() < 1e-5);
     }
 }

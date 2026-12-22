@@ -1,15 +1,15 @@
-//! İlk kullanım turu (2026-11-30, yol haritası "kısa ilk kullanım turu").
+//! First-use tour (2026-11-30, roadmap item "short first-use tour").
 //!
-//! İlk açılışta bir kez kendiliğinden çıkar (kayıtlı ayar `tour_done`),
-//! sonra Yardım → Kısa tur. Her adımda arayüzün ilgili bölümü sabit bir
-//! çerçeveyle vurgulanır (animasyon yok: "hareketi azalt"tan bağımsız,
-//! fazladan yeniden çizim gerektirmez) ve yanında açıklama kartı durur.
-//! Metinler çeviri dosyasında (`tour-*`).
+//! Appears by itself once, on the first launch (saved setting `tour_done`), and
+//! afterwards from Help → Short tour. In each step the relevant part of the
+//! interface is highlighted with a steady frame (no animation: independent of
+//! "Reduce motion" and needs no extra redraws), with an explanation card next
+//! to it. The texts are in the translation file (`tour-*`).
 
 use super::SeismiraApp;
 use eframe::egui::{self, Align2, Rect, Stroke, vec2};
 
-/// Vurgulanacak arayüz bölümü.
+/// Part of the interface to highlight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Target {
     Map,
@@ -19,7 +19,7 @@ pub(super) enum Target {
     Menu,
 }
 
-/// Adımlar: (çeviri anahtarı ön eki, hedef).
+/// Steps: (translation key prefix, target).
 pub(super) const STEPS: [(&str, Target); 6] = [
     ("tour-map", Target::Map),
     ("tour-settings", Target::Right),
@@ -29,7 +29,7 @@ pub(super) const STEPS: [(&str, Target); 6] = [
     ("tour-menus", Target::Menu),
 ];
 
-/// Bu karede çizilen ana bölümlerin dikdörtgenleri.
+/// Rectangles of the main parts drawn in this frame.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Rects {
     pub menu: Rect,
@@ -40,7 +40,7 @@ pub(super) struct Rects {
 }
 
 impl Rects {
-    /// Bölümler bu karede doldurulur.
+    /// The parts are filled in during this frame.
     pub fn empty() -> Self {
         Self {
             menu: Rect::NOTHING,
@@ -61,7 +61,7 @@ impl Rects {
     }
 }
 
-/// Kartın konumu: hedefin yanında, haritanın üstünde.
+/// Position of the card: next to the target, over the map.
 fn card_anchor(t: Target, r: &Rects) -> (Align2, egui::Pos2) {
     let gap = 16.0;
     match t {
@@ -86,12 +86,12 @@ fn card_anchor(t: Target, r: &Rects) -> (Align2, egui::Pos2) {
 }
 
 impl SeismiraApp {
-    /// Turu başlatır (Yardım menüsü ya da ilk açılış).
+    /// Starts the tour (Help menu or first launch).
     pub(super) fn tour_open(&mut self) {
         self.tour_step = Some(0);
     }
 
-    /// Tur açıksa vurgu çerçevesi ve açıklama kartı.
+    /// If the tour is open, the highlight frame and the explanation card.
     pub(super) fn tour_ui(&mut self, ctx: &egui::Context, rects: &Rects) {
         let Some(step) = self.tour_step else {
             return;
@@ -100,7 +100,8 @@ impl SeismiraApp {
         let (key, target) = STEPS[step];
         let lang = self.lang;
 
-        // Vurgu: hedefin hemen içinde kalın çerçeve (ön katmanda).
+        // Highlight: a thick frame just inside the target (in the foreground
+        // layer).
         let accent = ctx.global_style().visuals.selection.bg_fill;
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
@@ -174,7 +175,8 @@ mod tests {
     use super::*;
     use crate::i18n::Lang;
 
-    /// Her adımın başlığı ve metni iki dilde de çeviri dosyasında var.
+    /// The title and the text of each step are in the translation file in both
+    /// languages.
     #[test]
     fn tur_metinleri_var() {
         for lang in Lang::ALL {

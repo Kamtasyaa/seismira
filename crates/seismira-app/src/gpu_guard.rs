@@ -1,40 +1,40 @@
-//! Açılış bekçisi: varsayılan çizim arka ucu (Windows'ta DirectX 12 /
-//! Vulkan) açılışta çökerse, takılırsa ya da hata verirse uygulama
-//! kendiliğinden wgpu'nun OpenGL arka ucuyla yeniden açılır.
+//! Startup guard: if the default graphics backend (DirectX 12 / Vulkan on
+//! Windows) crashes, hangs or returns an error at startup, the application
+//! restarts itself with wgpu's OpenGL backend.
 //!
-//! Neden (2026-12-01): bir Windows dizüstünde (Intel UHD 620, 2020
-//! sürücüsü) çift tıklayınca uygulama açılmadı, `WGPU_BACKEND=gl` ile
-//! açıldı. Kullanıcı PowerShell istemiyor; çift tıklama çalışmalı.
+//! Why (2026-12-01): on a Windows laptop (Intel UHD 620, 2020 driver) the
+//! application did not open on a double-click but did with `WGPU_BACKEND=gl`.
+//! The user does not want PowerShell; a double-click must work.
 //!
-//! Düzen:
-//! - Bekçi (üst süreç): kendini alt süreç olarak başlatır, pencere
-//!   göstermez. Alt süreç birkaç kare çizince bir "tamam" dosyası yazar;
-//!   bekçi bunu görünce çıkar (alt süreç bağımsız sürer).
-//! - Alt süreç "tamam" demeden başarısız çıkarsa (çökme, `run_native`
-//!   hatası) ya da [`TIMEOUT`] içinde kare çizemezse (takılma), bekçi
-//!   GL'yi bu sürüm için hatırlar ([`FORCE_GL`]) ve uygulamayı GL ile
-//!   yeniden başlatır.
-//! - GL hatırlandıysa ya da `WGPU_BACKEND` elle verildiyse bekçi devreye
-//!   girmez. Yeni sürümde varsayılan arka uç yeniden denenir (dosyada
-//!   sürüm yazar).
+//! Design:
+//! - Guard (parent process): starts itself as a child process and shows no
+//!   window. Once the child has drawn a few frames it writes an "ok" file; when
+//!   the guard sees it, it exits (the child continues independently).
+//! - If the child exits with a failure before saying "ok" (crash, `run_native`
+//!   error) or cannot draw a frame within [`TIMEOUT`] (hang), the guard
+//!   remembers GL for this version ([`FORCE_GL`]) and restarts the application
+//!   with GL.
+//! - If GL is remembered or `WGPU_BACKEND` is set by hand, the guard does not
+//!   step in. In a new version the default backend is tried again (the file
+//!   contains the version).
 //!
-//! Varsayılan olarak yalnızca Windows'ta açık; başka sistemde denemek
-//! için `SEISMIRA_GPU_GUARD=1`. Kapatmak için `SEISMIRA_GPU_GUARD=0`.
-//! Sınama: `SEISMIRA_GPU_GUARD_TEST=crash|hang` GL dışı arka uçta ilk
-//! kareden önce çöker / takılır.
+//! Enabled by default only on Windows; to try it on another system
+//! `SEISMIRA_GPU_GUARD=1`. To disable it `SEISMIRA_GPU_GUARD=0`. Testing:
+//! `SEISMIRA_GPU_GUARD_TEST=crash|hang` crashes / hangs before the first frame
+//! on a non-GL backend.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-/// Alt süreç olduğunu bildiren ortam değişkeni ("tamam" dosyasının yolu).
+/// Environment variable that marks the child process (path of the "ok" file).
 const ENV_OK_FILE: &str = "SEISMIRA_GPU_OK_FILE";
-/// GL'nin hatırlandığı dosya (içinde uygulama sürümü).
+/// File in which GL is remembered (contains the application version).
 const FORCE_GL: &str = "gpu-gl.txt";
-/// Bu kadar kare çizilince arka uç sağlam sayılır.
+/// After this many frames the backend is considered sound.
 const OK_FRAMES: u32 = 5;
-/// Bu süre içinde kare çizilmezse alt süreç takılmış sayılır.
+/// If no frame is drawn within this time the child is considered hung.
 const TIMEOUT: Duration = Duration::from_secs(60);
 
 static FRAMES: AtomicU32 = AtomicU32::new(0);
@@ -51,7 +51,7 @@ fn enabled() -> bool {
     }
 }
 
-/// GL bu sürüm için hatırlandı mı?
+/// Is GL remembered for this version?
 fn gl_remembered(dir: &Path) -> bool {
     std::fs::read_to_string(dir.join(FORCE_GL)).is_ok_and(|v| v.trim() == env!("CARGO_PKG_VERSION"))
 }
@@ -61,15 +61,16 @@ fn remember_gl(dir: &Path) {
     let _ = std::fs::write(dir.join(FORCE_GL), env!("CARGO_PKG_VERSION"));
 }
 
-/// Açılış kararı. `main`, log başlamadan ÖNCE çağırır (bekçi log dosyasına
-/// dokunmasın; alt sürecin log'u olağan `seismira.log` olur).
+/// Startup decision. `main` calls it BEFORE logging starts (the guard must not
+/// touch the log file; the child's log is the usual `seismira.log`).
 pub enum Start {
-    /// Bu süreç uygulamayı açar; `force_gl` ise yalnızca GL arka ucu.
+    /// This process opens the application; with `force_gl` only the GL backend.
     Run {
         force_gl: bool,
         note: Option<String>,
     },
-    /// Bu süreç bekçiydi; işi bitti, verilen kodla çıkmalı.
+    /// This process was the guard; its work is done and it must exit with the
+    /// given code.
     Exit(i32),
 }
 
@@ -111,8 +112,8 @@ pub fn start() -> Start {
     };
     match watch(&dir) {
         Ok(code) => Start::Exit(code),
-        // Bekçi kendisi çalışamadıysa (ör. alt süreç başlatılamadı)
-        // uygulamayı bu süreçte olağan biçimde aç.
+        // If the guard itself could not run (e.g. the child process could not
+        // be started), open the application normally in this process.
         Err(e) => Start::Run {
             force_gl: false,
             note: Some(format!("açılış bekçisi çalışmadı: {e}")),
@@ -120,7 +121,7 @@ pub fn start() -> Start {
     }
 }
 
-/// Bekçi döngüsü. Dönen değer bekçinin çıkış kodu.
+/// Guard loop. The return value is the guard's exit code.
 fn watch(dir: &Path) -> std::io::Result<i32> {
     std::fs::create_dir_all(dir)?;
     let ok_file = dir.join(format!("gpu-ok-{}.txt", std::process::id()));
@@ -136,10 +137,10 @@ fn watch(dir: &Path) -> std::io::Result<i32> {
     let failure = loop {
         if ok_file.exists() {
             let _ = std::fs::remove_file(&ok_file);
-            return Ok(0); // sağlam; alt süreç bağımsız sürer
+            return Ok(0); // sound; the child continues independently
         }
         match child.try_wait()? {
-            Some(status) if status.success() => return Ok(0), // kapatıldı
+            Some(status) if status.success() => return Ok(0), // closed
             Some(status) => break format!("alt süreç başarısız çıktı: {status}"),
             None if t0.elapsed() > TIMEOUT => {
                 let _ = child.kill();
@@ -149,14 +150,15 @@ fn watch(dir: &Path) -> std::io::Result<i32> {
             None => std::thread::sleep(Duration::from_millis(100)),
         }
     };
-    // Alt süreç "tamam" dosyasını tam bu arada yazmış olabilir.
+    // The child may have written the "ok" file just now.
     if ok_file.exists() {
         let _ = std::fs::remove_file(&ok_file);
         return Ok(1);
     }
     remember_gl(dir);
-    // Bekçinin kararı alt sürecin log'una düşsün: GL açılışı önce eski
-    // log'u `seismira-onceki.log` yapar; not ayrı dosyada kalır.
+    // The guard's decision should reach the child's log: the GL start first
+    // renames the old log to `seismira-onceki.log`; the note stays in a
+    // separate file.
     let _ = std::fs::write(
         dir.join("gpu-gecis.txt"),
         format!("varsayılan arka uç başarısız ({failure}); GL ile yeniden açıldı\n"),
@@ -169,21 +171,22 @@ fn watch(dir: &Path) -> std::io::Result<i32> {
     Ok(0)
 }
 
-/// Windows: bekçinin penceresi yok; alt sürecin penceresi Explorer'ın
-/// arkasında ya da yalnızca görev çubuğunda yanıp sönerek açılmasın diye
-/// öne geçme izni devredilir (ön plan kilidi kuralları, Microsoft Learn
+/// Windows: the guard has no window; the permission to come to the foreground
+/// is passed on so that the child's window does not open behind Explorer or
+/// only flashing in the taskbar (foreground lock rules, Microsoft Learn
 /// "AllowSetForegroundWindow").
 fn allow_foreground() {
     #[cfg(windows)]
     #[allow(unsafe_code)]
-    // SAFETY: yalnızca bir izin bayrağı; bellek erişimi yok.
+    // SAFETY: only a permission flag; no memory access.
     unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
         let _ = AllowSetForegroundWindow(ASFW_ANY);
     }
 }
 
-/// Bekçinin bıraktığı geçiş notu (varsa) log'a yazılır ve silinir.
+/// The handover note left by the guard (if any) is written to the log and
+/// deleted.
 pub fn log_switch_note() {
     if let Some(p) = state_dir().map(|d| d.join("gpu-gecis.txt"))
         && let Ok(s) = std::fs::read_to_string(&p)
@@ -193,8 +196,9 @@ pub fn log_switch_note() {
     }
 }
 
-/// Her karenin başında çağrılır. Yeterli kare çizilince bekçiye "tamam"
-/// der. O ana dek yeniden çizim ister (boşta kalan arayüz kare üretmez).
+/// Called at the start of each frame. Once enough frames are drawn it says "ok"
+/// to the guard. Until then it requests redraws (an idle interface produces no
+/// frames).
 pub fn frame(ctx: &eframe::egui::Context) {
     let n = FRAMES.load(Ordering::Relaxed);
     if n > OK_FRAMES {
@@ -211,8 +215,8 @@ pub fn frame(ctx: &eframe::egui::Context) {
     }
 }
 
-/// `SEISMIRA_GPU_GUARD_TEST`: bekçiyi Linux'ta sınamak için yapay hata
-/// (yalnızca GL dışı arka uçta; GL ile yeniden açılış sağlam kalır).
+/// `SEISMIRA_GPU_GUARD_TEST`: artificial failure for testing the guard on Linux
+/// (only on a non-GL backend; the restart with GL stays sound).
 fn test_failure() {
     let gl = std::env::var("WGPU_BACKEND").is_ok_and(|v| v.contains("gl"))
         || state_dir().as_deref().is_some_and(gl_remembered);

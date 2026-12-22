@@ -1,14 +1,17 @@
-//! Türkiye ilçeleri (geoBoundaries gbOpen TUR ADM2, kaynağı OpenStreetMap,
-//! ODbL 1.0) → ikinci düzey bölge dosyaları (`districts_tr.sras` / `.sreg` /
-//! `.sout`; il dosyalarıyla aynı biçim ve ızgara, [`crate::regions::build`]).
+//! Districts of Türkiye (geoBoundaries gbOpen TUR ADM2, source OpenStreetMap,
+//! ODbL 1.0) → second-level region files (`districts_tr.sras` / `.sreg` /
+//! `.sout`; the same format and grid as the province files,
+//! [`crate::regions::build`]).
 //!
-//! İlçenin bağlı olduğu il: ilçenin içinde bir noktanın il rasterındaki
-//! (`admin1.sras`) kimliği; `.sreg`'de `iso` alanına ilin ISO 3166-2 kodu
-//! (ör. "TR-41") yazılır, ad alanlarına ilçe adı. Nokta: en büyük dış
-//! halkanın alan ağırlık merkezi; halkanın içinde değilse kutusunda
-//! 24 × 24 örnek ızgaranın halka içindeki ilk noktası. Nokta il rasterında
-//! denize düşerse (kıyı / ada ilçeleri) köşelerde en sık görülen il; o da
-//! yoksa (Natural Earth'te olmayan adalar) ~20 km içinde en yakın il hücresi.
+//! Province of a district: the id of a point inside the district in the
+//! province raster (`admin1.sras`); in `.sreg` the ISO 3166-2 code of the
+//! province (e.g. "TR-41") goes into the `iso` field and the district name into
+//! the name fields. The point: area centroid of the largest outer ring; if it
+//! is not inside the ring, the first point inside the ring of a 24 × 24 sample
+//! grid over its box. If the point falls in the sea in the province raster
+//! (coastal / island districts), the province seen most often at the vertices;
+//! failing that too (islands missing from Natural Earth), the nearest province
+//! cell within ~20 km.
 
 use crate::regions::{Feature, LonLatRing, build};
 use anyhow::{Context, Result, bail};
@@ -29,8 +32,8 @@ fn ring(v: &serde_json::Value) -> Result<Vec<(f64, f64)>> {
         .collect()
 }
 
-/// GeoJSON Polygon / MultiPolygon → (delik mi, köşeler). GeoJSON'da her
-/// çokgenin ilk halkası dış, sonrakiler delik.
+/// GeoJSON Polygon / MultiPolygon → (is it a hole, vertices). In GeoJSON the
+/// first ring of each polygon is the outer one, the following ones are holes.
 fn rings(geom: &serde_json::Value) -> Result<Vec<LonLatRing>> {
     let polys: Vec<&serde_json::Value> = match geom["type"].as_str() {
         Some("Polygon") => vec![&geom["coordinates"]],
@@ -64,7 +67,7 @@ fn inside(pts: &[(f64, f64)], (x, y): (f64, f64)) -> bool {
     c
 }
 
-/// Halkanın içinde bir nokta (modül belgesindeki kural).
+/// A point inside the ring (the rule in the module documentation).
 fn interior_point(pts: &[(f64, f64)]) -> Option<(f64, f64)> {
     let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
     for w in pts.windows(2) {
@@ -124,7 +127,8 @@ pub fn run(
             .as_str()
             .context("shapeName")?
             .trim();
-        // Kaynakta İngilizce gelen ad (OSM name:en): resmi Türkçe adı.
+        // A name that comes in English in the source (OSM name:en): its
+        // official Turkish name.
         let name = match raw {
             "Prince Islands" => "Adalar",
             n => n,
@@ -141,8 +145,9 @@ pub fn run(
             .transpose()?
             .unwrap_or(0);
         if pid == 0 {
-            // Kıyı / ada ilçesi: iç nokta il rasterında denize düşebilir
-            // (Adalar, Kuşadası). Tüm köşelerde en sık görülen il.
+            // Coastal / island district: the inner point may fall in the sea in
+            // the province raster (Adalar, Kuşadası). The province seen most
+            // often at all vertices.
             let mut votes = std::collections::HashMap::<u16, usize>::new();
             for (_, pts) in &rings {
                 for &(lon, lat) in pts {
@@ -160,8 +165,9 @@ pub fn run(
         if pid == 0
             && let Some((lon, lat)) = interior_point(&largest.1)
         {
-            // Hiçbir köşesi il çokgeninde değil (Natural Earth'te olmayan
-            // adalar: Adalar): ~20 km'ye kadar en yakın il hücresi.
+            // None of its vertices is in a province polygon (islands missing
+            // from Natural Earth: Adalar): the nearest province cell up to ~20
+            // km.
             let cell = provinces.grid().cell;
             'search: for r in 1..=22i32 {
                 for dy in -r..=r {
@@ -200,7 +206,8 @@ pub fn run(
             rings,
         });
     }
-    // Ad sırası: aynı girdiyle aynı kimlikler (kaynak sırası değişebilir).
+    // Order by name: the same ids for the same input (the source order may
+    // change).
     feats.sort_by(|a, b| (&a.info.iso, &a.info.name_tr).cmp(&(&b.info.iso, &b.info.name_tr)));
     println!(
         "{} ilçe; ili bulunamayan {}: {:?}",
@@ -217,7 +224,8 @@ mod tests {
 
     #[test]
     fn ic_nokta() {
-        // İçbükey "U": ağırlık merkezi boşlukta kalır, örnek ızgara içeride bulur.
+        // Concave "U": the centroid falls in the gap, the sample grid finds a
+        // point inside.
         let u = [
             (0.0, 0.0),
             (3.0, 0.0),

@@ -1,34 +1,39 @@
-//! `gem` komutu: GEM küresel bina stoku özetleri + yapısal zafiyet
-//! fonksiyonları → `.svul` (Faz 9; docs/bilim.md 7.8, docs/veri.md).
+//! `gem` command: GEM global building stock summaries + structural
+//! vulnerability functions → `.svul` (Phase 9; docs/bilim.md 7.8,
+//! docs/veri.md).
 //!
-//! Girdi: `scripts/fetch_gem.py` ile indirilen sabitlenmiş klasör
+//! Input: the pinned folder downloaded with `scripts/fetch_gem.py`
 //! (`exposure/World/summaries/Exposure_Summary_Adm1_Taxonomy.csv`,
 //! `exposure/World/summaries/Vulnerability_mapping_country.csv`,
-//! `vulnerability/<bölge>/<ülke>/vulnerability_structural.xml`) ve bölge
-//! kimliği rasterı (`data/regions/admin1.sras` + `.sreg`).
+//! `vulnerability/<region>/<country>/vulnerability_structural.xml`) and the
+//! region identity raster (`data/regions/admin1.sras` + `.sreg`).
 //!
-//! - Stok satırları (Adm1 × bina sınıfı × yerleşim türü) toplanır; yerleşim
-//!   türleri (TOTAL/URBAN/RURAL...) çakışmaz (ülke Adm1 özetleriyle aynı
-//!   toplamı verdiği Çin ve ABD'de denetlendi, 2026-11-23).
-//! - Ağırlık: `BLDG_REPL_COST_USD` (yapısal + yapısal olmayan yeniden yapım
-//!   değeri). Yapısal pay (`COST_STRUCTURAL_USD`) yalnızca ABD ve
-//!   topraklarında dolu; tutarlılık için her yerde toplam değer kullanılır.
-//!   Çıktı bir ORAN olduğundan yalnızca sınıflar arası göreli ağırlık önemli
-//!   (VARSAYIM: yapısal pay sınıftan sınıfa çok değişmez; ABD'de 0,10–0,61).
-//! - Bölge eşlemesi sırasıyla: (1) ISO 3166-2 kodu (Natural Earth aynı kodu
-//!   birden çok bölgeye verdiyse önce ada göre, sonra yerleşim hücresi
-//!   oranında), (2) kod değişiklikleri tablosu [`ALIASES`], (3) aynı ülkede
-//!   ad (büyük/küçük harf, aksan ve noktalama yok sayılır), (4) kalanlar
-//!   ülkenin hiç stok almamış bölgelerine (hepsi almışsa tüm bölgelerine)
-//!   yerleşim hücresi oranında dağıtılır.
-//! - Sınıf → zafiyet fonksiyonu: ülke eşleme tablosu (aynı satır birden çok
-//!   kez yazılmışsa ağırlıklar toplanıp 1'e ölçeklenir). ABD, Kanada ve
-//!   ABD topraklarında eşleme yok; `TAXONOMY_HAZUS` doğrudan fonksiyon
-//!   adıdır. Hazus RES3A–F alt sınıflarının fonksiyonu yoksa RES3 kullanılır.
-//! - Bina eğrisi: ülke klasöründe `vulnerability_nonstructural.xml` varsa
-//!   her sınıf için LR = s·yapısal + (1 − s)·yapısal olmayan ([`combine`],
-//!   s: [`StructuralShare`]); yoksa yalnızca yapısal.
-//! - Aynı içerikli fonksiyonlar (ülkeler arası) tek kayda indirilir.
+//! - The stock rows (Adm1 × building class × settlement type) are summed; the
+//!   settlement types (TOTAL/URBAN/RURAL...) do not overlap (checked in China
+//!   and the USA, where they give the same total as the country Adm1 summaries,
+//!   2026-11-23).
+//! - Weight: `BLDG_REPL_COST_USD` (structural + non-structural replacement
+//!   cost). The structural share (`COST_STRUCTURAL_USD`) is filled in only for
+//!   the USA and its territories; for consistency the total value is used
+//!   everywhere. Since the output is a RATIO, only the relative weight between
+//!   classes matters (ASSUMPTION: the structural share does not vary much from
+//!   class to class; 0.10–0.61 in the USA).
+//! - Region matching, in order: (1) ISO 3166-2 code (if Natural Earth gives the
+//!   same code to several regions, first by name, then in proportion to
+//!   built-up cells), (2) the table of code changes [`ALIASES`], (3) the name
+//!   within the same country (case, accents and punctuation ignored), (4) the
+//!   rest is distributed in proportion to built-up cells over the regions of
+//!   the country that received no stock (over all its regions if all did).
+//! - Class → vulnerability function: the country mapping table (if the same row
+//!   is written several times the weights are summed and scaled to 1). There is
+//!   no mapping for the USA, Canada and the US territories; `TAXONOMY_HAZUS` is
+//!   directly the function name. If the Hazus RES3A–F subclasses have no
+//!   function, RES3 is used.
+//! - Building curve: if `vulnerability_nonstructural.xml` exists in the country
+//!   folder, for each class LR = s·structural + (1 − s)·non-structural
+//!   ([`combine`], s: [`StructuralShare`]); otherwise structural only.
+//! - Functions with the same content (across countries) are reduced to a single
+//!   record.
 
 use anyhow::{Context, Result, bail};
 use seismira_core::exposure::FragImt;
@@ -39,8 +44,9 @@ use std::path::{Path, PathBuf};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
-/// GEM Adm1 kodu → Natural Earth kodu (+ aynı kodlu bölgeler arasında ad).
-/// Natural Earth'ün eski ya da farklı ISO 3166-2 kodları; .sreg'den bakıldı.
+/// GEM Adm1 code → Natural Earth code (+ the name among regions with the same
+/// code). Old or different ISO 3166-2 codes in Natural Earth; looked up in the
+/// .sreg.
 const ALIASES: &[(&str, &str, Option<&str>)] = &[
     ("MX-CMX", "MX-DIF", None),
     ("CO-DC", "CO-CUN", Some("Bogotá")),
@@ -53,7 +59,8 @@ const ALIASES: &[(&str, &str, Option<&str>)] = &[
     ("TW-NWT", "TW-TPQ", None),
 ];
 
-/// Ülke adı (GEM `NAME_0`) → zafiyet klasörü adı, adlar farklıysa.
+/// Country name (GEM `NAME_0`) → name of the vulnerability folder, if the names
+/// differ.
 const FOLDER_ALIASES: &[(&str, &str)] = &[
     ("CPV", "Cape_Verde"),
     ("CIV", "Ivory_Coast"),
@@ -61,7 +68,7 @@ const FOLDER_ALIASES: &[(&str, &str)] = &[
     ("TUR", "Turkey"),
 ];
 
-/// Karşılaştırma için ad: küçük harf, aksansız, yalnızca harf ve rakam.
+/// Name for comparison: lower case, without accents, only letters and digits.
 fn norm(s: &str) -> String {
     s.nfkd()
         .filter(|c| !is_combining_mark(*c) && c.is_alphanumeric())
@@ -75,7 +82,7 @@ fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<(&'a str, &'a str)
     Some((&s[a..b], &s[b + close.len()..]))
 }
 
-/// NRML 0.5 `vulnerabilityModel` (yalnızca kimlik, IMT, IML, ortalama LR).
+/// NRML 0.5 `vulnerabilityModel` (only id, IMT, IML, mean LR).
 pub fn read_vulnerability(xml: &str) -> Result<Vec<VulnFunction>> {
     let mut out = Vec::new();
     let mut rest = xml;
@@ -111,12 +118,13 @@ pub fn read_vulnerability(xml: &str) -> Result<Vec<VulnFunction>> {
     Ok(out)
 }
 
-/// Yeniden yapım değerinde yapısal bileşenlerin payı, kullanım türüne göre.
+/// Share of the structural components in the replacement cost, by occupancy
+/// type.
 ///
-/// Kaynak: GEM stok özetinde `COST_STRUCTURAL_USD` yalnızca ABD ve
-/// topraklarında dolu (Hazus maliyet ayrımı); diğer ülkeler için bu
-/// kullanım ortalamaları VEKİL olarak alınır (VARSAYIM; ABD'de sınıflar
-/// arasında 0,14–0,24, docs/bilim.md 7.8).
+/// Source: in the GEM stock summary `COST_STRUCTURAL_USD` is filled in only for
+/// the USA and its territories (Hazus cost split); for other countries these
+/// occupancy means are taken as a PROXY (ASSUMPTION; 0.14–0.24 between classes
+/// in the USA, docs/bilim.md 7.8).
 struct StructuralShare {
     res: f64,
     com: f64,
@@ -156,7 +164,8 @@ impl StructuralShare {
         })
     }
 
-    /// Fonksiyon adının son parçası kullanım türüdür ("…/RES", "…/COM4").
+    /// The last part of the function name is the occupancy type ("…/RES",
+    /// "…/COM4").
     fn of(&self, name: &str) -> f64 {
         let occ = name.rsplit('/').next().unwrap_or("");
         if occ.starts_with("RES") {
@@ -169,12 +178,12 @@ impl StructuralShare {
     }
 }
 
-/// Bina (yapısal + yapısal olmayan) kayıp oranı eğrisi:
-/// LR = s·LR_yapısal + (1 − s)·LR_yapısal olmayan, iki eğrinin düğüm
-/// birleşiminde (her eğri OpenQuake kuralıyla değerlendirilir). Düğümler
-/// arasında doğrusal olduğundan kesin; tek fark, bir eğrinin ilk düğümünün
-/// altındaki sıfırdan sıçramanın komşu düğümler arasında rampaya dönmesi
-/// (ilk düğümde LR ~1e-8, ihmal edilebilir).
+/// Building (structural + non-structural) loss ratio curve: LR =
+/// s·LR_structural + (1 − s)·LR_non-structural, at the union of the nodes of
+/// the two curves (each curve is evaluated with the OpenQuake rule). Exact,
+/// because it is linear between nodes; the only difference is that the jump
+/// from zero below the first node of a curve becomes a ramp between the
+/// neighbouring nodes (LR at the first node is ~1e-8, negligible).
 fn combine(s_fn: &VulnFunction, ns_fn: &VulnFunction, share: f64) -> VulnFunction {
     let mut iml: Vec<f32> = s_fn.iml.iter().chain(&ns_fn.iml).copied().collect();
     iml.sort_by(f32::total_cmp);
@@ -194,7 +203,7 @@ fn combine(s_fn: &VulnFunction, ns_fn: &VulnFunction, share: f64) -> VulnFunctio
     }
 }
 
-/// Fonksiyon içeriği anahtarı (tekilleştirme için).
+/// Key of the function content (for deduplication).
 fn content_key(f: &VulnFunction) -> (u8, Vec<u32>) {
     let bits = f
         .iml
@@ -237,8 +246,8 @@ impl<'a> Regions<'a> {
         f64::from(self.built.get(&id).copied().unwrap_or(0))
     }
 
-    /// Bölgeler arasında yerleşim hücresi oranında paylar (hiç yerleşim yoksa
-    /// eşit).
+    /// Shares between regions in proportion to built-up cells (equal if there
+    /// are none).
     fn shares(&self, ids: &[u16]) -> Vec<(u16, f64)> {
         let total: f64 = ids.iter().map(|&i| self.built(i)).sum();
         ids.iter()
@@ -253,7 +262,8 @@ impl<'a> Regions<'a> {
             .collect()
     }
 
-    /// Aday kümesini ada göre daraltır (eşleşen yoksa küme aynen kalır).
+    /// Narrows the candidate set by name (if none matches the set stays as it
+    /// is).
     fn by_name(&self, ids: &[u16], name: &str) -> Vec<u16> {
         let n = norm(name);
         let hit: Vec<u16> = ids
@@ -264,7 +274,8 @@ impl<'a> Regions<'a> {
         if hit.is_empty() { ids.to_vec() } else { hit }
     }
 
-    /// GEM Adm1 birimi → bölge payları; `None`: eşlenemedi (havuza).
+    /// GEM Adm1 unit → region shares; `None`: could not be matched (goes to the
+    /// pool).
     fn resolve(&self, id1: &str, name1: &str) -> Option<Vec<(u16, f64)>> {
         if let Some(ids) = self.by_iso.get(id1) {
             return Some(self.shares(&self.by_name(ids, name1)));
@@ -294,7 +305,7 @@ fn country_code(id1: &str) -> Option<[u8; 2]> {
     (p.len() == 2).then(|| [p[0], p[1]])
 }
 
-/// Bölge stoku birikimi: bölge → (fonksiyon → (değer, bina)).
+/// Accumulation of the region stock: region → (function → (value, buildings)).
 type Stock = BTreeMap<u16, HashMap<u16, (f64, f64)>>;
 
 fn add(stock: &mut Stock, shares: &[(u16, f64)], funcs: &[(u16, f64)], cost: f64, n: f64) {
@@ -323,7 +334,7 @@ pub fn run(gem: &Path, regions: &Path, output: &Path) -> Result<()> {
     );
     let (mut ns_combined, mut ns_missing) = (0usize, 0usize);
 
-    // Zafiyet klasörleri: normalize ad → yol.
+    // Vulnerability folders: normalized name → path.
     let mut folders: HashMap<String, PathBuf> = HashMap::new();
     for region in std::fs::read_dir(gem.join("vulnerability"))? {
         let region = region?.path();
@@ -338,7 +349,7 @@ pub fn run(gem: &Path, regions: &Path, output: &Path) -> Result<()> {
         }
     }
 
-    // Ülke sınıf eşlemesi: (ID_0, sınıf) → [(fonksiyon adı, ağırlık)].
+    // Country class mapping: (ID_0, class) → [(function name, weight)].
     let mut mapping: HashMap<(String, String), Vec<(String, f64)>> = HashMap::new();
     let mut rdr = csv::Reader::from_path(summaries.join("Vulnerability_mapping_country.csv"))?;
     let h = rdr.headers()?.clone();
@@ -371,11 +382,12 @@ pub fn run(gem: &Path, regions: &Path, output: &Path) -> Result<()> {
 
     let mut functions: Vec<VulnFunction> = Vec::new();
     let mut by_content: HashMap<(u8, Vec<u32>), u16> = HashMap::new();
-    // ID_0 → (fonksiyon adı → genel sıra); ilk karşılaşmada okunur.
+    // ID_0 → (function name → global index); read when first encountered.
     let mut country_funcs: HashMap<String, HashMap<String, u16>> = HashMap::new();
 
     let mut stock: Stock = BTreeMap::new();
-    // Eşlenemeyen birimler: ülke kodu → (fonksiyon → (değer, bina)).
+    // Units that could not be matched: country code → (function → (value,
+    // buildings)).
     let mut pools: BTreeMap<[u8; 2], HashMap<u16, (f64, f64)>> = BTreeMap::new();
     let mut pooled_units: BTreeMap<[u8; 2], std::collections::BTreeSet<String>> = BTreeMap::new();
     let (mut total, mut unmapped, mut lost) = (0.0f64, 0.0f64, 0.0f64);
@@ -494,7 +506,8 @@ pub fn run(gem: &Path, regions: &Path, output: &Path) -> Result<()> {
         }
     }
 
-    // Havuzlar: ülkenin stok almamış bölgelerine (yoksa tümüne).
+    // Pools: to the regions of the country that received no stock (otherwise to
+    // all).
     let mut pooled = 0.0;
     for (cc, pool) in &pools {
         let all = &reg.by_country[cc];

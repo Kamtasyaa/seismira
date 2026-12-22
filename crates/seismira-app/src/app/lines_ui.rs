@@ -1,36 +1,37 @@
-//! Harita altlığı: ana yollar (numara levhalarıyla) ve demiryolları
-//! ([`seismira_core::lines`]; Türkiye, OpenStreetMap, ODbL; ayrı dosya
+//! Base map: main roads (with number shields) and railways
+//! ([`seismira_core::lines`]; Türkiye, OpenStreetMap, ODbL; separate file
 //! `data/lines/tr.slin`).
 //!
-//! Yalnızca yakından çizilir (görünen genişlik: otoyol, devlet yolu ve
-//! demiryolu ≤ [`MAX_VIEW_DEG`], ana yol ≤ [`PRIMARY_VIEW_DEG`]); numara
-//! levhaları daha da yakından. Levhalar çizgi boyunca ~[`SHIELD_GAP`] point
-//! aralıkla, birbirinin üstüne binmeyecek şekilde (önce otoyollar). Renk tek
-//! bilgi taşıyıcı değil: demiryolu kesikli (travers), yollar kalınlıkla
-//! ayrılır, levhada numara yazar. Görünüm → "Demiryolları".
+//! Drawn only at close range (visible width: motorways, state roads and
+//! railways ≤ [`MAX_VIEW_DEG`], primary roads ≤ [`PRIMARY_VIEW_DEG`]); number
+//! shields only at even closer range. Shields are placed along the line
+//! ~[`SHIELD_GAP`] points apart without overlapping (motorways first). Colour
+//! is not the only carrier of information: railways are dashed (sleepers),
+//! roads differ in width, and the shield shows the number. View → "Railways".
 //!
-//! 2026-11-30 kullanıcı kararı: yollar ve numara levhaları KAPALI ("fazla
-//! harita uygulamasına benzemeye başladı"); yalnızca demiryolları çizilir.
-//! Kod ve veri duruyor: [`SHOW_ROADS`] ile geri açılır.
+//! User decision 2026-11-30: roads and number shields are OFF ("fazla harita
+//! uygulamasına benzemeye başladı", it started to look too much like a map
+//! application); only railways are drawn. The code and the data remain:
+//! [`SHOW_ROADS`] turns them back on.
 
 use super::SeismiraApp;
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke};
 use seismira_core::lines::{Kind, Line};
 
-/// Yollar ve numara levhaları çizilsin mi (kullanıcı kararıyla kapalı).
+/// Are roads and number shields drawn (off by user decision).
 const SHOW_ROADS: bool = false;
-/// Otoyol, devlet yolu ve demiryolları bu genişlikten (derece) itibaren.
+/// Motorways, state roads and railways from this width (degrees) onwards.
 const MAX_VIEW_DEG: f64 = 12.0;
-/// Ana yollar.
+/// Primary roads.
 const PRIMARY_VIEW_DEG: f64 = 6.0;
-/// Otoyol / devlet yolu levhaları.
+/// Motorway / state road shields.
 const SHIELD_VIEW_DEG: f64 = 6.0;
-/// Ana yol levhaları.
+/// Primary road shields.
 const PRIMARY_SHIELD_VIEW_DEG: f64 = 3.0;
-/// Aynı çizgi üzerindeki levhalar arası en az ekran uzunluğu (point).
+/// Minimum screen length between shields on the same line (points).
 const SHIELD_GAP: f32 = 260.0;
 
-/// `data/lines/tr.slin`'i okur (~0,8 MB; açılışta).
+/// Reads `data/lines/tr.slin` (~0.8 MB; at startup).
 pub fn load(path: &std::path::Path) -> Result<Vec<Line>, String> {
     let f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     seismira_core::lines::read(&mut std::io::BufReader::new(f))
@@ -43,8 +44,9 @@ struct Style {
 }
 
 fn style(kind: Kind, dark: bool) -> Style {
-    // Sönük (kullanıcı 2026-11-30: "yollar ÇOK belirgin"): yarı saydam,
-    // ince; altlık haritanın önüne geçmesin, levhalar okunur kalsın.
+    // Faint (user 2026-11-30: "yollar ÇOK belirgin", the roads are MUCH too
+    // prominent): semi-transparent and thin; the base map must not get in front
+    // of the map, the shields must stay readable.
     let a = |r: u8, g: u8, b: u8, alpha: u8| {
         if dark {
             Color32::from_rgba_unmultiplied(r, g, b, alpha)
@@ -80,7 +82,7 @@ fn style(kind: Kind, dark: bool) -> Style {
     }
 }
 
-/// Levha rengi: otoyol (O-) ve E yolları yeşil, devlet yolu (D-) mavi.
+/// Shield colour: motorways (O-) and E roads green, state roads (D-) blue.
 fn shield_color(text: &str) -> Color32 {
     match text.chars().next() {
         Some('O' | 'E') => Color32::from_rgb(0, 112, 60),
@@ -96,7 +98,8 @@ fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
 }
 
 impl SeismiraApp {
-    /// Altlık çizgileri ve levhalar; fare üstündeki çizginin etiketi döner.
+    /// Base map lines and shields; returns the label of the line under the
+    /// mouse.
     pub(super) fn draw_base_lines(&self, ui: &egui::Ui, rect: Rect) -> Option<(String, Pos2)> {
         let lines = self.base_lines.as_ref()?;
         if !self.show_lines {
@@ -124,7 +127,8 @@ impl SeismiraApp {
                 && l.bbox[3] >= s
                 && l.bbox[1] <= n
         };
-        // Ekran noktaları: 1,5 point'ten yakın ardışık köşeler atlanır.
+        // Screen points: consecutive vertices closer than 1.5 points are
+        // skipped.
         let screen = |l: &Line| -> Vec<Pos2> {
             let mut pts: Vec<Pos2> = Vec::with_capacity(l.pts.len());
             for p in &l.pts {
@@ -148,7 +152,7 @@ impl SeismiraApp {
         } else {
             Color32::from_white_alpha(120)
         };
-        // Sıra: ana yol, devlet yolu, otoyol (üstte), sonra demiryolu.
+        // Order: primary road, state road, motorway (on top), then railway.
         let mut order: Vec<&Line> = lines.iter().filter(visible).collect();
         order.sort_by_key(|l| match l.kind {
             Kind::Primary => 0,
@@ -172,7 +176,7 @@ impl SeismiraApp {
                     pts.clone(),
                     Stroke::new(st.width, st.color),
                 ));
-                // Travers: aralıklı koyu kesikler.
+                // Sleepers: spaced dark dashes.
                 painter.extend(egui::Shape::dashed_line(
                     &pts,
                     Stroke::new(st.width * 0.55, halo),
@@ -200,10 +204,11 @@ impl SeismiraApp {
             }
             drawn.push((l, pts));
         }
-        // Numara levhaları: önce otoyol, sonra devlet yolu, ana yol.
+        // Number shields: motorways first, then state roads, primary roads.
         let mut placed: Vec<Rect> = Vec::new();
-        // Aynı numaranın levhaları arasında da en az SHIELD_GAP (çift yönlü
-        // yollar OSM'de ayrı çizgiler; her biri levha koymasın).
+        // At least SHIELD_GAP between shields of the same number as well (dual
+        // carriageways are separate lines in OSM; each must not place its own
+        // shield).
         let mut by_text: std::collections::HashMap<&str, Vec<Pos2>> = Default::default();
         let font = FontId::proportional(11.0);
         for kind in [Kind::Motorway, Kind::Trunk, Kind::Primary] {
@@ -224,7 +229,8 @@ impl SeismiraApp {
                 if text.is_empty() {
                     continue;
                 }
-                // Çizgi boyunca ilk levha SHIELD_GAP/2'de, sonra her SHIELD_GAP'te.
+                // First shield along the line at SHIELD_GAP/2, then every
+                // SHIELD_GAP.
                 let mut next = SHIELD_GAP / 2.0;
                 let mut walked = 0.0f32;
                 for q in pts.windows(2) {

@@ -1,7 +1,7 @@
-//! Çok dilli yazı testi penceresi (Bölüm 3.1, Faz 1).
+//! Multilingual text test window (Section 3.1, Phase 1).
 //!
-//! Buradaki örnekler arayüz metni değil, test verisidir; bu yüzden çeviri
-//! dosyasında durmaz.
+//! The samples here are test data, not interface text, so they are not in the
+//! translation file.
 
 pub const SAMPLES: &[(&str, &str)] = &[
     ("Türkçe", "İstanbul, Şişli, Ağrı, Iğdır — fi fl AV"),

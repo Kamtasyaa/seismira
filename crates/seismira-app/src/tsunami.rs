@@ -1,10 +1,11 @@
-//! Tsunami hesabı (Faz 8; docs/bilim.md 7.10): veri yükleme, derinlik
-//! pencereleri ve arka plan işi. Bilim seismira-core `tsunami`'de.
+//! Tsunami computation (Phase 8; docs/bilim.md 7.10): data loading, depth
+//! windows and the background job. The science is in seismira-core `tsunami`.
 //!
-//! - Bölgesel pencere (1′, merkez üssü çevresinde): yakın alan tırmanması ve
-//!   bölgesel varış süreleri.
-//! - Mw ≥ 7,9 (PTWC "okyanus ölçeği"; Akdeniz'de de, docs/bilim.md 7.10): ek olarak küresel 4′ ızgarada varış
-//!   süreleri (bölgesel pencere dışındaki kıyı noktaları için).
+//! - Regional window (1′, around the epicentre): near-field runup and regional
+//!   arrival times.
+//! - Mw ≥ 7.9 (PTWC "ocean scale"; in the Mediterranean too, docs/bilim.md
+//!   7.10): additionally arrival times on the global 4′ grid (for coastal
+//!   points outside the regional window).
 
 use crate::compute::MappedRaster;
 use seismira_core::cities::City;
@@ -13,13 +14,12 @@ use seismira_core::tsunami::{bathy, coast, forecast, trigger};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-/// İlk uyarının (ve kıyı vurgusunun) başladığı an: JMA hedefi "depremden
-/// yaklaşık 3 dakika sonra" (気象庁「津波警報・注意報、津波情報、津波予報に
-/// ついて」, 2026-11-23 okundu; PTWC ilk ürünü 3–10 dk, IOC TS 135 Tablo 1).
+/// Moment the first warning (and the coast highlighting) starts: JMA's target
+/// "about 3 minutes after the earthquake" (気象庁「津波警報・注意報、津波情報、津波予報について」, read
+/// 2026-11-23; PTWC first product 3–10 min, IOC TS 135 Table 1).
 pub const ISSUE_S: f64 = 180.0;
 
-/// JMA kategorileri (aynı sayfa): 大津波警報 > 3 m, 津波警報 1–3 m,
-/// 津波注意報 0,2–1 m.
+/// JMA categories (same page): 大津波警報 > 3 m, 津波警報 1–3 m, 津波注意報 0.2–1 m.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     Advisory,
@@ -28,8 +28,8 @@ pub enum Category {
 }
 
 impl Category {
-    /// Renkler: JMA HPColorGuide (2020) Tablo 1-2: 大津波警報 (200,0,255),
-    /// 津波警報 (255,40,0), 津波注意報 (250,245,0) (docs/bilim.md 7.2 notu).
+    /// Colours: JMA HPColorGuide (2020) Table 1-2: 大津波警報 (200,0,255), 津波警報
+    /// (255,40,0), 津波注意報 (250,245,0) (note in docs/bilim.md 7.2).
     pub fn color(self) -> eframe::egui::Color32 {
         use eframe::egui::Color32;
         match self {
@@ -39,7 +39,7 @@ impl Category {
         }
     }
 
-    /// Çeviri anahtarı.
+    /// Translation key.
     pub fn key(self) -> &'static str {
         match self {
             Self::Major => "tsunami-cat-major",
@@ -61,7 +61,7 @@ impl Category {
     }
 }
 
-/// Uygulamayla gelen tsunami verisi.
+/// Tsunami data shipped with the application.
 pub struct TsunamiData {
     bathy: MappedRaster,
     layer: usize,
@@ -85,8 +85,8 @@ impl TsunamiData {
         }))
     }
 
-    /// 1′ pencereyi k × k birleştirerek derinlik (m; NaN kara). Boylamda
-    /// sarmal okunur (pencere 180°'yi aşabilir).
+    /// Depth (m; NaN land) by merging the 1′ window k × k. Reading wraps in
+    /// longitude (the window may cross 180°).
     fn window(&self, west: f64, north: f64, w1: u32, h1: u32, k: u32) -> Vec<f32> {
         let g = self.bathy.grid;
         let col0 = ((west - g.west) / g.cell).round() as i64;
@@ -126,22 +126,22 @@ impl TsunamiData {
     }
 }
 
-/// Bir kıyı noktasının gösterilecek sonucu.
+/// Result to show for a coastal point.
 #[derive(Clone, Debug)]
 pub struct CoastNote {
     pub lon: f64,
     pub lat: f64,
     pub category: Category,
-    /// Tahmini en yüksek tırmanma (m); uzak alanda / doğrultu atımlıda `None`
-    /// (PTWC tehdit bölgesi, yükseklik tahmin edilmedi).
+    /// Estimated maximum runup (m); `None` in the far field / for strike-slip
+    /// (PTWC threat area, no height estimated).
     pub height: Option<f64>,
     pub eta_s: f64,
-    /// En yakın şehir (≤ 50 km) ve ili.
+    /// Nearest city (≤ 50 km) and its province.
     pub place: Option<(String, String)>,
 }
 
 impl TsunamiResult {
-    /// Son varış (s; kategorili noktalar).
+    /// Last arrival (s; points with a category).
     pub fn last_eta(&self) -> Option<f64> {
         self.coast
             .iter()
@@ -150,7 +150,8 @@ impl TsunamiResult {
             .max_by(f64::total_cmp)
     }
 
-    /// İl başına ilk varış (ana göre sıralı). Adsız noktalar atlanır.
+    /// First arrival per province (sorted by time). Points without a name are
+    /// skipped.
     pub fn region_arrivals(&self) -> Vec<RegionArrival> {
         let mut by: std::collections::HashMap<&str, RegionArrival> =
             std::collections::HashMap::new();
@@ -176,16 +177,16 @@ impl TsunamiResult {
             e.category = e.category.max(c.category);
         }
         let mut v: Vec<RegionArrival> = by.into_values().collect();
-        // Eşit varışta ada göre: HashMap sırası her çağrıda değişir ve
-        // bildirim metni her karede yeniden kurulduğu için liste titriyordu
-        // (2026-11-23, kullanıcı ekran kaydı).
+        // By name for equal arrivals: the HashMap order changes on every call,
+        // and since the notification text is rebuilt in each frame the list
+        // flickered (2026-11-23, user's screen recording).
         v.sort_by(|a, b| a.t.total_cmp(&b.t).then_with(|| a.region.cmp(&b.region)));
         v
     }
 }
 
-/// Bir ilin tsunami özeti: ilk varış (s), en yüksek tahmin (m), en yüksek
-/// kategori, ilk varışın konumu.
+/// Tsunami summary of a province: first arrival (s), highest estimate (m),
+/// highest category, position of the first arrival.
 #[derive(Clone, Debug)]
 pub struct RegionArrival {
     pub region: String,
@@ -197,26 +198,26 @@ pub struct RegionArrival {
 
 pub struct TsunamiResult {
     pub assessment: trigger::Assessment,
-    /// Kategorisi olan kıyı noktaları (varış sırasıyla).
+    /// Coastal points with a category (in order of arrival).
     pub coast: Vec<CoastNote>,
-    /// Kıyı şeridi parçaları (`coast` indeksleri): haritada noktalar yerine
-    /// kesintisiz bant çizilir ([`coast_links`]).
+    /// Coastline pieces (`coast` indices): a continuous band is drawn on the
+    /// map instead of points ([`coast_links`]).
     pub links: Vec<(u32, u32)>,
 }
 
-/// Bant parçası en uzun bu kadar olabilir (km): nokta aralığı ~10 km
-/// (kutu seyreltmesi, komşular 5–20 km); daha uzun boşluk açık kalır.
+/// A piece of the band can be at most this long (km): point spacing is ~10 km
+/// (box thinning, neighbours 5–20 km); a longer gap stays open.
 pub const LINK_KM: f64 = 2.2 * coast::SPACING_KM;
 
-/// Kıyı noktalarını şerit parçalarına bağlar: her nokta en yakın iki
-/// komşusuna (≤ [`LINK_KM`]). Noktalar kıyı boyunca sıralı olmadığından
-/// (kutu seyreltmesi) sıra yerine komşuluk kullanılır; kıyı boyunca iki
-/// komşu çoğunlukla en yakın ikisidir. Dar körfezde karşı kıyıya bağlanma
-/// olabilir (görsel; hesaba etkisi yok).
+/// Connects the coastal points into a band: each point to its two nearest
+/// neighbours (≤ [`LINK_KM`]). Since the points are not ordered along the coast
+/// (box thinning), proximity is used instead of order; the two neighbours along
+/// the coast are mostly the two nearest. In a narrow gulf it may link to the
+/// opposite coast (visual; no effect on the computation).
 pub fn coast_links(coast: &[CoastNote]) -> Vec<(u32, u32)> {
-    const CELL: f64 = 0.25; // derece; ≥ LINK_KM enlemde (27,8 km)
+    const CELL: f64 = 0.25; // degrees; ≥ LINK_KM in latitude (27.8 km)
     let nx = (360.0 / CELL) as i64;
-    // Boylam kovası 360°'de sarmal (180° meridyeni).
+    // The longitude bucket wraps at 360° (180° meridian).
     let key = |lon: f64, lat: f64| {
         (
             ((lon / CELL).floor() as i64).rem_euclid(nx),
@@ -230,7 +231,8 @@ pub fn coast_links(coast: &[CoastNote]) -> Vec<(u32, u32)> {
     let mut out = std::collections::BTreeSet::new();
     for (i, c) in coast.iter().enumerate() {
         let (kx, ky) = key(c.lon, c.lat);
-        // Boylam kovası enlemle daralır: LINK_KM'yi kapsayacak kadar komşu.
+        // Longitude buckets get narrower with latitude: enough neighbours to
+        // cover LINK_KM.
         let span = (LINK_KM / (111.2 * CELL * c.lat.to_radians().cos().max(0.05))).ceil() as i64;
         let mut near: Vec<(f64, u32)> = Vec::new();
         for dy in -1..=1 {
@@ -259,7 +261,8 @@ pub fn coast_links(coast: &[CoastNote]) -> Vec<(u32, u32)> {
     out.into_iter().collect()
 }
 
-/// Bölgesel pencere yarıçapı (derece): PTWC / NEAMTWS tehdit yarıçapını kapsar.
+/// Radius of the regional window (degrees): covers the PTWC / NEAMTWS threat
+/// radius.
 fn regional_radius_deg(a: trigger::Assessment) -> f64 {
     match a {
         trigger::Assessment::Threat { radius_km: Some(r) } => (r / 111.0 + 2.0).min(14.0),
@@ -275,8 +278,8 @@ pub fn run(
 ) -> Option<TsunamiResult> {
     let t0 = std::time::Instant::now();
     let g = data.bathy.grid;
-    // Önce kaba değerlendirme (pencere boyutu için): Mw ve derinlikten; deniz
-    // denetimi asıl hesapta.
+    // First a rough evaluation (for the window size) from Mw and depth; the
+    // check for being at sea is in the actual computation.
     let pre = trigger::assess(q.mw, q.depth_km, true, q.epicenter);
     let r = regional_radius_deg(pre);
     let cell = g.cell;
@@ -312,7 +315,7 @@ pub fn run(
         t0.elapsed().as_millis()
     );
     let mut results = regional.coast.clone();
-    // Okyanus ölçeği: küresel 4′ varış süreleri, bölgesel pencere dışı.
+    // Ocean scale: global 4′ arrival times, outside the regional window.
     if matches!(
         regional.assessment,
         trigger::Assessment::Threat { radius_km: None }
@@ -333,8 +336,8 @@ pub fn run(
             let have: std::collections::HashSet<usize> = results.iter().map(|c| c.point).collect();
             for c in global.coast {
                 if !have.contains(&c.point) {
-                    // Uzak alanda yükseklik yok (yakın alan formülü yalnızca
-                    // bölgesel pencerede).
+                    // No height in the far field (the near-field formula
+                    // applies only in the regional window).
                     results.push(forecast::CoastResult { runup_m: None, ..c });
                 }
             }
@@ -378,9 +381,9 @@ pub fn run(
     })
 }
 
-/// Kıyı noktalarını bölgelere dağıtır: nokta denizde olduğu için çevresinde
-/// (≈2, 5, 10 km, 8 yön) ilk kimlikli kara hücresinin bölgesi. Bölge başına
-/// (en yüksek kategori, en yüksek tahmin, ilk varış).
+/// Assigns coastal points to regions: since the point is at sea, the region of
+/// the first land cell with an id around it (≈2, 5, 10 km, 8 directions). Per
+/// region (highest category, highest estimate, first arrival).
 pub fn by_region(
     r: &TsunamiResult,
     map: &seismira_core::region::RegionMap<Vec<u8>>,
@@ -463,8 +466,8 @@ mod tests {
 
     #[test]
     fn kiyi_seridi_komsulari_baglar() {
-        // Doğu–batı kıyı, ~9 km aralık (karışık sırada) + 40 km ötede tek
-        // nokta + 180° meridyeninin iki yanı.
+        // East–west coast, ~9 km spacing (in mixed order) + a single point 40
+        // km away + both sides of the 180° meridian.
         let mut c: Vec<CoastNote> = [3, 0, 2, 1, 4]
             .iter()
             .map(|&k| note(30.0 + 0.1 * f64::from(k), 40.0))
@@ -474,11 +477,13 @@ mod tests {
         c.push(note(-179.95, 0.0));
         let l = coast_links(&c);
         let has = |a: u32, b: u32| l.contains(&(a.min(b), a.max(b)));
-        // Kıyı sırası: 1 (30.0), 3 (30.1), 2 (30.2), 0 (30.3), 4 (30.4).
+        // Order along the coast: 1 (30.0), 3 (30.1), 2 (30.2), 0 (30.3), 4
+        // (30.4).
         assert!(has(1, 3) && has(3, 2) && has(2, 0) && has(0, 4));
         assert!(!l.iter().any(|&(a, b)| a == 5 || b == 5), "{l:?}");
         assert!(has(6, 7));
-        // Her nokta en çok 2 komşu seçer; seçilen olarak 4'e kadar çıkabilir.
+        // Each point chooses at most 2 neighbours; including being chosen it
+        // can have up to 4.
         assert!(l.len() <= 2 * c.len());
     }
 

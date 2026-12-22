@@ -1,16 +1,16 @@
-//! `roads` komutu: `scripts/gen_roads.py`'nin kıta başına ara kenar
-//! dosyalarından yol ağı dosyası (`.sroad`, [`seismira_core::roads`]).
+//! `roads` command: road network file (`.sroad`, [`seismira_core::roads`]) from
+//! the intermediate edge files per continent of `scripts/gen_roads.py`.
 //!
-//! Kıta özütleri sınırda örtüşür (sınırı kesen yol iki özütte de tam
-//! bulunur): bir yol kimliği önceki bir dosyada görüldüyse tüm parçaları
-//! atlanır.
+//! The continental extracts overlap at the borders (a road crossing the border
+//! is complete in both extracts): if a road id was seen in an earlier file, all
+//! its pieces are skipped.
 
 use anyhow::{Context, Result, ensure};
 use seismira_core::roads::{self, Class, Edge};
 use std::collections::HashSet;
 use std::path::Path;
 
-/// Döşeme boyu (derece): bölgesel sorgularda az döşeme açılsın.
+/// Tile size (degrees): regional queries should open few tiles.
 const TILE_DEG: f64 = 1.0;
 
 pub fn run(inputs: &[&Path], out: &Path) -> Result<()> {

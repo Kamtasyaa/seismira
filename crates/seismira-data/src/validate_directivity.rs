@@ -1,14 +1,15 @@
-//! Yönelim (CY14 ΔDPP) doğrulaması: ShakeMap istasyon kayıtlarının SA(0,3),
-//! SA(1,0), SA(3,0) değerleriyle, yönelimli ve yönelimsiz tahminin
-//! kalıntıları (docs/dogrulama.md).
+//! Validation of directivity (CY14 ΔDPP): residuals of the estimates with and
+//! without directivity against the SA(0.3), SA(1.0) and SA(3.0) values of
+//! ShakeMap station records (docs/dogrulama.md).
 //!
-//! Gözlem: iki yatay kanalın (HN/HH/BH E-N ya da 1-2) geometrik ortalaması
-//! (RotD50'ye yakın; Boore 2010'a göre RotD50/GMxy ≈ 1,0–1,06, iki hesapta
-//! da aynı, karşılaştırmayı etkilemez). Zemin: istasyonun ShakeMap Vs30'u
-//! (harita hatası karışmasın). Yalnızca Rrup ≤ 70 km (CY14 yönelim etki
-//! alanı). Ölçüler: kalıntı ortalaması ve std (ln), yönelimsiz kalıntının
-//! ΔDPP'ye eğimi (yönelim gerçekse pozitif), yönelimli std'nin düşüp
-//! düşmediği.
+//! Observation: geometric mean of the two horizontal channels (HN/HH/BH E-N or
+//! 1-2) (close to RotD50; according to Boore 2010 RotD50/GMxy ≈ 1.0–1.06, the
+//! same in both computations, so it does not affect the comparison). Ground:
+//! the ShakeMap Vs30 of the station (to keep map errors out). Only Rrup ≤ 70 km
+//! (the area of effect of CY14 directivity). Measures: mean and std of the
+//! residuals (ln), the slope of the residual without directivity against ΔDPP
+//! (positive if directivity is real), and whether the std drops with
+//! directivity.
 
 use anyhow::{Context, Result};
 use seismira_core::gmpe::Imt;
@@ -49,7 +50,8 @@ pub fn run(stations: &Path, id: &str) -> Result<()> {
                 .as_array()
                 .context("koordinat")?;
             let site = (c[0].as_f64().unwrap_or(0.0), c[1].as_f64().unwrap_or(0.0));
-            // Yatay kanallar: adı Z ile bitmeyenler; değer %g.
+            // Horizontal channels: those whose name does not end in Z; the
+            // value is in %g.
             let mut lns = Vec::new();
             for ch in p["channels"].as_array().into_iter().flatten() {
                 let n = ch["name"].as_str().unwrap_or("");
@@ -82,8 +84,8 @@ pub fn run(stations: &Path, id: &str) -> Result<()> {
             ) else {
                 continue;
             };
-            // Deney: CY14 terimi dört modele de uygulansaydı (ortalamada
-            // CY14'ün ağırlığı ¼; tam terim = 4 × fark).
+            // Experiment: if the CY14 term were applied to all four models (the
+            // weight of CY14 in the mean is ¼; full term = 4 × difference).
             let full = without.mean + 4.0 * (with.mean - without.mean);
             rows.push((d.dpp, obs - without.mean, obs - with.mean, obs - full));
         }

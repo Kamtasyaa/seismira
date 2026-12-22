@@ -1,9 +1,9 @@
-//! Arka plan hesabı: şehir başına sarsıntı ve varış zamanları, ardından
-//! sarsıntı ızgarası (önce kaba, sonra ince; CLAUDE.md Bölüm 11).
+//! Background computation: shaking and arrival times per city, then the shaking
+//! grid (first coarse, then fine; CLAUDE.md Section 11).
 //!
-//! Arayüz iş parçacığı beklemez (CLAUDE.md Bölüm 11): hesap ayrı bir iş
-//! parçacığında yapılır, sonuç kanalla gelir. Parametre değişince eski iş
-//! `cancel` bayrağıyla anında durdurulur.
+//! The interface thread does not wait (CLAUDE.md Section 11): the computation
+//! runs in a separate thread and the result arrives through a channel. When a
+//! parameter changes the old job is stopped at once with the `cancel` flag.
 
 use seismira_core::cities::City;
 use seismira_core::exposure::Exposure;
@@ -16,17 +16,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-/// Vs30 haritası (dosya belleğe eşlenir; yalnızca gereken döşemeler okunur).
+/// Vs30 map (the file is memory-mapped; only the needed tiles are read).
 pub type Vs30 = Vs30Map<memmap2::Mmap>;
 
-/// Kritik tesis dosyası (OSM, ODbL; [`seismira_core::infra`]), belleğe eşli.
+/// Critical facility file (OSM, ODbL; [`seismira_core::infra`]), memory-mapped.
 pub type InfraMap = seismira_core::infra::InfraFile<memmap2::Mmap>;
 
-/// `data/infra/infra.sinf`'i belleğe eşler (yalnızca dizin okunur).
+/// Memory-maps `data/infra/infra.sinf` (only the index is read).
 pub fn load_infra(path: &std::path::Path) -> Result<Arc<InfraMap>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let file = std::fs::File::open(path).map_err(err)?;
-    // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
+    // SAFETY: same as load_vs30 (read-only data file).
     #[allow(unsafe_code)]
     let map = unsafe { memmap2::Mmap::map(&file) }.map_err(err)?;
     seismira_core::infra::InfraFile::open(map)
@@ -34,21 +34,22 @@ pub fn load_infra(path: &std::path::Path) -> Result<Arc<InfraMap>, String> {
         .map_err(err)
 }
 
-/// Depremin çevresindeki kritik tesisler ve tahminleri (en yüksek PGA'dan).
+/// Critical facilities around the earthquake and their estimates (highest PGA
+/// first).
 pub struct InfraResults {
     pub facilities: Vec<seismira_core::infra::Facility>,
-    /// Model sınırı içindekiler; `index` `facilities`'e gösterir.
+    /// Those within the model limit; `index` points into `facilities`.
     pub assessed: Vec<seismira_core::infra::Assessed>,
 }
 
-/// Yol ağı dosyası (OSM, ODbL; [`seismira_core::roads`]), belleğe eşli.
+/// Road network file (OSM, ODbL; [`seismira_core::roads`]), memory-mapped.
 pub type RoadMap = seismira_core::roads::RoadFile<memmap2::Mmap>;
 
-/// `data/roads/roads.sroad`'u belleğe eşler (yalnızca dizin okunur).
+/// Memory-maps `data/roads/roads.sroad` (only the index is read).
 pub fn load_roads(path: &std::path::Path) -> Result<Arc<RoadMap>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let file = std::fs::File::open(path).map_err(err)?;
-    // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
+    // SAFETY: same as load_vs30 (read-only data file).
     #[allow(unsafe_code)]
     let map = unsafe { memmap2::Mmap::map(&file) }.map_err(err)?;
     seismira_core::roads::RoadFile::open(map)
@@ -56,45 +57,49 @@ pub fn load_roads(path: &std::path::Path) -> Result<Arc<RoadMap>, String> {
         .map_err(err)
 }
 
-/// Bir şehrin en yakın hastaneye süresi (önce / sonra).
+/// Time from a city to the nearest hospital (before / after).
 #[derive(Clone, Copy, Debug)]
 pub struct CityAccess {
-    /// `Datasets::cities` sırası.
+    /// Index in `Datasets::cities`.
     pub city: usize,
     pub access: seismira_core::roads::Access,
 }
 
-/// Yol kapanması ve hastaneye erişim ([`seismira_core::roads`]).
+/// Road closure and hospital access ([`seismira_core::roads`]).
 pub struct RoadResults {
-    /// Depremin çevresindeki yol kenarları ve değerlendirmeleri (aynı sıra).
+    /// Road edges around the earthquake and their evaluations (same order).
     pub edges: Vec<seismira_core::roads::Edge>,
     pub states: Vec<seismira_core::roads::EdgeState>,
-    /// Model sınırı içindeki, yola bağlanabilen şehirler.
+    /// Cities within the model limit that can be snapped to a road.
     pub cities: Vec<CityAccess>,
-    /// Hesaba giren hastane sayısı (yola bağlanabilen).
+    /// Number of hospitals in the computation (those that can be snapped to a
+    /// road).
     pub hospitals: usize,
-    /// Yol ağı ölçüsü (km): hastaneye ulaşan, süresi uzayan, kopan.
+    /// Road network measure (km): reaching a hospital, with increased travel
+    /// time, cut off.
     pub km_reachable: f64,
     pub km_delayed: f64,
     pub km_cut: f64,
-    /// Zemin yenilmesi hesaba girdi mi (zemin verisi yoksa yalnızca köprü /
-    /// tünel).
+    /// Was ground failure included (without ground data only bridges /
+    /// tunnels).
     pub ground: bool,
 }
 
-/// GEM kırılganlık eğrileri. Hazırlanması ~1,7 s sürdüğü için açılışta arka
-/// planda yüklenir (docs/inceleme bulgu 4; CLAUDE.md Bölüm 11). İç değer
-/// `None`: GEM paketi yok ya da okunamadı. Hesap iş parçacığı gerekirse
-/// dolmasını bekler ([`std::sync::OnceLock::wait`]); arayüz beklemez.
+/// GEM vulnerability curves. Preparing them takes ~1.7 s, so they are loaded in
+/// the background at startup (docs/inceleme finding 4; CLAUDE.md Section 11).
+/// Inner value `None`: the GEM package is absent or could not be read. The
+/// computation thread waits for it if necessary
+/// ([`std::sync::OnceLock::wait`]); the interface does not wait.
 pub type GemSlot = Arc<std::sync::OnceLock<Option<Arc<seismira_core::damage::VulnCurves>>>>;
 
-/// GEM verisi olmayan (dolu, boş) yuva.
+/// A slot without GEM data (filled, empty).
 #[cfg(test)]
 pub fn gem_none() -> GemSlot {
     Arc::new(std::sync::OnceLock::from(None))
 }
 
-/// GEM eğrilerini arka planda yükler; dosya yoksa yuva hemen `None` ile dolar.
+/// Loads the GEM curves in the background; if the file is absent the slot is
+/// filled with `None` at once.
 pub fn load_gem(path: std::path::PathBuf) -> GemSlot {
     let slot: GemSlot = Arc::new(std::sync::OnceLock::new());
     let s = slot.clone();
@@ -123,23 +128,24 @@ pub fn load_gem(path: std::path::PathBuf) -> GemSlot {
     slot
 }
 
-/// Bölge kimliği rasterı ve bölge bilgileri (Natural Earth Admin-1).
+/// Region identity raster and region information (Natural Earth Admin-1).
 pub struct Regions {
     pub map: seismira_core::region::RegionMap<Vec<u8>>,
     pub infos: Vec<seismira_core::region::RegionInfo>,
-    /// Sınır halkaları (`admin1.sout`, ~6 MB): ilk gerektiğinde arka
-    /// planda açılır.
+    /// Border rings (`admin1.sout`, ~6 MB): opened in the background when first
+    /// needed.
     outlines_path: std::path::PathBuf,
     outlines: std::sync::OnceLock<Option<seismira_core::region::Outlines>>,
-    /// İkinci düzey: Türkiye ilçeleri (`data/districts/`, geoBoundaries / OSM,
-    /// ODbL; yoksa `None`). `.sreg`'de `iso` bağlı olduğu ilin kodudur.
+    /// Second level: districts of Türkiye (`data/districts/`, geoBoundaries /
+    /// OSM, ODbL; `None` if absent). `iso` in the `.sreg` is the code of the
+    /// province it belongs to.
     pub districts: Option<Arc<Regions>>,
 }
 
 impl Regions {
-    /// `data/regions/admin1.sras` + `.sreg` (küçük: ~3,5 MB, belleğe alınır)
-    /// ve varsa ilçeler (`data/districts/districts_tr.*`, ~1 MB; ODbL, ayrı
-    /// klasör).
+    /// `data/regions/admin1.sras` + `.sreg` (small: ~3.5 MB, loaded into
+    /// memory) and the districts if present (`data/districts/districts_tr.*`,
+    /// ~1 MB; ODbL, separate folder).
     pub fn load(dir: &std::path::Path) -> Result<Arc<Self>, String> {
         let mut r = Self::load_named(dir, "admin1")?;
         r.districts = Self::load_named(&dir.with_file_name("districts"), "districts_tr")
@@ -168,8 +174,8 @@ impl Regions {
         })
     }
 
-    /// Sınır halkaları (ilk çağrıda dosyadan okunur; arayüz iş parçacığında
-    /// çağrılmamalı).
+    /// Border rings (read from the file on the first call; must not be called
+    /// on the interface thread).
     pub fn outlines(&self) -> Option<&seismira_core::region::Outlines> {
         self.outlines
             .get_or_init(|| {
@@ -197,35 +203,35 @@ impl Regions {
     }
 }
 
-/// Belleğe eşlenmiş bir `.sras` rasterı.
+/// A memory-mapped `.sras` raster.
 pub type MappedRaster = seismira_core::raster::Raster<memmap2::Mmap>;
 
 pub(crate) fn map_raster(path: &std::path::Path) -> Result<MappedRaster, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let file = std::fs::File::open(path).map_err(err)?;
-    // SAFETY: load_vs30 ile aynı (salt okunur veri dosyası).
+    // SAFETY: same as load_vs30 (read-only data file).
     #[allow(unsafe_code)]
     let map = unsafe { memmap2::Mmap::map(&file) }.map_err(err)?;
     MappedRaster::open(map).map_err(err)
 }
 
-/// Zemin yenilmesi girdileri (Faz 7; docs/bilim.md 7.9): sıvılaşmanın
-/// önceden hesaplanmış zemin kısmı (`data/ground/liq_static.sras`,
-/// `seismira-data liq-static`) belleğe eşlenir, yalnızca deprem alanının
-/// döşemeleri okunur.
+/// Ground failure inputs (Phase 7; docs/bilim.md 7.9): the precomputed soil
+/// part of liquefaction (`data/ground/liq_static.sras`, `seismira-data
+/// liq-static`) is memory-mapped, only the tiles of the earthquake domain are
+/// read.
 ///
-/// Heyelan (`ls_static.sras`, `seismira-data ls-static`) isteğe bağlıdır:
-/// yoksa (ör. litoloji izni gelmediği için dağıtılan pakette) heyelan
-/// katmanı gösterilmez.
+/// Landslide (`ls_static.sras`, `seismira-data ls-static`) is optional: if
+/// absent (e.g. in the distributed package because the lithology permission has
+/// not arrived) the landslide layer is not shown.
 pub struct Ground {
     liq: MappedRaster,
-    /// liq_x, liq_xf (yoksa `None`: yalnızca kaba kod), liq_cls.
+    /// liq_x, liq_xf (`None` if absent: coarse code only), liq_cls.
     layers: (usize, Option<usize>, usize),
-    /// Heyelan: raster ve ls_a, ls_q0–3 katmanları.
+    /// Landslide: raster and the layers ls_a, ls_q0–3.
     landslide: Option<(MappedRaster, [usize; 5])>,
 }
 
-/// İki rasterın ızgarası aynı mı (pencereler hizalı olmalı)?
+/// Do two rasters have the same grid (the windows must be aligned)?
 fn same_grid(r: &seismira_core::raster::Grid, g: &seismira_core::raster::Grid) -> bool {
     r.west == g.west
         && r.north == g.north
@@ -235,7 +241,8 @@ fn same_grid(r: &seismira_core::raster::Grid, g: &seismira_core::raster::Grid) -
 }
 
 impl Ground {
-    /// `vs30`: ızgaraların aynı olduğu denetlenir (pencereler hizalı olmalı).
+    /// `vs30`: the grids are checked to be the same (the windows must be
+    /// aligned).
     pub fn load(dir: &std::path::Path, vs30: &Vs30) -> Result<Arc<Self>, String> {
         use seismira_core::groundfailure::static_layer;
         let liq = map_raster(&dir.join(static_layer::FILE))?;
@@ -292,8 +299,8 @@ impl Ground {
         self.landslide.is_some()
     }
 
-    /// Alan penceresinde heyelan kaplaması; katman yoksa ya da okuma
-    /// hatasında `None`.
+    /// Landslide coverage in the domain window; `None` if the layer is absent
+    /// or on a read error.
     fn landslide(
         &self,
         shake: &seismira_core::grid::ShakeGrid,
@@ -318,8 +325,8 @@ impl Ground {
         compute(shake, domain, step, &inputs, cancel)
     }
 
-    /// Alan penceresinde sıvılaşma kaplaması; okuma hatasında `None`
-    /// (günlüğe yazılır).
+    /// Liquefaction coverage in the domain window; `None` on a read error
+    /// (logged).
     fn liquefaction(
         &self,
         shake: &seismira_core::grid::ShakeGrid,
@@ -352,46 +359,48 @@ impl Ground {
     }
 }
 
-/// Bir bölgenin sonucu: ızgara özeti ve bölgedeki en güçlü sarsılan şehir.
+/// Result of a region: grid summary and the city that shakes most in the
+/// region.
 #[derive(Clone, Copy, Debug)]
 pub struct RegionResult {
     pub summary: seismira_core::region::RegionSummary,
     pub best_city: Option<usize>,
 }
 
-/// `data/vs30/vs30.sras` dosyasını açar.
+/// Opens the file `data/vs30/vs30.sras`.
 pub fn load_vs30(path: &std::path::Path) -> Result<Arc<Vs30>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
     let file = std::fs::File::open(path).map_err(err)?;
-    // SAFETY: dosya yalnızca okunur ve uygulama çalışırken değiştirilmesi
-    // beklenmez (veri klasörü). Değişirse en kötü durumda okunan döşeme
-    // bozuk görünür; zstd çözümü ve boyut denetimi bunu hata olarak döndürür.
+    // SAFETY: the file is only read and is not expected to change while the
+    // application runs (data folder). If it does change, in the worst case the
+    // tile being read looks corrupt; the zstd decoding and the size check
+    // return this as an error.
     #[allow(unsafe_code)]
     let map = unsafe { memmap2::Mmap::map(&file) }.map_err(err)?;
     Vs30Map::open(map).map(Arc::new).map_err(err)
 }
 
-/// Bir depremin tüm şehirler için sonuçları (şehir listesiyle aynı sıra).
+/// Results of an earthquake for all cities (in the order of the city list).
 pub struct CityResults {
     pub sites: Vec<SiteResult>,
-    /// Hissedilme sınırı (derece); halkalar ötesinde soluk çizilir.
+    /// Felt limit (degrees); the rings are drawn faint beyond it.
     pub felt_radius_deg: Option<f64>,
-    /// Varsayımsal erken uyarının ilk istasyon uzaklığı (km): açık denizde
-    /// en yakın kara ([`seismira_core::warning::first_station_km`]).
+    /// Distance of the hypothetical early warning's first station (km): nearest
+    /// land for the open sea ([`seismira_core::warning::first_station_km`]).
     pub station_km: f64,
-    /// Yer hareketi modelinin mesafe sınırı (Rrup eş-uzaklık eğrisi);
-    /// ötesinde şiddet gösterilmez (Bölüm 7.4 "model dışı").
+    /// Distance limit of the ground motion model (Rrup equidistance curve); no
+    /// intensity is shown beyond it (Section 7.4 "outside the model").
     pub model_limit: Option<Vec<(f64, f64)>>,
 }
 
-/// Tahmini bina hasarı (Faz 6): bölgeler (kimliğe göre sıralı) ve
-/// şehirler (şehir listesiyle aynı sıra; bulunduğu bölgenin bina karışımıyla
-/// hasar durumu ORANLARI: medyan, −1τ, +1τ).
+/// Estimated building damage (Phase 6): regions (sorted by id) and cities (in
+/// the order of the city list; damage state FRACTIONS with the building mix of
+/// its region: median, −1τ, +1τ).
 pub struct DamageResults {
     pub regions: Vec<seismira_core::damage::RegionDamage>,
     pub cities: Vec<Option<[seismira_core::exposure::Damage; 3]>>,
-    /// GEM ortalama kayıp oranı (Faz 9; ESRM20 stoku OLMAYAN bölgeler,
-    /// kimliğe göre sıralı).
+    /// GEM mean loss ratio (Phase 9; regions WITHOUT an ESRM20 stock, sorted by
+    /// id).
     pub losses: Vec<seismira_core::damage::RegionLoss>,
 }
 
@@ -417,37 +426,38 @@ impl DamageResults {
     }
 }
 
-/// Arka plan işinin ürettiği sonuçlar (geliş sırasıyla).
+/// Results produced by the background job (in order of arrival).
 pub enum JobMsg {
     Cities(CityResults),
-    /// Sarsıntı ızgarası (önce kaba ön sonuç, sonra ince; sonraki öncekinin yerine geçer).
-    /// İlçe sonuçları (ince geçişte, `Regions`'tan önce gelir).
+    /// Shaking grid (first the coarse preliminary result, then the fine one;
+    /// the later replaces the earlier). District results (in the fine pass,
+    /// arriving before `Regions`).
     Districts(Vec<RegionResult>),
-    /// Izgara ve ince mi (false: kaba ön sonuç).
+    /// The grid and whether it is fine (false: coarse preliminary result).
     Grid(Arc<seismira_core::grid::ShakeGrid>, bool),
-    /// İnce ızgaradan bölge özetleri (kimliğe göre sıralı) ve bu
-    /// bölgelerin sınır geometrisi.
+    /// Region summaries from the fine grid (sorted by id) and the border
+    /// geometry of these regions.
     Regions(Vec<RegionResult>, Option<Arc<crate::map::RegionLines>>),
-    /// Bölge özetlerinden sonra gelir (hesap daha uzun).
+    /// Comes after the region summaries (the computation takes longer).
     Damage(DamageResults),
-    /// Zemin yenilmesi (önce sıvılaşma, sonra heyelan): bölge özetleri ve
-    /// haritadaki kırmızı kareler.
+    /// Ground failure (first liquefaction, then landslide): region summaries
+    /// and the red squares on the map.
     GroundFailure {
         kind: GroundKind,
         regions: Vec<RegionGroundFailure>,
         boxes: Vec<GroundBox>,
     },
-    /// Tsunami tahmini (ayrı iş parçacığından).
+    /// Tsunami forecast (from a separate thread).
     Tsunami(crate::tsunami::TsunamiResult),
-    /// Kullanıcının bina envanteri (hasardan sonra).
+    /// The user's building inventory (after the damage).
     Inventory(InventoryResults),
-    /// Kritik tesisler (şehirlerden hemen sonra).
+    /// Critical facilities (right after the cities).
     Infra(Arc<InfraResults>),
-    /// Yol kapanması ve hastaneye erişim (zemin yenilmesinden sonra).
+    /// Road closure and hospital access (after ground failure).
     Roads(Arc<RoadResults>),
 }
 
-/// Zemin yenilmesi türü.
+/// Kind of ground failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroundKind {
     Liquefaction = 0,
@@ -457,9 +467,10 @@ pub enum GroundKind {
 impl GroundKind {
     pub const ALL: [GroundKind; 2] = [GroundKind::Liquefaction, GroundKind::Landslide];
 
-    /// Çizimde hücrenin sayıldığı en küçük kaplama (USGS görüntüleme
-    /// ayarının ilk sınıf sınırı: `zhu_2017_general.ini` 0,005,
-    /// `jessee_2018.ini` 0,002). Bölge kartında ilk karenin anı için.
+    /// Smallest coverage at which a cell counts in the drawing (first class
+    /// boundary of the USGS display settings: `zhu_2017_general.ini` 0.005,
+    /// `jessee_2018.ini` 0.002). Used for the time of the first square on the
+    /// region card.
     pub fn min_coverage(self) -> f32 {
         match self {
             GroundKind::Liquefaction => 0.005,
@@ -467,11 +478,11 @@ impl GroundKind {
         }
     }
 
-    /// Bir kutunun kare olarak gösterileceği toplam etkilenen alan (km²):
-    /// USGS Ground Failure'ın olay düzeyi SARI uyarı eşiği
-    /// (groundfailure `utilities.py::get_alert`, main dalı, 2026-11-23
-    /// okundu: hazbinLQ = 10, 100, 1000; hazbinLS = 1, 10, 100 km²). Yani
-    /// kutu tek başına USGS'te sarı uyarı düzeyine ulaşıyorsa kare çıkar.
+    /// Total affected area (km²) for a box to be shown as a square: the
+    /// event-level YELLOW alert threshold of USGS Ground Failure (groundfailure
+    /// `utilities.py::get_alert`, main branch, read 2026-11-23: hazbinLQ = 10,
+    /// 100, 1000; hazbinLS = 1, 10, 100 km²). In other words, a square appears
+    /// if the box alone would reach the yellow alert level at USGS.
     pub fn box_threshold_km2(self) -> f64 {
         match self {
             GroundKind::Liquefaction => 10.0,
@@ -480,30 +491,31 @@ impl GroundKind {
     }
 }
 
-/// Kutunun kenarı (km; Bölüm 2.6, docs/arayuz.md "kırmızı kareler").
+/// Side of a box (km; Section 2.6, docs/arayuz.md on red squares).
 pub const BOX_KM: f64 = 25.0;
 
-/// Tür başına en çok bu kadar kare (eşiği geçenlerin en riskli olanları).
-/// Sabit eşik depreme göre ya halı gibi onlarca kare ya da hiç kare
-/// veriyordu (2026-11-23 ölçümü, docs/arayuz.md).
+/// At most this many squares per kind (the riskiest of those above the
+/// threshold). A constant threshold gave, depending on the earthquake, either
+/// dozens of squares like a carpet or none at all (measurement of 2026-11-23,
+/// docs/arayuz.md).
 pub const MAX_BOXES: usize = 6;
 
-/// Haritadaki bir kırmızı kare: sabit kutu ızgarasının bir kutusu.
+/// A red square on the map: one box of a fixed box grid.
 #[derive(Clone, Copy, Debug)]
 pub struct GroundBox {
-    /// Batı, kuzey, doğu, güney (derece).
+    /// West, north, east, south (degrees).
     pub bounds: [f64; 4],
-    /// Kutuda kaplaması çizim eşiğini geçen hücrelerde sarsıntının ilk
-    /// bittiği an (s): kare bu anda belirir.
+    /// Moment (s) at which shaking first ends in the cells of the box whose
+    /// coverage exceeds the drawing threshold: the square appears then.
     pub t: f64,
-    /// Kutudaki en yüksek kaplamalı hücrenin bölgesi (0: bilinmiyor).
+    /// Region of the cell with the highest coverage in the box (0: unknown).
     pub region: seismira_core::region::RegionId,
 }
 
-/// Bir bölgenin zemin yenilmesi (sıvılaşma ya da heyelan) özeti: toplam
-/// tehlike (Σ kaplama × alan, km²; USGS Ground Failure'ın "aggregate
-/// hazard" ölçüsü) ve bölgede ilk karenin belirdiği an (s). Kimliğe göre
-/// sıralı.
+/// Ground failure (liquefaction or landslide) summary of a region: total hazard
+/// (Σ coverage × area, km²; the "aggregate hazard" measure of USGS Ground
+/// Failure) and the moment the first square appears in the region (s). Sorted
+/// by id.
 #[derive(Clone, Copy, Debug)]
 pub struct RegionGroundFailure {
     pub id: seismira_core::region::RegionId,
@@ -512,9 +524,9 @@ pub struct RegionGroundFailure {
     pub t_first: f64,
 }
 
-/// Bölge toplamları (ince ızgaranın temsilci taban hücresinin bölgesine).
-/// `cov`: [medyan, −1τ, +1τ] kaplama; `min`: çizilen en küçük oran (ilk
-/// karenin anı için).
+/// Region totals (to the region of the fine grid's representative base cell).
+/// `cov`: [median, −1τ, +1τ] coverage; `min`: smallest fraction drawn (for the
+/// time of the first square).
 fn ground_by_region(
     cov: [&[f32]; 3],
     min: f32,
@@ -539,7 +551,8 @@ fn ground_by_region(
             }
             let bx = (col * step + step / 2).min(domain.w - 1) as usize;
             let by_ = (row * step + step / 2).min(domain.h - 1) as usize;
-            // Pencere ham kimlik döndürür: yerleşim biti (BUILT_BIT) atılır.
+            // The window returns raw ids: the built-up bit (BUILT_BIT) is
+            // dropped.
             let id = ids[by_ * domain.w as usize + bx] & seismira_core::region::ID_MASK;
             if id == 0 {
                 continue;
@@ -559,10 +572,11 @@ fn ground_by_region(
         .collect()
 }
 
-/// Kaplamayı ~[`BOX_KM`]'lik kutulara toplar; eşiği geçen kutuların en
-/// çok etkilenen alanlı [`MAX_BOXES`] tanesi döner (belirme anına göre
-/// sıralı). Kutular boylamda Δλ, enlemde Δφ = Δλ·cos φ₀
-/// (φ₀: alanın orta enlemi): Web Mercator'da o enlemde kare görünür.
+/// Sums the coverage into boxes of ~[`BOX_KM`]; returns the [`MAX_BOXES`] boxes
+/// with the largest affected area among those above the threshold (sorted by
+/// appearance time). The boxes are Δλ in longitude and Δφ = Δλ·cos φ₀ in
+/// latitude (φ₀: middle latitude of the domain): they look square in Web
+/// Mercator at that latitude.
 fn ground_boxes(
     kind: GroundKind,
     cov: &[f32],
@@ -577,7 +591,8 @@ fn ground_boxes(
     let lat0 = spec.north - f64::from(spec.height) * spec.cell / 2.0;
     let dlat = (BOX_KM / R_KM).to_degrees();
     let dlon = dlat / lat0.to_radians().cos().max(0.05);
-    // Kutu dizinleri dünya ızgarasına bağlı (alan kaysa da kutular aynı yerde).
+    // Box indices are tied to the world grid (the boxes stay in place even if
+    // the domain shifts).
     struct Acc {
         km2: f64,
         t: f64,
@@ -643,7 +658,7 @@ pub struct Job {
     rx: Receiver<JobMsg>,
 }
 
-/// Hesabın okuduğu, açılışta yüklenen veri (paylaşılır, kopyalanmaz).
+/// Data loaded at startup and read by the computation (shared, not copied).
 pub struct Datasets {
     pub cities: Arc<Vec<City>>,
     pub city_sites: Option<Arc<Vec<Site>>>,
@@ -652,44 +667,44 @@ pub struct Datasets {
     pub regions: Option<Arc<Regions>>,
     pub slab: Option<Arc<Slab2>>,
     pub exposure: Option<Arc<Exposure>>,
-    /// GEM paketi (isteğe bağlı): bölge başına birleşik zafiyet eğrileri.
-    /// GEM kırılganlık eğrileri ([`GemSlot`]).
+    /// GEM package (optional): combined vulnerability curves per region. GEM
+    /// vulnerability curves ([`GemSlot`]).
     pub vuln: GemSlot,
-    /// Kritik tesisler (yoksa `None`).
+    /// Critical facilities (`None` if absent).
     pub infra: Option<Arc<InfraMap>>,
-    /// Yol ağı (yoksa `None`).
+    /// Road network (`None` if absent).
     pub roads: Option<Arc<RoadMap>>,
     pub ground: Option<Arc<Ground>>,
     pub tsunami: Option<Arc<crate::tsunami::TsunamiData>>,
     pub quality: Quality,
-    /// Kullanıcının Vs30 haritası: kapsadığı kara hücrelerinde ve şehirlerde
-    /// uygulamanın Vs30'u yerine.
+    /// The user's Vs30 map: replaces the application's Vs30 in the land cells
+    /// and cities it covers.
     pub user_vs30: Option<Arc<crate::userdata::UserVs30>>,
-    /// Kullanıcının bina envanteri (noktalar).
+    /// The user's building inventory (points).
     pub inventory: Option<Arc<crate::userdata::Inventory>>,
 }
 
-/// Envanter noktasının sonucu.
+/// Result of an inventory point.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InventoryRow {
-    /// Yer hareketi (model içindeyse).
+    /// Ground motion (if within the model).
     pub motion: Option<seismira_core::shaking::Motion>,
-    /// Kullanılan Vs30 (m/s) ve kaynağı.
+    /// Vs30 used (m/s) and its source.
     pub vs30: f64,
     pub vs30_user: bool,
-    /// Beklenen ağır hasarlı + göçen bina sayısı [medyan, −1τ, +1τ];
-    /// bölgede ESRM20 bina karışımı yoksa `None`.
+    /// Expected number of buildings with extensive damage + complete [median,
+    /// −1τ, +1τ]; `None` if the region has no ESRM20 building mix.
     pub heavy: Option<[f64; 3]>,
 }
 
-/// Envanter sonucu (noktalarla aynı sıra).
+/// Inventory result (in the order of the points).
 pub struct InventoryResults {
     pub rows: Vec<InventoryRow>,
 }
 
 impl InventoryResults {
-    /// Toplam beklenen ağır hasarlı bina [medyan, −1τ, +1τ] ve hasarı
-    /// hesaplanabilen bina sayısı.
+    /// Total expected buildings with extensive damage [median, −1τ, +1τ] and
+    /// the number of buildings whose damage could be computed.
     pub fn totals(&self, inv: &crate::userdata::Inventory) -> ([f64; 3], f64) {
         let mut t = [0.0; 3];
         let mut covered = 0.0;
@@ -705,9 +720,9 @@ impl InventoryResults {
     }
 }
 
-/// Kalite ayarı (docs/arayuz.md): ince ızgaranın en büyük kenarı ve hasar
-/// örnekleme adımı. Hesap arka planda olduğundan hiçbir ayar arayüzü
-/// yavaşlatmaz; düşük ayar sonucu daha çabuk ve daha kaba verir.
+/// Quality setting (docs/arayuz.md): largest side of the fine grid and the
+/// damage sampling step. The computation is in the background, so no setting
+/// slows the interface; a low setting gives the result sooner and coarser.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Quality {
     Low,
@@ -720,8 +735,8 @@ pub enum Quality {
 impl Quality {
     pub const ALL: [Quality; 4] = [Self::Low, Self::Medium, Self::High, Self::Ultra];
 
-    /// İnce ızgaranın en büyük kenarı (hücre). Yüksek ve Ultra: GPU doku
-    /// sınırı ([`seismira_core::grid::MAX_DIM`]).
+    /// Largest side of the fine grid (cells). High and Ultra: the GPU texture
+    /// limit ([`seismira_core::grid::MAX_DIM`]).
     pub fn max_dim(self) -> u32 {
         match self {
             Self::Low => 512,
@@ -730,7 +745,8 @@ impl Quality {
         }
     }
 
-    /// Bina hasarı örnekleme adımı, ince adımın katı (bölge toplamı).
+    /// Building damage sampling step, a multiple of the fine step (region
+    /// total).
     pub fn damage_factor(self) -> u32 {
         match self {
             Self::Low => 4,
@@ -752,7 +768,7 @@ impl Quality {
         Self::ALL.into_iter().find(|q| q.code() == s)
     }
 
-    /// Çeviri anahtarı.
+    /// Translation key.
     pub fn key(self) -> &'static str {
         match self {
             Self::Low => "quality-low",
@@ -784,8 +800,8 @@ impl Job {
         } = data;
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
-        // Tsunami ayrı iş parçacığında (küresel varış hesabı saniyeler
-        // sürebilir; sarsıntı sonuçlarını bekletmesin).
+        // Tsunami in a separate thread (the global arrival computation can take
+        // seconds; it must not delay the shaking results).
         if let Some(td) = tsunami {
             let (tx, flag, ctx, cities) = (tx.clone(), cancel.clone(), ctx.clone(), cities.clone());
             let _ = std::thread::Builder::new()
@@ -803,8 +819,8 @@ impl Job {
             .name("sarsıntı-hesabı".into())
             .spawn(move || {
                 let started = std::time::Instant::now();
-                // Kabuk modellerinin bölgesi: merkez üssünün ülkesi (denizdeyse
-                // 100 km içindeki en yakın kara).
+                // Region of the crustal models: country of the epicentre (if at
+                // sea, the nearest land within 100 km).
                 let country = regions.as_deref().and_then(|r| {
                     seismira_core::region::country_near(&r.map, &r.infos, quake.epicenter, 100.0)
                 });
@@ -828,7 +844,7 @@ impl Job {
                 let mut sites = Vec::with_capacity(cities.len());
                 for (i, c) in cities.iter().enumerate() {
                     if i % 1024 == 0 && flag.load(Ordering::Relaxed) {
-                        return; // iptal edildi
+                        return; // cancelled
                     }
                     sites.push(scenario.site((c.lon, c.lat), || {
                         if let Some(v) = user_vs30.as_ref().and_then(|u| u.sample(c.lon, c.lat)) {
@@ -880,7 +896,7 @@ impl Job {
                     return;
                 }
                 ctx.request_repaint();
-                // Kritik tesisler: modelin mesafe sınırı içindekiler.
+                // Critical facilities: those within the model's distance limit.
                 if let (Some(inf), Some(max)) = (&infra, scenario.max_rrup_km()) {
                     let t = std::time::Instant::now();
                     let (w, s, e, n) = seismira_core::infra::query_box(&scenario, max);
@@ -927,7 +943,8 @@ impl Job {
                     }
                 }
                 if scenario.gmm.is_some() {
-                    // GEM eğrileri açılışta arka planda hazırlanıyor olabilir.
+                    // The GEM curves may still be being prepared in the
+                    // background at startup.
                     let vuln = vuln.wait().clone();
                     shake_grid(
                         &scenario,
@@ -952,7 +969,7 @@ impl Job {
         Self { cancel, rx }
     }
 
-    /// Gelen sonuçlar ve iş bitti mi (kanal kapandı).
+    /// Results received, and whether the job has ended (channel closed).
     pub fn poll(&self) -> (Vec<JobMsg>, bool) {
         let mut out = Vec::new();
         loop {
@@ -971,9 +988,9 @@ impl Drop for Job {
     }
 }
 
-/// Alanın Vs30 penceresi (taban çözünürlük; deniz NaN): harita, üstüne
-/// kullanıcının Vs30'u (kapsadığı kara hücrelerinde). Harita da kullanıcı
-/// verisi de yoksa `None` (her yerde referans zemin).
+/// Vs30 window of the domain (base resolution; sea NaN): the map, overlaid with
+/// the user's Vs30 (in the land cells it covers). `None` if there is neither a
+/// map nor user data (reference soil everywhere).
 pub fn vs30_window(
     vs30: Option<&Vs30>,
     user_vs30: Option<&crate::userdata::UserVs30>,
@@ -988,8 +1005,8 @@ pub fn vs30_window(
         }
         None => None,
     };
-    // Kullanıcının Vs30 haritası: kapsadığı kara hücrelerinde (deniz NaN
-    // kalır; harita yoksa her yer referans zeminden başlar).
+    // The user's Vs30 map: in the land cells it covers (sea stays NaN; without
+    // a map everything starts from the reference soil).
     if let Some(u) = user_vs30 {
         let win = window.get_or_insert_with(|| {
             vec![seismira_core::site::REFERENCE_VS30 as f32; domain.w as usize * domain.h as usize]
@@ -1014,8 +1031,9 @@ pub fn vs30_window(
     window
 }
 
-/// Sarsıntı ızgarası: Vs30 penceresi bir kez okunur, önce kaba sonra ince
-/// geçiş gönderilir. Referans makinede Mw 8 için ince geçiş ~0,2 s.
+/// Shaking grid: the Vs30 window is read once, then the coarse pass and the
+/// fine pass are sent. On the reference machine the fine pass takes ~0.2 s for
+/// Mw 8.
 #[allow(clippy::too_many_arguments)]
 fn shake_grid(
     scenario: &Scenario,
@@ -1050,12 +1068,12 @@ fn shake_grid(
     let domain = Domain::for_scenario(scenario, base);
     let window = vs30_window(vs30, user_vs30, &domain);
     let step = domain.fine_step_for(quality.max_dim());
-    // Zemin yenilmesi birleşik kaplaması (sıvılaşma + heyelan; yol kapanması
-    // için): ızgara ve 1 − (1 − c_sıv)(1 − c_hey).
+    // Combined ground failure coverage (liquefaction + landslide; for road
+    // closure): grid and 1 − (1 − c_liq)(1 − c_ls).
     let mut gf_cov: Option<(seismira_core::grid::GridSpec, Vec<f32>)> = None;
     for (s, fine) in [(step * COARSE_FACTOR, false), (step, true)] {
         let Some(g) = grid::compute(scenario, &domain, s, window.as_deref(), cancel) else {
-            return; // iptal
+            return; // cancelled
         };
         let g = Arc::new(g);
         let summaries = if fine {
@@ -1088,7 +1106,8 @@ fn shake_grid(
                 let near = Some([x0, y0, x1, y1]);
                 let mut lines =
                     crate::map::RegionLines::build(o, r.iter().map(|x| x.summary.id), near);
-                // İlçe sınırları aynı çizim kaynağında, kimlikleri kaydırılmış.
+                // District borders are in the same drawing source, with shifted
+                // ids.
                 if crate::map::SHOW_DISTRICTS
                     && let Some((d, dr)) = &districts
                     && let Some(dout) = d.outlines()
@@ -1110,15 +1129,15 @@ fn shake_grid(
             }
         }
         ctx.request_repaint();
-        // `SEISMIRA_COARSE_ONLY=1`: yalnızca kaba ön sonuç (çizimini ekran
-        // görüntüsüyle denetlemek için; geliştirme).
+        // `SEISMIRA_COARSE_ONLY=1`: only the coarse preliminary result (to
+        // check its drawing with a screenshot; development).
         if !fine && std::env::var("SEISMIRA_COARSE_ONLY").is_ok_and(|v| v == "1") {
             return;
         }
         if fine && let Some(gr) = ground {
             let t0 = std::time::Instant::now();
             let Some(liq) = gr.liquefaction(&g, &domain, s, scenario.quake.mw, cancel) else {
-                return; // iptal ya da okuma hatası (günlükte)
+                return; // cancelled or read error (logged)
             };
             log::info!(
                 "sıvılaşma: {} hücre (genel {}, kıyı {}), {} ms",
@@ -1164,7 +1183,7 @@ fn shake_grid(
             if gr.has_landslide() {
                 let t0 = std::time::Instant::now();
                 let Some(ls) = gr.landslide(&g, &domain, s, cancel) else {
-                    return; // iptal ya da okuma hatası (günlükte)
+                    return; // cancelled or read error (logged)
                 };
                 log::info!(
                     "heyelan: {} hücre > 0, {} ms",
@@ -1224,8 +1243,8 @@ fn shake_grid(
                 return;
             }
         };
-        // Hasar için ince adımın katı (kaliteye göre 1–4; bölge toplamı,
-        // her örnek hücre adım² hücreyi temsil eder).
+        // Multiple of the fine step for damage (1–4 depending on quality;
+        // region total, each sampled cell represents step² cells).
         let f = quality.damage_factor();
         let dstep = (step * f).max(f);
         let (mut by_region, mut city) = (Vec::new(), Vec::new());
@@ -1239,7 +1258,7 @@ fn shake_grid(
                 window.as_deref(),
                 cancel,
             ) else {
-                return; // iptal
+                return; // cancelled
             };
             by_region = r;
             city = cities
@@ -1258,8 +1277,8 @@ fn shake_grid(
                 })
                 .collect();
         }
-        // GEM: ESRM20 stoku olan bölgeler atlanır (Avrupa ve Türkiye'de
-        // ESRM20 hasar durumları gösterilir).
+        // GEM: regions with an ESRM20 stock are skipped (in Europe and Türkiye
+        // the ESRM20 damage states are shown).
         let losses = match vuln {
             Some(v) => {
                 let Some(l) = seismira_core::damage::loss_regions(
@@ -1272,7 +1291,7 @@ fn shake_grid(
                     cancel,
                     |id| exposure.is_some_and(|e| e.region(id).is_some()),
                 ) else {
-                    return; // iptal
+                    return; // cancelled
                 };
                 l
             }
@@ -1307,13 +1326,13 @@ fn shake_grid(
     }
 }
 
-/// Envanter noktaları: şiddet ve (ESRM20 bina karışımı olan bölgede)
-/// beklenen ağır hasarlı bina sayısı = bina sayısı × bölge karışımının ağır
-/// hasar + göçme oranı ([`seismira_core::damage::city_fractions`], şehirlerle
-/// aynı yöntem). Zemin: kullanıcı Vs30 → USGS haritası → referans.
-/// Yol kapanması ve hastaneye erişim: modelin mesafe sınırı kutusu + erişim
-/// payı içindeki yollar, aynı kutudaki hastaneler (kritik tesis dosyası),
-/// model içindeki şehirler.
+/// Inventory points: intensity and (in a region with an ESRM20 building mix)
+/// expected number of buildings with extensive damage = building count × the
+/// extensive + complete fraction of the regional mix
+/// ([`seismira_core::damage::city_fractions`], same method as for cities).
+/// Ground: user Vs30 → USGS map → reference. Road closure and hospital access:
+/// roads inside the model's distance limit box + access margin, hospitals in
+/// the same box (critical facility file), cities within the model.
 fn road_results(
     scenario: &Scenario,
     roads: &RoadMap,
@@ -1469,8 +1488,8 @@ fn inventory_rows(
         .collect()
 }
 
-/// İnce ızgarayı bölgelere göre toplar; her bölgenin en güçlü sarsılan
-/// şehrini (model içindeki şehirler arasından) ekler.
+/// Aggregates the fine grid by region; adds the city that shakes most in each
+/// region (among the cities within the model).
 fn region_results(
     regions: &Regions,
     grid: &seismira_core::grid::ShakeGrid,
@@ -1480,7 +1499,8 @@ fn region_results(
     sites: &[SiteResult],
 ) -> Option<Vec<RegionResult>> {
     use std::collections::HashMap;
-    // Bölge rasterı Vs30 ile aynı ızgarada olmalı; değilse toplanamaz.
+    // The region raster must be on the same grid as Vs30; otherwise it cannot
+    // be aggregated.
     let rg = regions.map.grid();
     let b = domain.base;
     if (rg.west - b.west).abs() > 1e-9
@@ -1529,10 +1549,11 @@ mod tests {
     use seismira_core::grid::{Base, Domain, GridSpec, ShakeGrid};
     use seismira_core::region::BUILT_BIT;
 
-    /// Kullanıcı verisi hesaba girer (uçtan uca, pencere açmadan): gerçek
-    /// Kahramanmaraş senaryosu, Antakya'yı kapsayan 180 m/s'lik kullanıcı
-    /// Vs30 haritası ve üç envanter noktası. Depodaki veriyle (bölgeler,
-    /// ESRM20, ak135); USGS Vs30 haritası kullanılmaz (depoda yok).
+    /// User data enters the computation (end to end, without opening a window):
+    /// the actual Kahramanmaraş scenario, a user Vs30 map of 180 m/s covering
+    /// Antakya and three inventory points. Uses the data in the repository
+    /// (regions, ESRM20, ak135); the USGS Vs30 map is not used (it is not in
+    /// the repository).
     #[test]
     fn kullanici_verisi_hesaba_girer() {
         use crate::userdata::{Inventory, InventoryPoint, UserVs30};
@@ -1570,9 +1591,9 @@ mod tests {
         let inv = Arc::new(Inventory {
             name: "test".into(),
             points: vec![
-                pt(36.16, 36.20, 100.0), // Antakya (kullanıcı Vs30 içinde)
-                pt(37.30, 37.49, 100.0), // Pazarcık (dışında)
-                pt(32.85, 39.93, 50.0),  // Ankara (model sınırı dışında)
+                pt(36.16, 36.20, 100.0), // Antakya (inside the user Vs30)
+                pt(37.30, 37.49, 100.0), // Pazarcık (outside it)
+                pt(32.85, 39.93, 50.0),  // Ankara (outside the model limit)
             ],
             skipped: 0,
         });
@@ -1625,14 +1646,15 @@ mod tests {
             h_user > h_ref && h_user > 0.0,
             "180 m/s {h_user} ≤ 400 m/s {h_ref}"
         );
-        // Pazarcık iki hesapta aynı (kullanıcı haritası dışında).
+        // Pazarcık is the same in both computations (outside the user map).
         assert_eq!(b.heavy, without.rows[1].heavy);
         let (tot, covered) = with.totals(&inv);
         assert_eq!(covered, 200.0);
         assert!(tot[1] <= tot[0] && tot[0] <= tot[2], "{tot:?}");
     }
 
-    /// 2×2 ızgara, adım 1; tüm hücreler bölge 7'de, ikisi yerleşim bitli.
+    /// 2×2 grid, step 1; all cells in region 7, two of them with the built-up
+    /// bit.
     fn fixture() -> (ShakeGrid, Domain, Vec<seismira_core::region::RegionId>) {
         let n = 4;
         let nan = vec![f32::NAN; n];
@@ -1673,7 +1695,7 @@ mod tests {
         let r = ground_by_region([&cov, &cov, &cov], 0.01, &g, &d, 1, &ids);
         assert_eq!(r.len(), 1, "tek bölge (7) beklenir: {r:?}");
         assert_eq!(r[0].id, 7);
-        // Dört hücrenin hepsi sayılır (yalnızca yerleşim dışı ikisi değil).
+        // All four cells are counted (not only the two that are not built-up).
         let cell_km2: f64 = (0..2)
             .map(|row| {
                 let (_, lat) = g.spec.center(0, row);
@@ -1687,7 +1709,7 @@ mod tests {
     fn kutu_bolgesi_yerlesim_bitini_tasimaz() {
         let (g, d, ids) = fixture();
         let mut cov = vec![0.1_f32; 4];
-        cov[0] = 0.9; // en yüksek kaplama yerleşim bitli hücrede
+        cov[0] = 0.9; // highest coverage in the built-up cell
         let b = ground_boxes(GroundKind::Landslide, &cov, &g, &d, 1, Some(&ids));
         assert!(!b.is_empty());
         assert!(b.iter().all(|b| b.region == 7), "{b:?}");

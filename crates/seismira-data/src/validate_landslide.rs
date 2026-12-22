@@ -1,18 +1,18 @@
-//! Heyelan doğrulaması (Faz 7; docs/dogrulama.md): USGS Ground Failure
-//! ürünündeki Nowicki Jessee (2018) haritası ile bizim hesabımız.
+//! Landslide validation (Phase 7; docs/dogrulama.md): the Nowicki Jessee (2018)
+//! map in the USGS Ground Failure product versus our computation.
 //!
-//! Sarsıntı: USGS'in kullandığı ShakeMap ızgarası (grid.xml; PGA %g, PGV
-//! cm/s); fark yalnızca zemin katmanlarından (GLiM litolojisi, ESA CCI arazi
-//! örtüsü ve GlobCover eşlemesi, CTI, 7,5″ eğim çeyrekleri) gelir. Jessee
-//! Vs30 kullanmaz.
+//! Shaking: the ShakeMap grid used by USGS (grid.xml; PGA %g, PGV cm/s); the
+//! difference comes only from the ground layers (GLiM lithology, ESA CCI land
+//! cover and the GlobCover mapping, CTI, 7.5″ slope quarters). Jessee does not
+//! use Vs30.
 //!
-//! Karşılaştırma bizim 30″ hücrelerimizde: USGS haritası 7,5″ (her 30″
-//! hücreye 4 × 4 hücre; ortalama, maskeli NaN = 0).
+//! The comparison is on our 30″ cells: the USGS map is 7.5″ (4 × 4 cells in
+//! each 30″ cell; mean, masked NaN = 0).
 //!
-//! Tanı: `SEISMIRA_DIAG_LC=open|mean` CCI 60/70'i (yoğunluğu belirsiz
-//! orman) GlobCover'ın açık (60/90) sınıfına ya da kapalı ve açık
-//! katsayılarının ortalamasına eşler; varsayılan kapalı (50/70; uygulamadaki
-//! gibi, `jessee2018::cci_to_globcover`).
+//! Diagnostics: `SEISMIRA_DIAG_LC=open|mean` maps CCI 60/70 (forest of unknown
+//! density) to the open (60/90) GlobCover class or to the mean of the closed
+//! and open coefficients; the default is closed (50/70; as in the application,
+//! `jessee2018::cci_to_globcover`).
 
 use crate::geotiff::GeoTiff;
 use crate::validate_liquefaction::read_grid_xml;
@@ -24,7 +24,7 @@ use std::path::Path;
 
 const R_KM: f64 = 6371.0088;
 
-/// Arazi örtüsü katsayısı, tanı kipine göre.
+/// Land cover coefficient according to the diagnostic mode.
 fn land_coef(cci: u8, mode: &str) -> Option<f64> {
     match (cci, mode) {
         (60, "open") => jessee2018::land_cover_coef(60),
@@ -97,7 +97,7 @@ pub fn run(grid_xml: &Path, usgs_tif: &Path, ground: &Path, vs30: &Path) -> Resu
         (g.cell / tif.cell - k as f64).abs() < 1e-6,
         "USGS hücresi bizim hücremizi tam bölmüyor"
     );
-    // Bizim hücrenin (lon, lat merkez) k × k USGS hücresinin ortalaması.
+    // Mean of the k × k USGS cells in our cell (lon, lat centre).
     let usgs_cell = |lon: f64, lat: f64| -> Option<f64> {
         let c0 = ((lon - g.cell / 2.0 - tif.west) / tif.cell).round() as i64;
         let r0 = ((tif.north - (lat + g.cell / 2.0)) / tif.cell).round() as i64;
@@ -204,10 +204,10 @@ pub fn run(grid_xml: &Path, usgs_tif: &Path, ground: &Path, vs30: &Path) -> Resu
     Ok(())
 }
 
-/// Uçtan uca: kendi sarsıntı modelimiz ve uygulamanın okuduğu
-/// `ls_static.sras` (uygulamadaki zincirin aynısı: `grid::compute` +
-/// `landslide_grid::compute`) ile Kahramanmaraş Mw 7,8; USGS haritasıyla aynı
-/// alanda toplam tehlike.
+/// End to end: Kahramanmaraş Mw 7.8 with our own shaking model and the
+/// `ls_static.sras` read by the application (exactly the chain in the
+/// application: `grid::compute` + `landslide_grid::compute`); total hazard over
+/// the same area as the USGS map.
 pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
     use seismira_core::grid::{self, Base, Domain};
     use seismira_core::groundfailure::landslide_grid::{StaticInputs, compute};
@@ -221,7 +221,7 @@ pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
     let data = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
     let tt = TravelTimes::load(&data.join("traveltime/ak135.ttt"))?;
     let vs30 = Vs30Map::open(std::fs::read(data.join("vs30/vs30.sras"))?)?;
-    // validate_liquefaction::run_scenario ile aynı (USGS us6000jllz).
+    // Same as validate_liquefaction::run_scenario (USGS us6000jllz).
     let mut q = Quake::new((37.0143, 37.2256));
     q.depth_km = 10.0;
     q.mw = 7.8;

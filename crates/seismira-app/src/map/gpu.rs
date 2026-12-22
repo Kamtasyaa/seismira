@@ -1,8 +1,9 @@
-//! Harita geometrisinin GPU'da tutulması ve çizimi (egui-wgpu paint callback).
+//! Keeping the map geometry on the GPU and drawing it (egui-wgpu paint
+//! callback).
 //!
-//! Geometri bir kez yüklenir; her karede yalnızca küçük bir uniform tamponu
-//! (merkez, ölçek, renk) güncellenir. Kaydırma ve yakınlaştırma geometriyi
-//! yeniden üretmez (CLAUDE.md Bölüm 11).
+//! The geometry is uploaded once; in each frame only a small uniform buffer
+//! (centre, scale, colour) is updated. Panning and zooming do not regenerate
+//! the geometry (CLAUDE.md Section 11).
 
 use eframe::egui;
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
@@ -10,10 +11,10 @@ use eframe::wgpu::{self, util::DeviceExt as _};
 use seismira_core::mapfile::{Layer, LayerKind, MapFile};
 use std::ops::Range;
 
-/// Ayrıntı düzeyleri (Natural Earth ölçekleri), kabadan inceye.
+/// Levels of detail (Natural Earth scales), coarse to fine.
 pub const LOD_FILES: [&str; 3] = ["ne_110m", "ne_50m", "ne_10m"];
 
-/// Çizilen katmanlar; [`LayerId::name`] dosyadaki katman adıdır.
+/// Layers that are drawn; [`LayerId::name`] is the layer name in the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayerId {
     Land,
@@ -40,7 +41,7 @@ impl LayerId {
     }
 }
 
-/// Bir çizim komutunun uniform verisi. WGSL `Uniforms` ile birebir aynı.
+/// Uniform data of a draw command. Identical to `Uniforms` in WGSL.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Uniforms {
@@ -51,8 +52,8 @@ pub struct Uniforms {
     pub _pad: [f32; 3],
 }
 
-/// Her çizim komutu uniform tamponunda ayrı bir dilim kullanır. 256 bayt,
-/// tüm arka uçlarda `min_uniform_buffer_offset_alignment` üst sınırıdır.
+/// Each draw command uses a separate slice of the uniform buffer. 256 bytes is
+/// the upper limit of `min_uniform_buffer_offset_alignment` on all backends.
 const SLOT: u64 = 256;
 const MAX_DRAWS: usize = 16;
 
@@ -63,7 +64,7 @@ struct GpuLayer {
     index_count: u32,
 }
 
-/// GPU kaynakları; egui-wgpu'nun `CallbackResources` içinde yaşar.
+/// GPU resources; lives in egui-wgpu's `CallbackResources`.
 pub struct MapGpu {
     fill: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
@@ -135,11 +136,11 @@ impl MapGpu {
             })
         };
         let fill = pipeline(wgpu::PrimitiveTopology::TriangleList, None);
-        // Çizgi listesi (dizi + primitive restart DEĞİL): wgpu'nun GL arka
-        // ucunda bazı Windows sürücüleri sabit restart dizinini (u32::MAX)
-        // tanımıyor, diziler tek noktaya giden çizgilerle birleşiyordu
-        // (2026-11-30, gerçek Windows, WGPU_BACKEND=gl). Diziler yüklemede
-        // parça çiftlerine çevrilir ([`strips_to_list`]).
+        // Line list (NOT strips + primitive restart): on wgpu's GL backend some
+        // Windows drivers do not recognize the fixed restart index (u32::MAX),
+        // and the strips were joined by lines going to a single point
+        // (2026-11-30, real Windows, WGPU_BACKEND=gl). Strips are converted to
+        // segment pairs on upload ([`strips_to_list`]).
         let line = pipeline(wgpu::PrimitiveTopology::LineList, None);
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("harita uniform"),
@@ -168,7 +169,7 @@ impl MapGpu {
         }
     }
 
-    /// Bir ayrıntı düzeyinin katmanlarını GPU'ya yükler.
+    /// Uploads the layers of a level of detail to the GPU.
     pub fn upload(&mut self, device: &wgpu::Device, lod: usize, map: &MapFile) {
         let mut layers = Vec::new();
         for id in LayerId::ALL {
@@ -221,8 +222,8 @@ fn upload_layer(device: &wgpu::Device, layer: &Layer) -> Option<GpuLayer> {
     })
 }
 
-/// [`seismira_core::mapfile::RESTART`] ile ayrılmış çizgi dizilerini çizgi
-/// listesine (ardışık köşe çiftleri) çevirir.
+/// Converts line strips separated by [`seismira_core::mapfile::RESTART`] to a
+/// line list (consecutive vertex pairs).
 fn strips_to_list(strips: &[u32]) -> Vec<u32> {
     let mut out = Vec::with_capacity(strips.len() * 2);
     for w in strips.windows(2) {
@@ -249,31 +250,31 @@ mod tests {
     }
 }
 
-/// Tek bir katman çizimi.
+/// A single layer draw.
 #[derive(Clone, Debug)]
 pub struct Draw {
     pub layer: LayerId,
     pub uniforms: Uniforms,
-    /// Dünya kopyaları (instance aralığı; `first_copy` ile birlikte).
+    /// Copies of the world (instance range; together with `first_copy`).
     pub copies: Range<u32>,
 }
 
-/// Bir karede haritayı çizen callback.
+/// Callback that draws the map in one frame.
 pub struct MapPaint {
     pub lod: usize,
     pub draws: Vec<Draw>,
-    /// Sarsıntı ızgarası: uniform verisi ve kaçıncı katmandan önce çizileceği
-    /// (kara ve göllerin üstünde, sınırların altında).
+    /// Shaking grid: uniform data and before which layer it is drawn (above
+    /// land and lakes, below the borders).
     pub grid: Option<(super::grid_gpu::GridUniforms, usize)>,
     pub copies: Range<u32>,
-    /// Vurgulanan bölge sınırları (tüm katmanların üstünde).
+    /// Highlighted region borders (above all layers).
     pub regions: Vec<super::region_lines::RegionDraw>,
-    /// Bölge dolguları (ızgaranın üstünde, sınır katmanlarının altında).
+    /// Region fills (above the grid, below the border layers).
     pub fills: Vec<super::region_lines::FillDraw>,
-    /// Dolgu kaçıncı harita katmanından önce çizilir.
+    /// Before which map layer the fill is drawn.
     pub fills_before: usize,
     pub region_copies: Range<u32>,
-    /// Kara, Natural Earth yerine bu yüksek çözünürlüklü karolardan çizilir.
+    /// Land is drawn from these high-resolution tiles instead of Natural Earth.
     pub coast: Option<Vec<super::coast::Key>>,
 }
 
@@ -354,13 +355,14 @@ impl CallbackTrait for MapPaint {
         if !self.regions.is_empty()
             && let Some(lines) = resources.get::<super::region_lines::RegionLinesGpu>()
         {
-            // Bölge sınırları ızgara gibi [0, 1) dışına taşabilir: kopya aralığı aynı.
+            // Region borders can extend outside [0, 1) like the grid: the same
+            // copy range.
             lines.draw(pass, &self.regions, self.region_copies.clone());
         }
     }
 }
 
-/// `egui_wgpu::Callback` kısayolu.
+/// Shortcut for `egui_wgpu::Callback`.
 pub fn paint_callback(rect: egui::Rect, paint: MapPaint) -> egui::PaintCallback {
     egui_wgpu::Callback::new_paint_callback(rect, paint)
 }

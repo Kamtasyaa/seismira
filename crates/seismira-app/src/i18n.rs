@@ -1,8 +1,8 @@
-//! Çeviri altyapısı (Fluent, `fluent-templates`).
+//! Translation infrastructure (Fluent, `fluent-templates`).
 //!
-//! Arayüz metni koda gömülmez: her metin `locales/<dil>/main.ftl` içinde bir
-//! anahtarla tanımlanır ve [`Lang::t`] ile okunur. Dosyalar derleme anında
-//! programa gömülür.
+//! Interface text is not embedded in the code: each text is defined with a key
+//! in `locales/<lang>/main.ftl` and read with [`Lang::t`]. The files are
+//! embedded in the program at compile time.
 
 use fluent_bundle::FluentValue;
 use fluent_templates::{LanguageIdentifier, Loader, langid, static_loader};
@@ -13,14 +13,14 @@ static_loader! {
     static LOCALES = {
         locales: "./locales",
         fallback_language: "en",
-        // Fluent, değişkenlerin çevresine Unicode yön yalıtım karakterleri
-        // (FSI/PDI) ekler. egui 0.37 bunları işlemediği için kapalı.
-        // egui bidi desteği gelince yeniden açılmalı (docs/arayuz.md).
+        // Fluent adds Unicode directional isolation characters (FSI/PDI) around
+        // variables. Disabled because egui 0.37 does not process them. To be
+        // enabled again when egui gets bidi support (docs/arayuz.md).
         customise: |bundle| bundle.set_use_isolating(false),
     };
 }
 
-/// Arayüz dili.
+/// Interface language.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     Tr,
@@ -30,7 +30,7 @@ pub enum Lang {
 impl Lang {
     pub const ALL: [Lang; 2] = [Lang::Tr, Lang::En];
 
-    /// BCP 47 kodu ("tr", "en").
+    /// BCP 47 code ("tr", "en").
     pub fn code(self) -> &'static str {
         match self {
             Lang::Tr => "tr",
@@ -38,8 +38,9 @@ impl Lang {
         }
     }
 
-    /// Dilin kendi dilindeki adı. Dil seçicide her dil kendi adıyla
-    /// gösterilir; bu yüzden çeviri dosyasında değil, burada durur.
+    /// Name of the language in the language itself. The language selector shows
+    /// each language by its own name, so it is kept here and not in the
+    /// translation file.
     pub fn endonym(self) -> &'static str {
         match self {
             Lang::Tr => "Türkçe",
@@ -52,7 +53,7 @@ impl Lang {
         Lang::ALL.into_iter().find(|l| l.code() == primary)
     }
 
-    /// İşletim sisteminin dil ayarından; desteklenmiyorsa İngilizce.
+    /// From the operating system's language setting; English if unsupported.
     pub fn from_system() -> Lang {
         sys_locale::get_locale()
             .and_then(|l| Lang::from_code(&l))
@@ -66,8 +67,9 @@ impl Lang {
         }
     }
 
-    /// Çeviri anahtarının metni. Anahtar yoksa İngilizceye, o da yoksa
-    /// anahtarın kendisine düşer (eksik çeviri ekranda göze çarpsın diye).
+    /// Text of a translation key. If the key is missing it falls back to
+    /// English, and failing that to the key itself (so that a missing
+    /// translation stands out on screen).
     pub fn t(self, key: &str) -> String {
         LOCALES
             .try_lookup(&self.id(), key)
@@ -76,8 +78,9 @@ impl Lang {
 }
 
 impl Lang {
-    /// Değişkenli çeviri: `{ $ad }` yerlerine verilen metinler konur.
-    /// Sayılar önceden [`Lang::num`] ile biçimlenip metin olarak verilir.
+    /// Translation with variables: the given texts replace the `{ $name }`
+    /// places. Numbers are formatted beforehand with [`Lang::num`] and passed
+    /// as text.
     pub fn t_args(self, key: &str, args: &[(&'static str, String)]) -> String {
         let map: HashMap<Cow<'static, str>, FluentValue> = args
             .iter()
@@ -88,7 +91,8 @@ impl Lang {
             .unwrap_or_else(|| format!("⟨{key}⟩"))
     }
 
-    /// Ondalık sayı, dilin ondalık ayracıyla ("41,01" / "41.01").
+    /// Decimal number with the decimal separator of the language ("41,01" /
+    /// "41.01").
     pub fn num(self, v: f64, decimals: usize) -> String {
         let s = format!("{v:.decimals$}");
         match self.t("decimal-separator").as_str() {
@@ -97,7 +101,7 @@ impl Lang {
         }
     }
 
-    /// Enlem/boylam: "41,01° K, 28,97° D".
+    /// Latitude/longitude: "41,01° K, 28,97° D" in Turkish.
     pub fn lonlat(self, lon: f64, lat: f64) -> String {
         let ns = self.t(if lat >= 0.0 { "hemi-n" } else { "hemi-s" });
         let ew = self.t(if lon >= 0.0 { "hemi-e" } else { "hemi-w" });
@@ -114,7 +118,7 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
 
-    /// Anahtar → mesajdaki değişken adları (`{ $ad }`).
+    /// Key → names of the variables in the message (`{ $name }`).
     fn messages(lang: &str) -> BTreeMap<String, BTreeSet<String>> {
         let path = format!("{}/locales/{lang}/main.ftl", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(&path)
@@ -164,8 +168,9 @@ mod tests {
         }
     }
 
-    /// Slab2 zon adları ve Parker bölge adları çeviride var (anahtar koddan
-    /// üretiliyor: `slab-zone-<kod>`, `parker-region-<ad>`).
+    /// The Slab2 zone names and the Parker region names are in the translation
+    /// (the key is generated in the code: `slab-zone-<code>`,
+    /// `parker-region-<name>`).
     #[test]
     fn slab2_zon_ve_bolge_adlari() {
         let keys = messages("tr");

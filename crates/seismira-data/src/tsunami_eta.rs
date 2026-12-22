@@ -1,7 +1,7 @@
-//! Deneme: gerçek derinlik verisinde fast marching (Faz 8 adım 4). Nokta
-//! kaynaktan (en yakın deniz hücresi) verilen noktalara varış süresi ve hesap
-//! süresi. `k`: 1′ hücrelerin k × k birleştirilmesi (deniz: alt hücrelerden
-//! biri deniz; derinlik: deniz alt hücrelerinin ortalaması).
+//! Trial: fast marching on actual depth data (Phase 8 step 4). Arrival time
+//! from a point source (nearest sea cell) to the given points, and the
+//! computation time. `k`: merging 1′ cells k × k (sea: one of the subcells is
+//! sea; depth: mean of the sea subcells).
 
 use anyhow::{Context, Result};
 use seismira_core::raster::Raster;
@@ -41,7 +41,7 @@ pub fn run(bathy_path: &Path, src: (f64, f64), k: usize, pts: &[(f64, f64)]) -> 
         let rr = (((g.north - lat) / cell).floor() as usize).min(h - 1);
         rr * w + c
     };
-    // En yakın deniz hücresi (küçük karelerde arama).
+    // Nearest sea cell (search in small squares).
     let nearest_sea = |i: usize| -> Option<usize> {
         let (r0, c0) = ((i / w) as i64, (i % w) as i64);
         for rad in 0i64..50 {

@@ -1,13 +1,12 @@
-//! Heyelanın (Nowicki Jessee vd. 2018) sarsıntıdan bağımsız kısmını önceden
-//! hesaplar → `data/ground/ls_static.sras` (biçim: seismira-core
-//! `groundfailure::landslide_static`; docs/bilim.md 7.9).
+//! Precomputes the part of landslides (Nowicki Jessee et al. 2018) that does
+//! not depend on the shaking → `data/ground/ls_static.sras` (format:
+//! seismira-core `groundfailure::landslide_static`; docs/bilim.md 7.9).
 //!
-//! Girdi (hepsi data/ground/ altında, Vs30 ızgarası): `inputs30.sras`
-//! (cti), `slope75.sras` (slope_q0–3), `lith.sras` (glim),
-//! `landcover.sras` (cci_lc).
+//! Input (all under data/ground/, Vs30 grid): `inputs30.sras` (cti),
+//! `slope75.sras` (slope_q0–3), `lith.sras` (glim), `landcover.sras` (cci_lc).
 //!
-//! LİSANS: litoloji GLiM vektöründen (izin bekleniyor, docs/veri.md); bu
-//! dosya da izin gelene kadar yalnızca yereldir.
+//! LICENCE: the lithology is from the GLiM vector (waiting for permission,
+//! docs/veri.md); this file is local only too until the permission arrives.
 
 use anyhow::{Context, Result, ensure};
 use rayon::prelude::*;
@@ -18,7 +17,8 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-/// Kuantalama hatası özeti için başvuru sarsıntısı: PGV 50 cm/s, PGA 0,3 g.
+/// Reference shaking for the summary of the quantization error: PGV 50 cm/s,
+/// PGA 0.3 g.
 const REF: (f64, f64) = (50.0, 0.3);
 
 #[derive(Default, Clone, Copy)]
@@ -56,7 +56,7 @@ pub fn run(ground: &Path, vs30: &Path, output: &Path) -> Result<()> {
     let iq: Vec<usize> = (0..4)
         .map(|k| lay(&slope, &format!("slope_q{k}")))
         .collect::<Result<_>>()?;
-    // ls_q kodları slope75 kodlarıyla aynı olmalı.
+    // The ls_q codes must be the same as the slope75 codes.
     let li = ls::layers();
     for (k, &q) in iq.iter().enumerate() {
         let (a, b) = (&slope.layers[q], &li[1 + k]);

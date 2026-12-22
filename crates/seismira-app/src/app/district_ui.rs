@@ -1,19 +1,19 @@
-//! İlçe sınırları altlığı (Türkiye; `data/districts/`): yakından
-//! (görünen genişlik ≤ [`crate::map::DISTRICT_MAX_VIEW_DEG`]) her zaman ince,
-//! sönük çizgi; il sınırları gibi altlığın parçası (2026-11-30 kullanıcı
-//! bildirimi: yalnızca simülasyonda, yalnızca sarsılan ilçelerde
-//! çiziliyordu). Simülasyonda sarsılan ilçelerin renkli sınırı GPU'daki
-//! bölge çizgilerinden gelir; onlar burada atlanır (üstlerine gri
-//! çizilmesin).
+//! District border base map (Türkiye; `data/districts/`): at close range
+//! (visible width ≤ [`crate::map::DISTRICT_MAX_VIEW_DEG`]) always a thin, faint
+//! line; part of the base map like the province borders (user report
+//! 2026-11-30: they were drawn only in a simulation and only for the shaken
+//! districts). In a simulation the coloured borders of the shaken districts
+//! come from the region lines on the GPU; those are skipped here (so that no
+//! grey is drawn over them).
 //!
-//! Halkalar açılışta arka planda okunur (`Regions::outlines`, ~0,5 MB);
-//! hazır olana kadar çizilmez.
+//! The rings are read in the background at startup (`Regions::outlines`, ~0.5
+//! MB); nothing is drawn until they are ready.
 
 use super::SeismiraApp;
 use eframe::egui::{self, Pos2, Rect, Stroke};
 use std::sync::{Arc, OnceLock};
 
-/// Bir halka: ilçe kimliği, Mercator kutusu (x0, y0, x1, y1), köşeler.
+/// A ring: district id, Mercator box (x0, y0, x1, y1), vertices.
 pub(super) struct DistrictRing {
     id: seismira_core::region::RegionId,
     bbox: [f32; 4],
@@ -22,7 +22,7 @@ pub(super) struct DistrictRing {
 
 pub(super) type DistrictBase = Arc<OnceLock<Vec<DistrictRing>>>;
 
-/// Halkaları arka planda hazırlar.
+/// Prepares the rings in the background.
 pub(super) fn spawn_load(regions: Option<&Arc<crate::compute::Regions>>) -> DistrictBase {
     let cell: DistrictBase = Arc::new(OnceLock::new());
     if crate::map::SHOW_DISTRICTS
@@ -73,7 +73,8 @@ impl SeismiraApp {
         }
         let (x0, y0) = self.map.to_unit(rect, rect.left_top());
         let (x1, y1) = self.map.to_unit(rect, rect.right_bottom());
-        // Simülasyonda renkli çizilenler (sarsıntı başlamış ilçeler).
+        // Those drawn in colour in the simulation (districts where shaking has
+        // started).
         let colored: std::collections::HashSet<_> = if self.sim.is_some() {
             self.district_results
                 .iter()
@@ -86,7 +87,8 @@ impl SeismiraApp {
         let color = crate::theme::admin1().gamma_multiply(1.6);
         let stroke = Stroke::new(0.8, color);
         let painter = ui.painter_at(rect);
-        // Halka x'i [0, 1); görünüm başka bir dünya kopyasında olabilir.
+        // The ring's x is in [0, 1); the view may be in another copy of the
+        // world.
         let visible = |b: &[f32; 4]| {
             f64::from(b[3]) >= y0
                 && f64::from(b[1]) <= y1

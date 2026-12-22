@@ -1,19 +1,19 @@
-//! Çıktı dışa aktarma (README "Çıktı dışa aktarma"): QGIS / ArcGIS için
-//! GeoTIFF (sarsıntı ızgarası), CSV (şehirler, bölgeler, envanter) ve
-//! GeoJSON (fay izi, zemin yenilmesi kareleri).
+//! Exporting results (README, section on export): GeoTIFF for QGIS / ArcGIS
+//! (shaking grid), CSV (cities, regions, inventory) and GeoJSON (fault trace,
+//! ground failure squares).
 //!
-//! GeoTIFF elle yazılır (bağımlılık yok): tek bant, 32 bit kayan nokta,
-//! sıkıştırmasız tek şerit, coğrafi koordinat (EPSG:4326, PixelIsArea).
-//! Etiketler: TIFF 6.0 + GeoTIFF 1.0 (ModelPixelScale 33550, ModelTiepoint
-//! 33922, GeoKeyDirectory 34735: GTModelType 1024 = 2 coğrafi,
-//! GTRasterType 1025 = 1 alan, GeographicType 2048 = 4326, GeogAngularUnits
-//! 2054 = 9102 derece) ve GDAL_NODATA 42113.
+//! The GeoTIFF is written by hand (no dependency): single band, 32-bit floating
+//! point, one uncompressed strip, geographic coordinates (EPSG:4326,
+//! PixelIsArea). Tags: TIFF 6.0 + GeoTIFF 1.0 (ModelPixelScale 33550,
+//! ModelTiepoint 33922, GeoKeyDirectory 34735: GTModelType 1024 = 2 geographic,
+//! GTRasterType 1025 = 1 area, GeographicType 2048 = 4326, GeogAngularUnits
+//! 2054 = 9102 degree) and GDAL_NODATA 42113.
 
 use std::io::Write;
 use std::path::Path;
 
-/// Tek bantlı f32 GeoTIFF yazar. `data` kuzeyden güneye satırlar
-/// (`width × height`); NaN değerler `nodata` ile yazılır (verilmişse).
+/// Writes a single-band f32 GeoTIFF. `data` holds the rows from north to south
+/// (`width × height`); NaN values are written as `nodata` (if given).
 #[allow(clippy::too_many_arguments)]
 pub fn write_geotiff(
     path: &Path,
@@ -30,7 +30,7 @@ pub fn write_geotiff(
     const LONG: u16 = 4;
     const ASCII: u16 = 2;
     const DOUBLE: u16 = 12;
-    // (etiket, tür, sayı, satır içi değer ya da dış veri)
+    // (tag, type, count, inline value or external data)
     enum V {
         Inline(u32),
         Bytes(Vec<u8>),
@@ -51,7 +51,7 @@ pub fn write_geotiff(
         (258, SHORT, 1, V::Inline(32)),
         (259, SHORT, 1, V::Inline(1)),
         (262, SHORT, 1, V::Inline(1)),
-        (273, LONG, 1, V::Inline(0)), // veri konumu sonra
+        (273, LONG, 1, V::Inline(0)), // data position comes later
         (277, SHORT, 1, V::Inline(1)),
         (278, LONG, 1, V::Inline(height)),
         (279, LONG, 1, V::Inline(strip_bytes)),
@@ -71,7 +71,7 @@ pub fn write_geotiff(
         s.push(0);
         entries.push((42113, ASCII, s.len() as u32, V::Bytes(s)));
     }
-    // Yerleşim: başlık (8) + IFD + dış veriler + görüntü.
+    // Layout: header (8) + IFD + external data + image.
     let ifd_len = 2 + entries.len() * 12 + 4;
     let mut extra = Vec::new();
     let mut offsets = Vec::new();
@@ -129,7 +129,7 @@ pub fn write_geotiff(
     std::fs::File::create(path)?.write_all(&out)
 }
 
-/// CSV alanı: virgül, tırnak ya da satır sonu içeriyorsa tırnaklanır.
+/// CSV field: quoted if it contains a comma, a quote or a line break.
 pub fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", s.replace('"', "\"\""))
@@ -142,7 +142,7 @@ pub fn csv_field(s: &str) -> String {
 mod tests {
     use super::*;
 
-    /// `tiff` crate'iyle geri okunur; konum etiketleri doğru.
+    /// Read back with the `tiff` crate; the position tags are correct.
     #[test]
     fn geotiff_geri_okunur() {
         use tiff::decoder::{Decoder, DecodingResult};
@@ -172,7 +172,8 @@ mod tests {
             panic!("f32 değil");
         };
         assert_eq!(v, vec![1.0, 2.5, -9999.0, -4.0]);
-        // GDAL ile dış denetim için: SEISMIRA_KEEP_TIF=<yol> verilirse kopyalanır.
+        // For an external check with GDAL: copied if SEISMIRA_KEEP_TIF=<path>
+        // is given.
         if let Some(keep) = std::env::var_os("SEISMIRA_KEEP_TIF") {
             std::fs::copy(&path, keep).unwrap();
         }

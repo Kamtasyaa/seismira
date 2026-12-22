@@ -1,12 +1,14 @@
-//! `infra` komutu: `scripts/gen_infra.py`'nin ara TSV'sinden kritik tesis
-//! dosyası (`.sinf`, [`seismira_core::infra`]).
+//! `infra` command: critical facility file (`.sinf`, [`seismira_core::infra`])
+//! from the intermediate TSV of `scripts/gen_infra.py`.
 //!
-//! Ayıklama (SEÇİM, docs/veri.md "Kritik tesisler"):
-//! - 20 m'den kısa köprüler atlanır (çoğu menfez / kısa geçit; Türkiye
-//!   özütünde köprülerin %12'si).
-//! - İkiz köprüler: aynı türde birbirine 40 m'den yakın köprülerden uzun
-//!   olanı tutulur (bölünmüş yolda iki yönün ayrı yolları).
-//! - Tekrarlar: kıta özütlerinin sınırda örtüşmesi (aynı tür, ad, ~1 m).
+//! Filtering (CHOICE, docs/veri.md on critical facilities):
+//! - Bridges shorter than 20 m are skipped (mostly culverts / short passages;
+//!   12% of the bridges in the Türkiye extract).
+//! - Twin bridges: of bridges of the same kind closer than 40 m to each other,
+//!   the longer one is kept (the separate ways of the two directions of a dual
+//!   carriageway).
+//! - Duplicates: overlap of the continental extracts at the borders (same kind,
+//!   name, ~1 m).
 
 use anyhow::{Context, Result, bail};
 use seismira_core::infra::{self, Facility, Kind};
@@ -23,8 +25,8 @@ pub fn run(tsv: &Path, out: &Path) -> Result<()> {
         }
         let kind = Kind::parse(f[0]).with_context(|| format!("tür {}", f[0]))?;
         let lonlat = (f[1].parse::<f64>()?, f[2].parse::<f64>()?);
-        // OSM'de hatalı büyük gerilim etiketleri var (ör. "1100000000"):
-        // u64 okunur, u16'ya kırpılır.
+        // OSM has faulty large voltage tags (e.g. "1100000000"): read as u64,
+        // clamped to u16.
         let attr = f[3].parse::<u64>()?.min(u64::from(u16::MAX)) as u16;
         let line_pts: Vec<(f32, f32)> = if f[5].is_empty() {
             Vec::new()
@@ -45,8 +47,8 @@ pub fn run(tsv: &Path, out: &Path) -> Result<()> {
         });
     }
     let n_raw = all.len();
-    // Kıta özütleri sınırda örtüşebilir: aynı tür, aynı ad, ~1 m içinde
-    // aynı konum tekrar sayılmaz.
+    // The continental extracts may overlap at the borders: the same kind, name
+    // and position within ~1 m is not counted again.
     let mut seen = std::collections::HashSet::new();
     all.retain(|f| {
         seen.insert((
@@ -61,7 +63,7 @@ pub fn run(tsv: &Path, out: &Path) -> Result<()> {
     let is_bridge = |k: Kind| matches!(k, Kind::Bridge | Kind::Viaduct);
     all.retain(|f| !is_bridge(f.kind) || f.attr >= 20);
     let n_short = n_in - all.len();
-    // İkiz köprüler: ~40 m'lik ızgarada komşu hücreler.
+    // Twin bridges: neighbouring cells in a grid of ~40 m.
     let cell = 0.0004;
     let key = |p: (f64, f64)| ((p.0 / cell).floor() as i64, (p.1 / cell).floor() as i64);
     let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();

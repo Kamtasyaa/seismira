@@ -1,14 +1,14 @@
-//! Sarsıntı ızgarası katmanının GPU kaynakları.
+//! GPU resources of the shaking grid layer.
 //!
-//! Izgara bir kez dokuya yüklenir (Rgba32Float: son Shindo sınıfı, S varışı,
-//! bir sınıf yükselme süresi, boş);
-//! her karede yalnızca küçük bir uniform (görünüm, zaman) güncellenir.
-//! Görünen renk shader'da zamanın saf fonksiyonu olarak hesaplanır.
+//! The grid is uploaded to a texture once (Rgba32Float: final Shindo class, S
+//! arrival, time to rise by one class, unused); in each frame only a small
+//! uniform (view, time) is updated. The visible colour is computed in the
+//! shader as a pure function of time.
 
 use eframe::wgpu;
 use seismira_core::grid::{GridSpec, NO_DATA, ShakeGrid};
 
-/// WGSL `GridUniforms` ile birebir aynı.
+/// Identical to `GridUniforms` in WGSL.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct GridUniforms {
@@ -20,7 +20,7 @@ pub struct GridUniforms {
     pub first_copy: f32,
     pub t: f32,
     pub opacity: f32,
-    /// 1: kaba ön sonuç (yumuşatılmış çizim), 0: ince.
+    /// 1: coarse preliminary result (smoothed drawing), 0: fine.
     pub smooth: f32,
     pub _pad: [f32; 2],
     pub colors: [[f32; 4]; 10],
@@ -30,7 +30,7 @@ pub struct GridGpu {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     pub uniforms: wgpu::Buffer,
-    /// Yüklü ızgara: bağlama grubu ve geometrisi.
+    /// The uploaded grid: bind group and geometry.
     pub loaded: Option<(wgpu::BindGroup, GridSpec)>,
 }
 
@@ -112,11 +112,12 @@ impl GridGpu {
         }
     }
 
-    /// Izgarayı dokuya yükler (öncekinin yerine).
-    /// `scale`: Shindo ya da MMI (+ Mw). MMI'da doku sınıfı MMI − 1
-    /// (Worden vd. 2012, hücrenin büyük bileşen PGV'sinden; mesafe katsayısı
-    /// sıfır olduğundan Rrup gerekmez) ve bir sınıf yükselme süresi, son
-    /// sınıfa Shindo ile aynı anda varacak şekilde ölçeklenir.
+    /// Uploads the grid to the texture (replacing the previous one). `scale`:
+    /// Shindo or MMI (+ Mw). For MMI the texture class is MMI − 1 (Worden et
+    /// al. 2012, from the cell's larger-component PGV; the distance coefficient
+    /// is zero, so Rrup is not needed), and the time to rise by one class is
+    /// scaled so that the final class is reached at the same moment as with
+    /// Shindo.
     pub fn upload(
         &mut self,
         device: &wgpu::Device,
@@ -147,11 +148,12 @@ impl GridGpu {
                         if !pgv.is_finite() || pgv <= 0.0 {
                             return [-1.0, f32::INFINITY, 1.0, 0.0];
                         }
-                        // Rrup: C6 = 0 (bkz. seismira_core::mmi), değer etkisiz.
+                        // Rrup: C6 = 0 (see seismira_core::mmi), the value has
+                        // no effect.
                         let mmi = seismira_core::mmi::mmi_from_pgv_larger(f64::from(pgv), mw, 10.0);
                         let idx = f32::from(crate::mmi_style::class(mmi) - 1);
-                        // Shindo c sınıfa c adımda (1'den başlayıp) varır;
-                        // MMI idx'e aynı sürede varsın.
+                        // Shindo reaches class c in c steps (starting from 1);
+                        // MMI should reach idx in the same time.
                         let rise = if idx >= 1.0 && c >= 1 {
                             rise * f32::from(c) / idx
                         } else {

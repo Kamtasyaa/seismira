@@ -1,9 +1,9 @@
-//! `hazard` komutu: `scripts/fetch_eshm20.py`'nin CSV'sinden tehlike haritası
-//! dosyası (`.shaz`, [`seismira_core::hazard`]). Izgara verinin kendisinden:
-//! ana bölgenin kafesi (boylam 0,0821339 + k·0,1, enlem j·0,1; 2026-11-27
-//! denetlendi). ESHM20'nin ayrı alt modelleri (İspanya'nın güney ve
-//! batısındaki adalar, İzlanda) farklı ızgaralarda: kafese ±0,001° içinde
-//! oturmayan noktalar atlanır ve sayılır (docs/veri.md "ESHM20").
+//! `hazard` command: hazard map file (`.shaz`, [`seismira_core::hazard`]) from
+//! the CSV of `scripts/fetch_eshm20.py`. The grid comes from the data itself:
+//! the lattice of the main region (longitude 0.0821339 + k·0.1, latitude j·0.1;
+//! checked 2026-11-27). The separate sub-models of ESHM20 (the islands south
+//! and west of Spain, Iceland) are on different grids: points that do not fit
+//! the lattice within ±0.001° are skipped and counted (docs/veri.md "ESHM20").
 
 use anyhow::{Context, Result, bail};
 use seismira_core::hazard::{self, Grid, LayerInfo};
@@ -11,9 +11,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 const STEP: f64 = 0.1;
-/// (yıllık olasılık bitleri, periyot bitleri) → (boylam, enlem, g) noktaları.
+/// (annual probability bits, period bits) → (longitude, latitude, g) points.
 type Layers = BTreeMap<(u64, u64), Vec<(f64, f64, f32)>>;
-/// Ana bölge kafesinin boylam kayması.
+/// Longitude offset of the lattice of the main region.
 const LON_ORIGIN: f64 = 0.0821339;
 
 fn period_of(imt: &str) -> Result<f64> {
@@ -68,7 +68,7 @@ pub fn run(csv_path: &Path, out: &Path) -> Result<()> {
     let cells = grid.nx as usize * grid.ny as usize;
     let mut out_layers = Vec::new();
     let mut ordered: Vec<_> = layers.into_iter().collect();
-    // Önce olasılık (büyükten küçüğe: %10, %2), sonra periyot.
+    // First the probability (large to small: 10%, 2%), then the period.
     ordered.sort_by(|a, b| {
         f64::from_bits(b.0.0)
             .total_cmp(&f64::from_bits(a.0.0))
@@ -115,20 +115,20 @@ pub fn run(csv_path: &Path, out: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `hazard-gem` komutu: GEM Küresel Sismik Tehlike Haritası 2023.1
-/// (PGA, 50 yılda %10, referans kaya Vs30 760–800 m/s; Zenodo
-/// doi:10.5281/zenodo.8409647, CC BY-NC-SA 4.0) GeoTIFF'inden tek katmanlı
-/// `.shaz`. Kaynak 3′ (0,05°) ızgara; 2×2 blokların ortalamasıyla 0,1°'ye
-/// indirilir (ESHM20 ile aynı adım; GEM README'sine göre raster zaten ~6 km
-/// aralıklı noktalardan ters uzaklık ağırlıklı ara değerle üretilmiş).
-/// Düğüm = blok merkezi. Kaynağın dikey adımı 0,0499967° (89,99°K…60°G,
-/// 3000 satır): düğüm enlemleri tekdüze 0,1° varsayıldığında kayma en çok
-/// 0,01° (~1 km; docs/veri.md "GEM küresel tehlike"). Kaynakta nodata =
-/// deniz ya da model dışı (ör. Grönland); 0 = karada çok düşük tehlike
-/// (Berlin, Moskova, Sahra; poster rengi "0,00–0,01"). Nodata hücreler
-/// ortalamaya girmez; dördü de nodata ise düğüm boş. Ortalaması 0 olan dolu
-/// düğüm en küçük koda (0,0001 g) yazılır: "kapsamda, çok düşük" ile
-/// "veri yok" ayrı kalır.
+/// `hazard-gem` command: single-layer `.shaz` from the GeoTIFF of the GEM
+/// Global Seismic Hazard Map 2023.1 (PGA, 10% in 50 years, reference rock Vs30
+/// 760–800 m/s; Zenodo doi:10.5281/zenodo.8409647, CC BY-NC-SA 4.0). The source
+/// is a 3′ (0.05°) grid; it is reduced to 0.1° by averaging 2×2 blocks (the
+/// same step as ESHM20; according to the GEM README the raster itself was
+/// produced from points ~6 km apart by inverse distance weighted
+/// interpolation). Node = block centre. The vertical step of the source is
+/// 0.0499967° (89.99°N…60°S, 3000 rows): assuming uniform node latitudes of
+/// 0.1°, the shift is at most 0.01° (~1 km; docs/veri.md on the GEM global
+/// hazard). In the source nodata = sea or outside the model (e.g. Greenland); 0
+/// = very low hazard on land (Berlin, Moscow, Sahara; poster colour
+/// "0.00–0.01"). Nodata cells do not enter the mean; if all four are nodata the
+/// node is empty. A filled node with mean 0 is written as the smallest code
+/// (0.0001 g), so that "covered, very low" and "no data" stay distinct.
 pub fn run_gem(tif: &Path, out: &Path) -> Result<()> {
     use crate::geotiff::GeoTiff;
     let mut src = GeoTiff::open(tif)?;
@@ -151,7 +151,7 @@ pub fn run_gem(tif: &Path, out: &Path) -> Result<()> {
     let (mut filled, mut max, mut zero) = (0usize, 0f32, 0usize);
     for by in 0..ny {
         src.rows(by * 2, 2, &mut rows)?;
-        // Kaynak satır 0 kuzey; ızgara satırı 0 güney.
+        // Source row 0 is north; grid row 0 is south.
         let gy = (ny - 1 - by) as usize;
         for bx in 0..nx as usize {
             let (mut s, mut n) = (0f32, 0u32);

@@ -1,33 +1,36 @@
-//! Gerçek depremleri internetten çekme (README "Önemli": USGS / EMSC;
-//! isteğe bağlı, yalnızca kullanıcı isteyince; uygulama internetsiz çalışır).
+//! Fetching real earthquakes from the internet (README, "Important": USGS /
+//! EMSC; optional, only when the user asks; the application works offline).
 //!
-//! Kaynaklar ve koşullar (resmi sayfalarından okundu, 2026-11-26; docs/veri.md):
-//! - USGS: veriler ABD kamu malı ("USGS-authored or produced data and
-//!   information are considered to be in the U.S. Public Domain"), atıf rica
-//!   ediliyor ("Credit: U.S. Geological Survey"). Otomatik uygulamalar için
-//!   gerçek zamanlı GeoJSON akışları öneriliyor (fdsnws/event/1 sayfası):
-//!   `earthquakes/feed/v1.0/summary/4.5_month.geojson`. Moment tensörü olayın
-//!   `detail` GeoJSON'undan (ürün "moment-tensor", "nodal-plane-1-*").
-//! - EMSC-CSEM SeismicPortal: veriler CC BY 4.0, atıf "Credit: EMSC-CSEM
-//!   SeismicPortal, https://www.seismicportal.eu"; FDSN olay servisi
-//!   `fdsnws/event/1/query?format=json` (2026-11-26 denendi).
-//! - Kandilli (Boğaziçi Üniversitesi KOERI): "Türkiye ve yakın çevresindeki
-//!   son depremler" sayfası (`www.koeri.boun.edu.tr/scripts/lst0.asp`, son
-//!   500 deprem, sabit sütunlu metin, windows-1254, saatler Türkiye saati
-//!   UTC+3). Kullanım: kurumun e-posta yanıtı "verilerimiz tüm kullanıcılara
-//!   açıktır, üniversitemizi referans vererek kullanabilirsiniz"
-//!   (2026-11-30; kullanıcı kararı, docs/veri.md). Olay servisi (FDSN event)
-//!   yok; moment tensörü yok (fay düzlemi EMSC'deki gibi varsayılan).
-//! - Kandilli deprem kataloğu (aynı kurum, aynı koşul): 1900–bugün,
-//!   parametrik, 2–3 ay gecikmeli (`www.koeri.boun.edu.tr/sismo/zeqdb/`;
-//!   arama formunun çağırdığı `submitRecSearchT.asp`, 2026-12-03 denendi).
-//!   Yanıt HTML; satırlar `<br>` ile, alanlar sekmeyle ayrılmış: No, deprem
-//!   kodu, tarih, saat (UTC; 1999 İzmit 00:01:37,6, USGS 00:01:39,8), enlem,
-//!   boylam, derinlik, xM, MD, ML, Mw, Ms, Mb, tip, yer. Büyük aralıklar
-//!   yavaş (1900–2026, M ≥ 6: ~33 s).
-//! - AFAD: koşullar ve API belgesi resmi sitede bulunamadı → EKLENMEDİ.
+//! Sources and terms (read from the official pages, 2026-11-26; docs/veri.md):
+//! - USGS: the data is US public domain ("USGS-authored or produced data and
+//!   information are considered to be in the U.S. Public Domain"), credit is
+//!   requested ("Credit: U.S. Geological Survey"). For automated applications
+//!   the real-time GeoJSON feeds are recommended (fdsnws/event/1 page):
+//!   `earthquakes/feed/v1.0/summary/4.5_month.geojson`. The moment tensor comes
+//!   from the event's `detail` GeoJSON (product "moment-tensor",
+//!   "nodal-plane-1-*").
+//! - EMSC-CSEM SeismicPortal: the data is CC BY 4.0, credit "Credit: EMSC-CSEM
+//!   SeismicPortal, https://www.seismicportal.eu"; FDSN event service
+//!   `fdsnws/event/1/query?format=json` (tried 2026-11-26).
+//! - Kandilli (Boğaziçi University KOERI): the page of recent earthquakes in
+//!   and around Türkiye (`www.koeri.boun.edu.tr/scripts/lst0.asp`, last 500
+//!   earthquakes, fixed-column text, windows-1254, times in Turkish time
+//!   UTC+3). Use: the institution's e-mail reply "verilerimiz tüm kullanıcılara
+//!   açıktır, üniversitemizi referans vererek kullanabilirsiniz" (the data is
+//!   open to all users with a reference to the university) (2026-11-30; user
+//!   decision, docs/veri.md). No event service (FDSN event); no moment tensor
+//!   (the fault plane is the default, as for EMSC).
+//! - Kandilli earthquake catalogue (same institution, same terms): 1900–today,
+//!   parametric, with a delay of 2–3 months
+//!   (`www.koeri.boun.edu.tr/sismo/zeqdb/`; `submitRecSearchT.asp`, called by
+//!   the search form, tried 2026-12-03). The reply is HTML; rows separated by
+//!   `<br>`, fields by tabs: No, earthquake code, date, time (UTC; 1999 İzmit
+//!   00:01:37.6, USGS 00:01:39.8), latitude, longitude, depth, xM, MD, ML, Mw,
+//!   Ms, Mb, type, place. Wide ranges are slow (1900–2026, M ≥ 6: ~33 s).
+//! - AFAD: no terms or API documentation were found on the official site → NOT
+//!   ADDED.
 //!
-//! İstekler arka plan iş parçacığında; kimlik bilgisi gönderilmez
+//! Requests run in a background thread; no identifying information is sent
 //! (User-Agent "seismira").
 
 use std::time::Duration;
@@ -37,7 +40,7 @@ pub enum Source {
     Usgs,
     Emsc,
     Kandilli,
-    /// Kandilli tarihsel katalog (1900–bugün, yıl aralığıyla).
+    /// Kandilli historical catalogue (1900–today, by year range).
     KandilliCatalog,
 }
 
@@ -56,7 +59,7 @@ impl Source {
             Source::KandilliCatalog => "Kandilli 1900–",
         }
     }
-    /// Atıf metni (çeviri anahtarı).
+    /// Attribution text (translation key).
     pub fn credit_key(self) -> &'static str {
         match self {
             Source::Usgs => "real-credit-usgs",
@@ -67,12 +70,12 @@ impl Source {
     }
 }
 
-/// Listedeki bir deprem.
+/// An earthquake in the list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RealQuake {
     pub source: Source,
     pub id: String,
-    /// UNIX zamanı (ms, UTC).
+    /// UNIX time (ms, UTC).
     pub time_ms: i64,
     pub lon: f64,
     pub lat: f64,
@@ -80,18 +83,18 @@ pub struct RealQuake {
     pub mag: f64,
     pub mag_type: String,
     pub place: String,
-    /// USGS ayrıntı GeoJSON adresi (moment tensörü için).
+    /// Address of the USGS detail GeoJSON (for the moment tensor).
     pub detail: Option<String>,
 }
 
 impl RealQuake {
-    /// Büyüklük türü moment büyüklüğü mü (Mw, Mww, Mwc, Mwr, Mwb…)?
+    /// Is the magnitude type a moment magnitude (Mw, Mww, Mwc, Mwr, Mwb…)?
     pub fn is_mw(&self) -> bool {
         self.mag_type.to_ascii_lowercase().starts_with("mw")
     }
 }
 
-/// Moment tensörü düğüm düzlemi (doğrultu, eğim, kayma açısı).
+/// Nodal plane of the moment tensor (strike, dip, rake).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodalPlane {
     pub strike: f64,
@@ -106,7 +109,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Katalog araması yavaş: ayrı, uzun zaman aşımı.
+/// The catalogue search is slow: separate, long timeout.
 fn get_bytes_slow(url: &str) -> Result<Vec<u8>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(150)))
@@ -133,7 +136,7 @@ fn get(url: &str) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Ham gövde (Kandilli sayfası UTF-8 değil).
+/// Raw body (the Kandilli page is not UTF-8).
 fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
     agent()
         .get(url)
@@ -145,8 +148,9 @@ fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// windows-1254 (Türkçe) → UTF-8. 0x80–0x9F aralığındaki tipografik
-/// işaretler bu sayfada geçmez; Latin-1'den farklı altı Türkçe harf çevrilir.
+/// windows-1254 (Turkish) → UTF-8. The typographic characters in 0x80–0x9F do
+/// not occur on this page; the six Turkish letters that differ from Latin-1 are
+/// converted.
 fn decode_1254(b: &[u8]) -> String {
     b.iter()
         .map(|&c| match c {
@@ -161,9 +165,9 @@ fn decode_1254(b: &[u8]) -> String {
         .collect()
 }
 
-/// Kandilli "son depremler" metni → depremler. Satır: tarih (YYYY.MM.DD),
-/// saat (Türkiye saati, UTC+3), enlem, boylam, derinlik, MD, ML, Mw ("-.-"
-/// yoksa), yer, çözüm niteliği. Büyüklük: Mw, yoksa ML, yoksa MD.
+/// Kandilli "recent earthquakes" text → earthquakes. Row: date (YYYY.MM.DD),
+/// time (Turkish time, UTC+3), latitude, longitude, depth, MD, ML, Mw ("-.-" if
+/// absent), place, solution quality. Magnitude: Mw, else ML, else MD.
 pub fn parse_kandilli(text: &str) -> Vec<RealQuake> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -187,8 +191,8 @@ pub fn parse_kandilli(text: &str) -> Vec<RealQuake> {
         else {
             continue;
         };
-        // Yer: 8. belirteçten (Mw) sonra, iki boşluğa kadar. Belirteçler
-        // sırayla aranır ("-.-" satırda birden çok kez geçer).
+        // Place: after the 8th token (Mw), up to two spaces. The tokens are
+        // searched for in order ("-.-" occurs several times in a row).
         let mut pos = 0;
         for t in &tok[..8] {
             pos = line[pos..].find(t).map_or(pos, |k| pos + k + t.len());
@@ -220,14 +224,14 @@ pub fn parse_kandilli(text: &str) -> Vec<RealQuake> {
     out
 }
 
-/// Katalog arama alanı (derece): Türkiye ve yakın çevresi (formun
-/// varsayılanı 35–42 K, 26–45 D; biraz genişletildi).
+/// Catalogue search area (degrees): Türkiye and its surroundings (the form's
+/// default is 35–42 N, 26–45 E; slightly enlarged).
 pub const CATALOG_BOX: [f64; 4] = [25.0, 46.0, 34.0, 43.0];
-/// Katalogda en çok bu kadar deprem listelenir (en yeniler).
+/// At most this many earthquakes are listed from the catalogue (the newest).
 pub const CATALOG_MAX: usize = 5000;
 
-/// Kandilli katalog arama adresi (`submitRecSearchT.asp`; formun
-/// gönderdiği alanlar).
+/// Kandilli catalogue search address (`submitRecSearchT.asp`; the fields sent
+/// by the form).
 pub fn catalog_url(min_mag: f64, years: (i32, i32)) -> String {
     let [w, e, s, n] = CATALOG_BOX;
     format!(
@@ -240,12 +244,12 @@ pub fn catalog_url(min_mag: f64, years: (i32, i32)) -> String {
     )
 }
 
-/// Kandilli katalog yanıtı (HTML) → depremler. Büyüklük: Mw, yoksa Ms, ML,
-/// MD, Mb; hiçbiri yoksa xM (kataloğun özet büyüklüğü).
+/// Kandilli catalogue reply (HTML) → earthquakes. Magnitude: Mw, else Ms, ML,
+/// MD, Mb; if none, xM (the catalogue's summary magnitude).
 pub fn parse_kandilli_catalog(html: &str) -> Vec<RealQuake> {
     let mut out = Vec::new();
     for line in html.split("<br>") {
-        // İlk kayıt başlık çizgisinin hemen arkasında: "<hr>000001\t…".
+        // The first record comes right after the header line: "<hr>000001\t…".
         let line = line.rsplit("<hr>").next().unwrap_or(line);
         let f: Vec<&str> = line.split('\t').map(str::trim).collect();
         if f.len() < 15 || f[0].len() != 6 || !f[0].bytes().all(|b| b.is_ascii_digit()) {
@@ -289,18 +293,18 @@ pub fn parse_kandilli_catalog(html: &str) -> Vec<RealQuake> {
     out
 }
 
-/// Liste ve (önbellekten geldiyse) alındığı an.
+/// The list and (if it came from the cache) when it was fetched.
 #[derive(Clone, Debug)]
 pub struct Fetched {
     pub list: Vec<RealQuake>,
-    /// Kandilli katalog önbelleğinden geldiyse sunucudan alındığı an
-    /// (UNIX s); doğrudan sunucudan geldiyse `None`.
+    /// If it came from the Kandilli catalogue cache, the moment it was fetched
+    /// from the server (UNIX s); `None` if it came directly from the server.
     pub cached_at: Option<i64>,
 }
 
-/// Son 30 günün (katalogda `years` aralığının) en az `min_mag`
-/// depremleri, yeniden eskiye. Katalog önce önbellekte aranır
-/// ([`catalog_cache_dir`]); `refresh` önbelleği atlar.
+/// Earthquakes of the last 30 days (for the catalogue, of the range `years`)
+/// with at least `min_mag`, newest first. The catalogue is looked up in the
+/// cache first ([`catalog_cache_dir`]); `refresh` bypasses the cache.
 pub fn fetch(
     source: Source,
     min_mag: f64,
@@ -318,7 +322,7 @@ pub fn fetch(
                 "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&starttime={start}&minmagnitude={min_mag}&limit=500&orderby=time"
             ))?)?
         }
-        // Son 500 deprem (yaklaşık birkaç gün; 30 gün değil).
+        // Last 500 earthquakes (about a few days, not 30).
         Source::Kandilli => parse_kandilli(&decode_1254(&get_bytes(
             "http://www.koeri.boun.edu.tr/scripts/lst0.asp",
         )?)),
@@ -347,7 +351,7 @@ pub fn fetch(
                 }
             };
             let mut l = parse_kandilli_catalog(&text);
-            // Önbellekteki geniş sorgudan dar olan süzülür.
+            // The narrower query is filtered out of the wide one in the cache.
             l.retain(|q| (years.0..=years.1).contains(&year_of(q.time_ms)));
             l
         }
@@ -368,30 +372,31 @@ fn now_secs() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// UNIX ms → yıl (UTC).
+/// UNIX ms → year (UTC).
 fn year_of(ms: i64) -> i32 {
     civil(ms.div_euclid(86_400_000)).0 as i32
 }
 
-/// Bugünün yılı (UTC).
+/// The current year (UTC).
 pub fn current_year() -> i32 {
     year_of(now_secs() * 1000)
 }
 
-// --- Kandilli katalog önbelleği -------------------------------------------
+// --- Kandilli catalogue cache ---------------------------------------------
 //
-// Katalog araması yavaş (uzun aralıkta ~30–40 s) ve geçmiş yılların
-// kayıtları neredeyse hiç değişmez. Sunucunun yanıtı (UTF-8'e çevrilmiş
-// HTML) uygulama durum klasörüne sorgu adıyla yazılır:
-// `m<10×büyüklük>_<ilk yıl>_<son yıl>.html`. Yeni sorgu, onu KAPSAYAN
-// (büyüklük eşiği ≤, yıl aralığı ⊇) taze bir dosyadan süzülerek
-// karşılanır: bir kez 1900–2026 M ≥ 4,5 getirilince daha dar her sorgu
-// anında gelir. Tazelik (bizim seçimimiz, kaynakta kural yok): son yılı
-// geçen yıla ya da bu yıla uzanan sorgu 1 gün (katalog 2–3 ay gecikmeli
-// dolar), daha eskiler 30 gün. Süresi geçen dosyalar aramada silinir.
-// Kullanıcı "Yeniden getir" ile önbelleği atlayabilir.
+// The catalogue search is slow (~30–40 s for a long range) and the records of
+// past years hardly ever change. The server's reply (HTML converted to UTF-8)
+// is written to the application state folder under the name of the query:
+// `m<10×magnitude>_<first year>_<last year>.html`. A new query is served by
+// filtering a fresh file that COVERS it (magnitude threshold ≤, year range ⊇):
+// once 1900–2026 M ≥ 4.5 has been fetched, every narrower query is instant.
+// Freshness (our own choice, the source has no rule): 1 day for a query
+// reaching last year or this year (the catalogue fills up with a delay of 2–3
+// months), 30 days for older ones. Expired files are deleted during the lookup.
+// The user can bypass the cache with "Fetch again".
 
-/// Önbellek klasörü (`eframe::storage_dir`, yol ağı indirmesiyle aynı yer).
+/// Cache folder (`eframe::storage_dir`, the same place as the road network
+/// download).
 pub fn catalog_cache_dir() -> Option<std::path::PathBuf> {
     eframe::storage_dir("seismira").map(|d| d.join("cache").join("kandilli"))
 }
@@ -405,7 +410,7 @@ fn cache_name(min_mag: f64, years: (i32, i32)) -> String {
     )
 }
 
-/// Dosya adı → (büyüklük eşiği × 10, yıl aralığı).
+/// File name → (magnitude threshold × 10, year range).
 fn parse_cache_name(name: &str) -> Option<(i32, (i32, i32))> {
     let mut it = name.strip_prefix('m')?.strip_suffix(".html")?.split('_');
     let m = it.next()?.parse().ok()?;
@@ -414,7 +419,7 @@ fn parse_cache_name(name: &str) -> Option<(i32, (i32, i32))> {
     it.next().is_none().then_some((m, (y0, y1)))
 }
 
-/// Son yılı `last_year` olan sorgunun tazelik süresi (s).
+/// Freshness period (s) of a query whose last year is `last_year`.
 fn cache_ttl(last_year: i32, current_year: i32) -> i64 {
     if last_year >= current_year - 1 {
         86_400
@@ -423,14 +428,14 @@ fn cache_ttl(last_year: i32, current_year: i32) -> i64 {
     }
 }
 
-/// Önbellek dosyası (`cached`) sorguyu (`want`) karşılar mı?
+/// Does the cache file (`cached`) satisfy the query (`want`)?
 fn covers(cached: (i32, (i32, i32)), want: (i32, (i32, i32))) -> bool {
     let (cm, (c0, c1)) = cached;
     let (wm, (w0, w1)) = want;
     cm <= wm && c0 <= w0 && c1 >= w1
 }
 
-/// Sorguyu karşılayan en yeni taze dosya ve alındığı an (UNIX s).
+/// Newest fresh file satisfying the query and when it was fetched (UNIX s).
 fn cache_lookup(
     dir: &std::path::Path,
     min_mag: f64,
@@ -464,8 +469,9 @@ fn cache_lookup(
     best
 }
 
-/// Yanıtı önbelleğe yazar (önce geçici ada; yarım dosya kalmaz). Hata
-/// yalnızca log'a düşer: önbellek olmadan da uygulama çalışır.
+/// Writes the reply to the cache (to a temporary name first, so that no partial
+/// file remains). An error only goes to the log: the application works without
+/// a cache too.
 fn cache_store(dir: &std::path::Path, min_mag: f64, years: (i32, i32), text: &str) {
     let path = dir.join(cache_name(min_mag, years));
     let tmp = path.with_extension("tmp");
@@ -477,17 +483,18 @@ fn cache_store(dir: &std::path::Path, min_mag: f64, years: (i32, i32), text: &st
     }
 }
 
-/// USGS olay ayrıntısı: iki düğüm düzlemi, (varsa) ShakeMap kırılma
-/// modelinin kuadları ve istasyon gözlemleri.
+/// USGS event detail: two nodal planes, (if any) the quads of the ShakeMap
+/// rupture model and the station observations.
 #[derive(Clone, Debug, Default)]
 pub struct Detail {
     pub planes: Vec<NodalPlane>,
     pub quads: Vec<Quad>,
-    /// ShakeMap `stationlist.json` aletsel istasyonları (PGV'si olanlar).
+    /// Instrumental stations of the ShakeMap `stationlist.json` (those with a
+    /// PGV).
     pub stations: Vec<seismira_core::observed::Station>,
 }
 
-/// ShakeMap `rupture.json` kuadı: üst ve alt kenar noktaları, derinlikler.
+/// A quad of the ShakeMap `rupture.json`: top and bottom edge points, depths.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quad {
     pub top: Vec<(f64, f64)>,
@@ -496,7 +503,8 @@ pub struct Quad {
     pub zbot: f64,
 }
 
-/// Ayrıntı + ShakeMap kırılma modeli (ikincisi yoksa ya da alınamazsa boş).
+/// Detail + ShakeMap rupture model (the second is empty if absent or not
+/// retrievable).
 pub fn fetch_detail(detail_url: &str) -> Result<Detail, String> {
     let text = get(detail_url)?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -525,7 +533,7 @@ pub fn fetch_detail(detail_url: &str) -> Result<Detail, String> {
     Ok(d)
 }
 
-/// Ayrıntı GeoJSON'unda tercih edilen ShakeMap ürünü (en yüksek
+/// Preferred ShakeMap product in the detail GeoJSON (highest
 /// `preferredWeight`).
 fn preferred_shakemap(v: &serde_json::Value) -> Option<&serde_json::Value> {
     v["properties"]["products"]["shakemap"]
@@ -536,11 +544,12 @@ fn preferred_shakemap(v: &serde_json::Value) -> Option<&serde_json::Value> {
         })
 }
 
-/// ShakeMap'te ölçülmüş (aletsel) istasyon kaydı var mı? ShakeMap ürün
-/// özelliği `maxpgv` istasyonlardan gelir, `maxpgv-grid` ise kestirilen
-/// ızgaradan: istasyon yoksa `maxpgv` "nan" yazılır (ör. us6000ufvn, açık
-/// deniz; us6000uei4 Meksika'da 7.504, 2026-12-07 USGS ayrıntı akışında
-/// görüldü). ShakeMap hiç yoksa `Some(false)`; alan yoksa bilinmez (`None`).
+/// Does the ShakeMap have a measured (instrumental) station record? The
+/// ShakeMap product property `maxpgv` comes from stations, `maxpgv-grid` from
+/// the estimated grid: without stations `maxpgv` is written as "nan" (e.g.
+/// us6000ufvn, open sea; 7.504 for us6000uei4 in Mexico, seen in the USGS
+/// detail feed 2026-12-07). `Some(false)` if there is no ShakeMap at all;
+/// unknown (`None`) if the field is missing.
 pub fn shakemap_has_stations(v: &serde_json::Value) -> Option<bool> {
     let Some(m) = preferred_shakemap(v) else {
         return Some(false);
@@ -553,21 +562,22 @@ pub fn shakemap_has_stations(v: &serde_json::Value) -> Option<bool> {
     )
 }
 
-/// Seçilen USGS depremi için yalnız ayrıntı GeoJSON'unu alıp istasyon
-/// kaydı olup olmadığına bakar ("Yükle ve karşılaştır" düğmesi için).
+/// Fetches only the detail GeoJSON of the selected USGS earthquake and checks
+/// whether it has station records (for the "Load and compare" button).
 pub fn check_stations(detail_url: &str) -> Result<Option<bool>, String> {
     let text = get(detail_url)?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     Ok(shakemap_has_stations(&v))
 }
 
-/// ShakeMap `stationlist.json` (GeoJSON): aletsel ("seismic") istasyonların
-/// PGV'si (cm/s), iki yatay kanalın geometrik ortalaması. Tek yatay kanallı
-/// ("UNK" ya da eski verilerde "peak") istasyonda değer olduğu gibi alınır;
-/// diğer durumlar (yalnız düşey, üç ve daha fazla yatay kanal) atlanır.
-/// Kanal kuralı `seismira-data validate-shakemap`le aynı (docs/dogrulama.md);
-/// ek olarak ShakeMap'in işaretlediği (flag ≠ "0") genlikler atlanır.
-/// "Macroseismic" (DYFI vb. şiddet bildirimleri) alınmaz.
+/// ShakeMap `stationlist.json` (GeoJSON): PGV (cm/s) of the instrumental
+/// ("seismic") stations, geometric mean of the two horizontal channels. For a
+/// station with a single horizontal channel ("UNK", or "peak" in old data) the
+/// value is taken as is; other cases (vertical only, three or more horizontal
+/// channels) are skipped. The channel rule is the same as in `seismira-data
+/// validate-shakemap` (docs/dogrulama.md); in addition, amplitudes flagged by
+/// ShakeMap (flag ≠ "0") are skipped. "Macroseismic" entries (intensity reports
+/// such as DYFI) are not used.
 pub fn parse_stations(text: &str) -> Result<Vec<seismira_core::observed::Station>, String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let feats = v["features"].as_array().ok_or("features yok")?;
@@ -587,7 +597,8 @@ pub fn parse_stations(text: &str) -> Result<Vec<seismira_core::observed::Station
                     .as_array()?
                     .iter()
                     .find(|a| a["name"] == "pgv")?;
-                // Kusurlu işaretli genlikler (ShakeMap "flag" ≠ "0") atlanır.
+                // Amplitudes flagged as faulty (ShakeMap "flag" ≠ "0") are
+                // skipped.
                 if a["flag"].as_str().is_some_and(|f| f != "0") {
                     return None;
                 }
@@ -627,7 +638,7 @@ pub fn parse_stations(text: &str) -> Result<Vec<seismira_core::observed::Station
     Ok(out)
 }
 
-/// Tercih edilen moment tensörünün iki düğüm düzlemi.
+/// The two nodal planes of the preferred moment tensor.
 fn nodal_planes(v: &serde_json::Value) -> Vec<NodalPlane> {
     let Some(best) = v["properties"]["products"]["moment-tensor"]
         .as_array()
@@ -651,9 +662,9 @@ fn nodal_planes(v: &serde_json::Value) -> Vec<NodalPlane> {
         .collect()
 }
 
-/// `rupture.json` (GeoJSON MultiPolygon, köşeler boylam/enlem/derinlik):
-/// her halka bir kuad; üst kenar en sığ, alt kenar en derin köşeler
-/// (scripts/gen_scenarios.py `quads` ile aynı).
+/// `rupture.json` (GeoJSON MultiPolygon, vertices longitude/latitude/depth):
+/// each ring is a quad; the top edge is the shallowest vertices and the bottom
+/// edge the deepest (same as `quads` in scripts/gen_scenarios.py).
 pub fn parse_rupture(text: &str) -> Result<Vec<Quad>, String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -670,7 +681,7 @@ pub fn parse_rupture(text: &str) -> Result<Vec<Quad>, String> {
                     .flatten()
                     .filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?)))
                     .collect();
-                // Kapalı halkanın son noktası ilkinin tekrarı.
+                // The last point of the closed ring repeats the first.
                 let pts = &pts[..pts.len().saturating_sub(1)];
                 if pts.len() < 3 {
                     continue;
@@ -695,17 +706,17 @@ pub fn parse_rupture(text: &str) -> Result<Vec<Quad>, String> {
     Ok(out)
 }
 
-/// Kırılma modelinden kurulan fay.
+/// Fault built from the rupture model.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Geometry {
-    /// Çok parçalı iz (≥ 2 parça).
+    /// Multi-segment trace (≥ 2 segments).
     Trace {
         points: Vec<(f64, f64)>,
         dip: f64,
         width: f64,
         hypo_down: f64,
     },
-    /// Tek düzlem.
+    /// Single plane.
     Plane {
         strike: f64,
         dip: f64,
@@ -716,13 +727,14 @@ pub enum Geometry {
     },
 }
 
-/// Kuadlardan fay geometrisi ve kullanılacak düğüm düzlemi (doğrultusu
-/// kırılmaya en yakın olan). scripts/gen_scenarios.py `build` +
-/// `chain_trace` kurallarının aynısı (hazır senaryolarla tutarlı):
-/// Mww doğrultusuna 45°'ten uzak kuadlar atlanır; kuadlar eksen boyunca uç
-/// uca (kollar atlanır, ≤ 10 km basamak, kapsama ≥ %90, ≥ 2 parça) → iz;
-/// olmazsa tek düzlem (uzunluk eksen uzanımı, eğim tek kuadda kuadın
-/// kendisinden, yoksa Mww). Kırılma modeli ya da düzlem yoksa `None`.
+/// Fault geometry from the quads and the nodal plane to use (the one whose
+/// strike is closest to the rupture). Identical to the `build` + `chain_trace`
+/// rules of scripts/gen_scenarios.py (consistent with the built-in scenarios):
+/// quads more than 45° from the Mww strike are skipped; quads end to end along
+/// the axis (branches are skipped, step ≤ 10 km, coverage ≥ 90%, ≥ 2 segments)
+/// → trace; otherwise a single plane (length from the extent along the axis,
+/// dip from the quad itself if there is only one, else from Mww). `None` if
+/// there is no rupture model or plane.
 pub fn rupture_geometry(
     quads: &[Quad],
     planes: &[NodalPlane],
@@ -817,7 +829,7 @@ pub fn rupture_geometry(
         let horiz = (bm.0 - tm.0).hypot(bm.1 - tm.1);
         if horiz > 0.5 {
             dip = (zbot - ztop).atan2(horiz).to_degrees();
-            // Eğim yönü doğrultunun sağında (Aki & Richards).
+            // Dip direction to the right of strike (Aki & Richards).
             let cand = (az(tm, bm) - 90.0).rem_euclid(360.0);
             if ((cand - strike + 180.0).rem_euclid(360.0) - 180.0).abs() > 90.0 {
                 strike = (strike + 180.0).rem_euclid(360.0);
@@ -839,7 +851,7 @@ pub fn rupture_geometry(
     ))
 }
 
-/// Noktaların ana ekseninin azimutu (0–180).
+/// Azimuth of the main axis of the points (0–180).
 fn principal_axis(xy: &[(f64, f64)]) -> f64 {
     let n = xy.len() as f64;
     let mx = xy.iter().map(|p| p.0).sum::<f64>() / n;
@@ -854,10 +866,10 @@ fn principal_axis(xy: &[(f64, f64)]) -> f64 {
     (90.0 - theta.to_degrees()).rem_euclid(180.0)
 }
 
-/// gen_scenarios.py `chain_trace`: kuad üst kenarlarını eksen boyunca uç
-/// uca bağlar; koşullar sağlanmazsa `None`.
-/// Zincirleme öğesi: eksen üzerindeki başlangıç ve bitiş, noktalar
-/// (boylam, enlem) ve yerel km karşılıkları.
+/// gen_scenarios.py `chain_trace`: joins the top edges of the quads end to end
+/// along the axis; `None` if the conditions are not met. Chaining item: start
+/// and end on the axis, the points (longitude, latitude) and their local km
+/// counterparts.
 type ChainItem = (f64, f64, Vec<(f64, f64)>, Vec<(f64, f64)>);
 
 fn chain_trace(
@@ -954,8 +966,8 @@ pub fn parse_usgs(text: &str) -> Result<Vec<RealQuake>, String> {
         .collect())
 }
 
-/// Ayrıntı metninden tercih edilen moment tensörünün iki düğüm düzlemi
-/// (testler için; uygulama [`fetch_detail`] kullanır).
+/// The two nodal planes of the preferred moment tensor from the detail text
+/// (for tests; the application uses [`fetch_detail`]).
 #[cfg(test)]
 pub fn parse_detail_planes(text: &str) -> Result<Vec<NodalPlane>, String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -970,7 +982,7 @@ pub fn parse_emsc(text: &str) -> Result<Vec<RealQuake>, String> {
         .filter_map(|f| {
             let p = &f["properties"];
             if p["evtype"].as_str().is_some_and(|t| !t.starts_with('k')) {
-                return None; // yalnızca doğal deprem (ke / kn…)
+                return None; // natural earthquakes only (ke / kn…)
             }
             Some(RealQuake {
                 source: Source::Emsc,
@@ -988,7 +1000,7 @@ pub fn parse_emsc(text: &str) -> Result<Vec<RealQuake>, String> {
         .collect())
 }
 
-/// "YYYY-MM-DD" (UTC) → gün sayısından.
+/// "YYYY-MM-DD" (UTC) → from the day number.
 fn iso_date(secs: i64) -> String {
     let (y, m, d) = civil(secs.div_euclid(86_400));
     format!("{y:04}-{m:02}-{d:02}")
@@ -1018,7 +1030,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// "2026-11-26T02:09:17.2Z" → UNIX ms (UTC; Z ya da saat dilimsiz).
+/// "2026-11-26T02:09:17.2Z" → UNIX ms (UTC; with Z or without a time zone).
 pub fn parse_iso_ms(s: &str) -> Option<i64> {
     let s = s.trim_end_matches('Z');
     let (date, time) = s.split_once('T')?;
@@ -1034,7 +1046,7 @@ pub fn parse_iso_ms(s: &str) -> Option<i64> {
     )
 }
 
-/// UNIX ms → "YYYY-AA-GG SS:DD UTC".
+/// UNIX ms → "YYYY-MM-DD HH:MM UTC".
 pub fn format_utc(ms: i64) -> String {
     let secs = ms.div_euclid(1000);
     let (y, m, d) = civil(secs.div_euclid(86_400));
@@ -1050,8 +1062,8 @@ pub fn format_utc(ms: i64) -> String {
 mod tests {
     use super::*;
 
-    /// USGS ayrıntı akışındaki ShakeMap `maxpgv` alanı (2026-12-07):
-    /// açık denizde "nan", istasyonlu depremde sayı.
+    /// The ShakeMap `maxpgv` field in the USGS detail feed (2026-12-07): "nan"
+    /// in the open sea, a number for an earthquake with stations.
     #[test]
     fn shakemap_station_flag() {
         let j = |maxpgv: &str| -> serde_json::Value {
@@ -1074,8 +1086,8 @@ mod tests {
         assert_eq!(shakemap_has_stations(&unknown), None);
     }
 
-    /// Canlı: açık deniz (istasyonsuz) ve Meksika (istasyonlu) depremleri.
-    /// `cargo test -p seismira-app -- --ignored canli_istasyon`
+    /// Live: open sea (no stations) and Mexico (with stations) earthquakes.
+    /// `cargo test -p seismira-app -- --ignored live_station`
     #[test]
     #[ignore = "internet gerekir"]
     fn canli_istasyon_denetimi() {
@@ -1086,7 +1098,7 @@ mod tests {
         assert_eq!(check_stations(&u("us6000uei4")).unwrap(), Some(true));
     }
 
-    /// Önbellek dosya adı gidip gelir; geniş sorgu darını karşılar.
+    /// The cache file name round-trips; a wide query satisfies a narrow one.
     #[test]
     fn katalog_onbellegi_kurallari() {
         let n = cache_name(4.5, (1900, 2026));
@@ -1103,13 +1115,14 @@ mod tests {
         assert_eq!(cache_ttl(2026, 2026), 86_400);
         assert_eq!(cache_ttl(2025, 2026), 86_400);
         assert_eq!(cache_ttl(2024, 2026), 30 * 86_400);
-        // Yıl sınırı: 1999-12-31 23:59 UTC → 1999, 2000-01-01 00:00 → 2000.
+        // Year boundary: 1999-12-31 23:59 UTC → 1999, 2000-01-01 00:00 → 2000.
         assert_eq!(year_of(parse_iso_ms("1999-12-31T23:59:59Z").unwrap()), 1999);
         assert_eq!(year_of(parse_iso_ms("2000-01-01T00:00:00Z").unwrap()), 2000);
         assert_eq!(year_of(parse_iso_ms("1939-12-26T23:57:00Z").unwrap()), 1939);
     }
 
-    /// Önbellekte bulma: kapsayan taze dosya seçilir, kapsamayan seçilmez.
+    /// Cache lookup: a fresh file that covers the query is chosen, one that
+    /// does not is not.
     #[test]
     fn katalog_onbellegi_arama() {
         let dir = std::env::temp_dir().join(format!("seismira-kat-{}", std::process::id()));
@@ -1122,9 +1135,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Kandilli sayfasından gerçek satırlar (2026-11-30; windows-1254).
-    /// Kandilli katalog yanıtından gerçek satırlar (2026-12-03; 1999-08-17
-    /// sorgusu, sekmeler ve `<br>` korunarak). Saatler UTC.
+    /// Actual rows from the Kandilli page (2026-11-30; windows-1254). Actual
+    /// rows from the Kandilli catalogue reply (2026-12-03; 1999-08-17 query,
+    /// tabs and `<br>` preserved). Times in UTC.
     #[test]
     fn kandilli_katalog_satirlari() {
         let html = "<hr>                           Bulunan: 3<br><hr><b>No    \tDeprem Kodu\tOlus tarihi\tOlus zamani\tEnlem\tBoylam\tDer(km)\txM\tMD\tML\tMw\tMs\tMb\tTip\tYer</b><br><hr>\
@@ -1133,14 +1146,14 @@ mod tests {
 000108\t19391226235720\t1939.12.26\t23:57:20.90\t39.8000\t39.5100\t020.0\t7.9\t7.2\t7.2\t0.0\t7.9\t7.1\tKe\tKURUTILEK- (ERZINCAN) [North East  3.0 km]<br><script>";
         let q = parse_kandilli_catalog(html);
         assert_eq!(q.len(), 3);
-        // Mw yok → MD.
+        // No Mw → MD.
         assert_eq!((q[0].mag, q[0].mag_type.as_str()), (5.0, "MD"));
         assert_eq!(q[1].source, Source::KandilliCatalog);
         assert_eq!((q[1].mag, q[1].mag_type.as_str()), (7.4, "Mw"));
         assert_eq!((q[1].lat, q[1].lon, q[1].depth_km), (40.76, 29.97, 18.0));
         assert_eq!(format_utc(q[1].time_ms), "1999-08-17 00:01 UTC");
         assert_eq!(q[1].place, "BASISKELE (KOCAELI) [North East  2.0 km]");
-        // 1970 öncesi; Mw 0,0 → Ms.
+        // Before 1970; Mw 0.0 → Ms.
         assert_eq!((q[2].mag, q[2].mag_type.as_str()), (7.9, "Ms"));
         assert_eq!(format_utc(q[2].time_ms), "1939-12-26 23:57 UTC");
         assert_eq!(q[2].depth_km, 20.0);
@@ -1162,12 +1175,12 @@ mod tests {
         assert_eq!(q[1].mag, 1.4);
         assert_eq!(q[1].mag_type, "ML");
         assert!((q[1].lon - 37.8512).abs() < 1e-9 && (q[1].depth_km - 11.7).abs() < 1e-9);
-        // Türkiye saati 20:53:07 = 17:53:07 UTC.
+        // Turkish time 20:53:07 = 17:53:07 UTC.
         assert_eq!(q[0].time_ms, parse_iso_ms("2026-11-30T17:53:07Z").unwrap());
         assert_eq!(q[0].source, Source::Kandilli);
     }
 
-    /// Canlı ağ denemesi (CI'da çalışmaz): `SEISMIRA_NET_TEST=1`.
+    /// Live network trial (does not run in CI): `SEISMIRA_NET_TEST=1`.
     #[test]
     fn canli_ag() {
         if std::env::var("SEISMIRA_NET_TEST").as_deref() != Ok("1") {
@@ -1184,8 +1197,8 @@ mod tests {
             assert!(!l.is_empty());
             assert!(l.windows(2).all(|w| w[0].time_ms >= w[1].time_ms));
         }
-        // 2023 Pazarcık (us6000jllz): moment tensörü + ShakeMap kırılması →
-        // 15 parçalı iz, 227,6° düzlemi.
+        // 2023 Pazarcık (us6000jllz): moment tensor + ShakeMap rupture →
+        // 15-segment trace, the 227.6° plane.
         let d = fetch_detail(
             "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us6000jllz.geojson",
         )
@@ -1194,9 +1207,9 @@ mod tests {
         eprintln!("Pazarcık: düzlem {p:?}, {} kuad", d.quads.len());
         assert!(matches!(g, Geometry::Trace { ref points, .. } if points.len() == 16));
         assert!((p.strike - 227.61).abs() < 0.5);
-        // ShakeMap istasyonları ve hazır senaryoyla karşılaştırma
-        // (validate-shakemap C: 192 istasyon, ΔI −0,02; Vs30 haritası
-        // yereldeyse onunla, yoksa referans zeminle).
+        // Comparison with the ShakeMap stations and the built-in scenario
+        // (validate-shakemap C: 192 stations, ΔI −0.02; with the Vs30 map if it
+        // is available locally, otherwise with the reference soil).
         eprintln!("Pazarcık: {} istasyon", d.stations.len());
         assert!(d.stations.len() > 150);
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
@@ -1233,9 +1246,9 @@ mod tests {
         assert!(s.mean_delta.abs() < 0.3);
     }
 
-    /// Yereldeki gerçek ShakeMap dosyası (CI'da yok, varsa): Kahramanmaraş
-    /// izi hazır senaryodakiyle (gen_scenarios.py) aynı nokta sayısı, düzlem
-    /// 2 (227,6°) seçilir.
+    /// Actual ShakeMap file on the local machine (not in CI, if present): the
+    /// Kahramanmaraş trace has the same number of points as the built-in
+    /// scenario (gen_scenarios.py), and plane 2 (227.6°) is chosen.
     #[test]
     fn kahramanmaras_kirilmasi() {
         let p = concat!(
@@ -1267,7 +1280,8 @@ mod tests {
         assert!((width - 15.0).abs() < 0.1, "{width}");
     }
 
-    /// Yapay iki kuad (uç uca, doğu-batı) → iz; tek kuad (eğimli) → düzlem.
+    /// Two artificial quads (end to end, east-west) → trace; a single (dipping)
+    /// quad → plane.
     #[test]
     fn yapay_kirilma() {
         let q = |x0: f64, x1: f64| Quad {
@@ -1303,9 +1317,9 @@ mod tests {
         else {
             panic!("düzlem bekleniyordu");
         };
-        // Alt kenar güneyde: eğim yönü güney → doğrultu doğu (90°; Aki &
-        // Richards: doğrultuya bakınca fay sağa, yani güneye eğimli), eğim
-        // atan(15 / 11,1 km) ≈ 53,5°.
+        // Bottom edge to the south: dip direction south → strike east (90°; Aki
+        // & Richards: looking along strike the fault dips to the right, i.e.
+        // south), dip atan(15 / 11.1 km) ≈ 53.5°.
         assert!((strike - 90.0).abs() < 1.0, "{strike}");
         assert!((dip - 53.5).abs() < 1.0, "{dip}");
         assert!((length - 34.1).abs() < 0.5, "{length}");
@@ -1320,7 +1334,7 @@ mod tests {
         assert_eq!(iso_date(86_400 * 365), "1971-01-01");
     }
 
-    /// Gerçek yanıt biçimleri (2026-11-26'da alınan örneklerden kısaltılmış).
+    /// Actual reply formats (shortened from samples taken on 2026-11-26).
     #[test]
     fn ayristirma() {
         let usgs = r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"mag":4.6,"place":"97 km SW of Puerto Madero, Mexico","time":1795663828511,"type":"earthquake","magType":"mb","detail":"https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us6000udki.geojson"},"geometry":{"type":"Point","coordinates":[-93.126,14.164,10]},"id":"us6000udki"}]}"#;
@@ -1345,8 +1359,8 @@ mod tests {
         );
     }
 
-    /// İzmit 1999 ShakeMap atlas listesi (depoda): validate-shakemap ile
-    /// aynı istasyonlar (31 mesafeli + mesafesizler), PGV'ler pozitif.
+    /// İzmit 1999 ShakeMap atlas list (in the repository): the same stations as
+    /// validate-shakemap (31 with a distance + those without), PGVs positive.
     #[test]
     fn istasyon_listesi() {
         let path = concat!(
@@ -1356,13 +1370,14 @@ mod tests {
         let st = parse_stations(&std::fs::read_to_string(path).unwrap()).unwrap();
         assert!(st.len() >= 31, "{}", st.len());
         assert!(st.iter().all(|s| s.pgv_cm_s > 0.0));
-        // Bölgede (Marmara ve çevresi).
+        // In the region (Marmara and surroundings).
         assert!(
             st.iter()
                 .all(|s| (25.0..35.0).contains(&s.lonlat.0) && (36.0..43.0).contains(&s.lonlat.1))
         );
-        // Küçük örnek: iki yatay kanal geometrik ortalama, düşey atlanır,
-        // kusurlu işaretli kanal ve "macroseismic" alınmaz.
+        // Small example: geometric mean of the two horizontal channels, the
+        // vertical is skipped, the channel flagged as faulty and "macroseismic"
+        // are not used.
         let j = r#"{"features":[
           {"geometry":{"coordinates":[30,40]},"properties":{"station_type":"seismic","network":"TK","code":"0101","channels":[
             {"name":"HNE","amplitudes":[{"name":"pgv","value":4.0,"flag":"0"}]},
@@ -1380,8 +1395,8 @@ mod tests {
     }
 }
 
-/// Canlı Kandilli sayfası (ağ ister). Elle:
-/// `cargo test -p seismira-app realquakes::kandilli_canli -- --ignored --nocapture`.
+/// Live Kandilli page (needs the network). By hand: `cargo test -p seismira-app
+/// realquakes::kandilli_live -- --ignored --nocapture`.
 #[cfg(test)]
 #[test]
 #[ignore]
@@ -1395,8 +1410,8 @@ fn kandilli_canli() {
     );
 }
 
-/// Canlı Kandilli kataloğu (ağ ister, ~10 s). Elle:
-/// `cargo test -p seismira-app realquakes::kandilli_katalog_canli -- --ignored --nocapture`.
+/// Live Kandilli catalogue (needs the network, ~10 s). By hand: `cargo test -p
+/// seismira-app realquakes::kandilli_catalog_live -- --ignored --nocapture`.
 #[cfg(test)]
 #[test]
 #[ignore]
@@ -1410,7 +1425,7 @@ fn kandilli_katalog_canli() {
             .iter()
             .any(|x| x.place.contains("KOCAELI") && x.mag == 7.4)
     );
-    // Daha dar sorgu (eşik 7,2) önbellekten, süzülerek gelir.
+    // A narrower query (threshold 7.2) comes from the cache, filtered.
     let t0 = std::time::Instant::now();
     let g = fetch(Source::KandilliCatalog, 7.2, (1999, 1999), false).unwrap();
     eprintln!("önbellek {:.3} s: {:?}", t0.elapsed().as_secs_f32(), g.list);

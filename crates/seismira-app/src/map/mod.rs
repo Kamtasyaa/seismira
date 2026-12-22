@@ -1,4 +1,4 @@
-//! Harita bileşeni: kaydırma, yakınlaştırma, yatay tekrar, merkez üssü seçimi.
+//! Map widget: panning, zooming, horizontal repetition, epicentre selection.
 
 mod coast;
 mod gpu;
@@ -8,18 +8,18 @@ pub mod view;
 
 pub use region_lines::RegionLines;
 
-/// İlçe kimliklerinin ortak çizim kaynağındaki kayması (il kimlikleri
-/// 4 596'ya kadar; [`seismira_core::region::ID_MASK`] 0x7FFF).
+/// Offset of the district ids in the shared drawing source (province ids go up
+/// to 4,596; [`seismira_core::region::ID_MASK`] 0x7FFF).
 pub const DISTRICT_ID_OFFSET: seismira_core::region::RegionId = 0x4000;
 
-/// İlçe sınırları haritada çizilsin mi. 2026-11-30 kullanıcı kararı: KAPALI
-/// ("çok göz yoruyor"); ilçe yalnızca bölge kartında (tıklanan noktanın
-/// ilçesi). Veri ve kod duruyor.
+/// Are district borders drawn on the map. User decision 2026-11-30: OFF ("çok
+/// göz yoruyor", too tiring for the eyes); districts appear only on the region
+/// card (district of the clicked point). The data and the code remain.
 pub const SHOW_DISTRICTS: bool = false;
 
-/// İlçe sınırları bu yakınlaştırmadan itibaren çizilir: görünen genişlik
-/// en çok bu kadar boylam derecesi (~650 km; uzaktan yalnızca iller,
-/// kalabalık olmasın).
+/// District borders are drawn from this zoom onwards: the visible width is at
+/// most this many degrees of longitude (~650 km; only provinces from afar, to
+/// avoid clutter).
 pub const DISTRICT_MAX_VIEW_DEG: f64 = 8.0;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
@@ -34,111 +34,112 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use gpu::{Draw, LOD_FILES, LayerId, MapGpu, MapPaint, Uniforms};
 use view::MapView;
 
-/// Harita renkleri (koyu tema). Okyanus, panel arka planından koyudur.
+/// Map colours (dark theme). The ocean is darker than the panel background.
 mod colors {
     pub use crate::theme::{admin0 as ADMIN0, admin1 as ADMIN1, map_bg as OCEAN, map_land as LAND};
     use eframe::egui::Color32;
     pub const EPICENTER: Color32 = Color32::from_rgb(0xFF, 0x4D, 0x4D);
 }
 
-/// Ayrıntı düzeyi eşikleri (dünya genişliği, point). Natural Earth
-/// ölçekleri yaklaşık 1:110M, 1:50M, 1:10M haritalar için tasarlanmıştır;
-/// eşikler görsel olarak ayarlanmıştır.
+/// Level of detail thresholds (world width, points). The Natural Earth scales
+/// are designed for maps of about 1:110M, 1:50M and 1:10M; the thresholds were
+/// tuned visually.
 const LOD_50M_FROM: f64 = 1_500.0;
 const LOD_10M_FROM: f64 = 5_000.0;
-/// İl/eyalet sınırları bu ölçekten itibaren çizilir (dünya ölçeğinde
-/// yalnızca etkilenen bölgeler çizilecek, CLAUDE.md Bölüm 9).
+/// Province/state borders are drawn from this scale onwards (at world scale
+/// only the affected regions are drawn, CLAUDE.md Section 9).
 const ADMIN1_FROM: f64 = 5_000.0;
 
 enum Load {
-    /// Arka plan iş parçacığı dosyaları okuyor.
+    /// A background thread is reading the files.
     Loading(Receiver<(usize, Result<MapFile, String>)>),
     Done,
 }
 
-/// Haritanın bir karedeki çıktısı.
+/// Output of the map for one frame.
 pub struct MapOutput {
-    /// İmlecin altındaki nokta (boylam, enlem).
+    /// Point under the cursor (longitude, latitude).
     pub hover: Option<(f64, f64)>,
-    /// Bu karede tıklanarak seçilen nokta (boylam, enlem).
+    /// Point selected with a click in this frame (longitude, latitude).
     pub clicked: Option<(f64, f64)>,
-    /// Bu karede çift tıklandı (fay izi çizimini bitirir).
+    /// Double-clicked in this frame (finishes drawing the fault trace).
     pub double_clicked: bool,
-    /// Sağ tıklanan nokta (tepki spektrumu noktası).
+    /// Right-clicked point (response spectrum point).
     pub secondary_clicked: Option<(f64, f64)>,
 }
 
-/// Kesirli "satır" birimli kaydırmayı noktaya çevirme (egui'nin satır
-/// yüksekliğine yakın).
+/// Conversion of scrolling in fractional "line" units to points (close to
+/// egui's line height).
 const LINE_POINTS: f32 = 40.0;
-/// Sağ tuşla sürüklemede nokta başına yakınlaştırma üssü (100 nokta ≈ ×2,7).
+/// Zoom exponent per point when dragging with the right button (100 points ≈
+/// ×2.7).
 const DRAG_ZOOM_PER_POINT: f64 = 0.01;
-/// Aynısı, imleç kilitliyken ham (hızlandırılmamış) hareket birimi için.
-/// Dokunmatik yüzeyin ham birimi ekran noktasından büyük; kullanıcı
-/// "parmak hareketine göre fazla" dedi (2026-11-27): 0,01 → 0,004 → 0,002
-/// (kullanıcının GNOME kaydırma / sıkıştırma çarpanı 0,20 ile uyumlu; o
-/// çarpan ham harekete uygulanmaz).
+/// The same for raw (unaccelerated) motion units while the cursor is locked.
+/// The raw unit of a touchpad is larger than a screen point; the user found it
+/// too much for the finger movement (2026-11-27): 0.01 → 0.004 → 0.002
+/// (consistent with the user's GNOME scroll / pinch factor of 0.20; that factor
+/// is not applied to raw motion).
 const RAW_DRAG_ZOOM_PER_UNIT: f64 = 0.002;
-/// Fare tekerleğinin bir çentiği için yakınlaştırma üssü (önceki
-/// davranış: 50 nokta × 0,0025 ≈ 0,125).
+/// Zoom exponent for one notch of the mouse wheel (previous behaviour: 50
+/// points × 0.0025 ≈ 0.125).
 const WHEEL_ZOOM_PER_LINE: f64 = 0.125;
 
 pub struct MapWidget {
     view: MapView,
-    /// Sağ tuşla sürükleyerek yakınlaştırmanın çapası (sürüklemenin
-    /// başladığı nokta; Google Earth davranışı).
+    /// Anchor of zooming by dragging with the right button (the point where the
+    /// drag started; Google Earth behaviour).
     zoom_anchor: Option<Pos2>,
     load: Load,
-    /// Hangi ayrıntı düzeyleri bellekte, GPU'ya yüklenmeyi bekliyor.
+    /// Which levels of detail are in memory, waiting to be uploaded to the GPU.
     pending: Vec<(usize, MapFile)>,
     loaded: [bool; 3],
     errors: Vec<String>,
     gpu_ready: bool,
-    /// GPU'ya yüklenmeyi bekleyen sarsıntı ızgarası (`Some(None)`: kaldır).
+    /// Shaking grid waiting to be uploaded to the GPU (`Some(None)`: remove).
     grid_pending: Option<Option<Arc<ShakeGrid>>>,
-    /// Son verilen ızgara (ölçek değişince yeniden yüklemek için).
+    /// The last grid given (to upload it again when the scale changes).
     grid_current: Option<Arc<ShakeGrid>>,
-    /// Yüklü ızgara kaba ön sonuç mu (yumuşatılmış çizilir).
+    /// Is the uploaded grid the coarse preliminary result (drawn smoothed).
     grid_smooth: bool,
-    /// Şiddet ölçeği ve (MMI için) Mw.
+    /// Intensity scale and (for MMI) Mw.
     scale: (crate::mmi_style::Scale, f64),
-    /// Yüklü ızgaranın geometrisi.
+    /// Geometry of the uploaded grid.
     grid_spec: Option<GridSpec>,
-    /// Bu karede ızgara gösterilecekse simülasyon zamanı.
+    /// Simulation time if the grid is to be shown in this frame.
     grid_time: Option<f64>,
-    /// GPU'ya yüklenmeyi bekleyen bölge sınırları (`Some(None)`: kaldır).
+    /// Region borders waiting to be uploaded to the GPU (`Some(None)`: remove).
     lines_pending: Option<Option<Arc<RegionLines>>>,
-    /// Yüklü sınırların bölge → köşe aralığı.
+    /// Region → vertex range of the uploaded borders.
     line_ranges: std::collections::HashMap<seismira_core::region::RegionId, std::ops::Range<u32>>,
-    /// Yüklü dolguların bölge → indeks aralığı.
+    /// Region → index range of the uploaded fills.
     fill_ranges: std::collections::HashMap<seismira_core::region::RegionId, std::ops::Range<u32>>,
-    /// Bu karede vurgulanacak bölgeler (çizim sırasıyla).
+    /// Regions to highlight in this frame (in drawing order).
     region_styles: Vec<RegionStyle>,
-    /// Yüksek çözünürlüklü kara karoları (dosya yoksa `None`).
+    /// High-resolution land tiles (`None` if the file is absent).
     coast: Option<coast::CoastTiles>,
 }
 
-/// Bir bölgenin bu karedeki görünümü: sınır (koyu konturla, yüksek
-/// kontrast) ve dolgu (düşük kontrast; yanıp sönme genelde burada).
+/// Appearance of a region in this frame: border (with a dark outline, high
+/// contrast) and fill (low contrast; the blinking is usually here).
 #[derive(Clone, Copy, Debug)]
 pub struct RegionStyle {
     pub id: seismira_core::region::RegionId,
-    /// Sınır rengi (opaklık dahil).
+    /// Border colour (including opacity).
     pub line: Color32,
-    /// Sınır kalınlığı (point); 0 ise sınır çizilmez.
+    /// Border width (points); if 0 no border is drawn.
     pub line_width: f32,
-    /// Dolgu rengi (opaklık dahil); tam saydamsa dolgu çizilmez.
+    /// Fill colour (including opacity); no fill is drawn if fully transparent.
     pub fill: Color32,
-    /// Altındaki koyu konturun ek kalınlığı (point; 0: kontur yok). İl
-    /// sınırları [`HALO_EXTRA`], ince ilçe çizgileri daha az.
+    /// Extra width of the dark outline beneath (points; 0: no outline).
+    /// [`HALO_EXTRA`] for province borders, less for the thin district lines.
     pub halo: f32,
 }
 
-/// Sınırın altındaki koyu kontur (kontrast için): renk ve ek kalınlık.
+/// Dark outline beneath the border (for contrast): colour and extra width.
 pub const HALO_EXTRA: f32 = 2.5;
 
-/// Sarsıntı ızgarası katmanının opaklığı (görsel ayar): sınırlar ve
-/// şehir kutuları okunur kalsın.
+/// Opacity of the shaking grid layer (visual setting): borders and city boxes
+/// must stay readable.
 const GRID_OPACITY: f32 = 0.7;
 
 impl MapWidget {
@@ -148,7 +149,7 @@ impl MapWidget {
         std::thread::Builder::new()
             .name("harita-yükle".into())
             .spawn(move || {
-                // Kabadan inceye: önce dünya görünümü hazır olsun.
+                // Coarse to fine: the world view should be ready first.
                 for (lod, name) in LOD_FILES.iter().enumerate() {
                     let path = data_dir.join("map").join(format!("{name}.smap"));
                     let result = std::fs::File::open(&path)
@@ -183,32 +184,33 @@ impl MapWidget {
         }
     }
 
-    /// Etkilenen bölgelerin sınırları (ya da `None`: kaldır).
+    /// Borders of the affected regions (or `None`: remove).
     pub fn set_region_lines(&mut self, lines: Option<Arc<RegionLines>>) {
         self.lines_pending = Some(lines);
     }
 
-    /// Bu karede vurgulanacak bölgeler (sonraki en üstte çizilir).
+    /// Regions to highlight in this frame (later ones are drawn on top).
     pub fn set_region_styles(&mut self, styles: Vec<RegionStyle>) {
         self.region_styles = styles;
     }
 
-    /// Yeni sarsıntı ızgarası (ya da `None`: kaldır). Bir sonraki karede
-    /// GPU'ya yüklenir.
+    /// New shaking grid (or `None`: remove). Uploaded to the GPU in the next
+    /// frame.
     pub fn set_grid(&mut self, grid: Option<Arc<ShakeGrid>>) {
         self.set_grid_smooth(grid, false);
     }
 
-    /// `smooth`: kaba ön sonuç (komşu hücreler karıştırılarak çizilir; ince
-    /// ızgara gelince keskinleşir).
+    /// `smooth`: coarse preliminary result (drawn by blending neighbouring
+    /// cells; it sharpens when the fine grid arrives).
     pub fn set_grid_smooth(&mut self, grid: Option<Arc<ShakeGrid>>, smooth: bool) {
         self.grid_smooth = smooth;
         self.grid_current.clone_from(&grid);
         self.grid_pending = Some(grid);
     }
 
-    /// Izgaranın gösterileceği şiddet ölçeği; MMI için depremin Mw'si
-    /// (Worden vd. 2012 büyüklük terimi). Değişince ızgara yeniden yüklenir.
+    /// Intensity scale in which the grid is shown; for MMI, the Mw of the
+    /// earthquake (magnitude term of Worden et al. 2012). When it changes the
+    /// grid is uploaded again.
     pub fn set_intensity_scale(&mut self, scale: crate::mmi_style::Scale, mw: f64) {
         if self.scale != (scale, mw) {
             self.scale = (scale, mw);
@@ -218,12 +220,12 @@ impl MapWidget {
         }
     }
 
-    /// Bu karede ızgara gösterilecekse simülasyon zamanı.
+    /// Simulation time if the grid is to be shown in this frame.
     pub fn set_grid_time(&mut self, t: Option<f64>) {
         self.grid_time = t;
     }
 
-    /// Kaba harita yüklendi mi (ekranda bir şey var mı)?
+    /// Has the coarse map been loaded (is there something on screen)?
     pub fn is_ready(&self) -> bool {
         self.loaded.iter().any(|&l| l)
     }
@@ -251,7 +253,7 @@ impl MapWidget {
         }
     }
 
-    /// GPU kaynaklarını kurar ve bekleyen ayrıntı düzeylerini yükler.
+    /// Sets up the GPU resources and uploads the pending levels of detail.
     fn sync_gpu(&mut self, frame: &eframe::Frame, msaa: u32) {
         let Some(rs) = frame.wgpu_render_state() else {
             return;
@@ -307,7 +309,7 @@ impl MapWidget {
         }
     }
 
-    /// Ölçeğe uygun ve yüklenmiş en iyi ayrıntı düzeyi.
+    /// Best loaded level of detail for the scale.
     fn pick_lod(&self) -> Option<usize> {
         let wanted = if self.view.scale >= LOD_10M_FROM {
             2
@@ -316,7 +318,7 @@ impl MapWidget {
         } else {
             0
         };
-        // İstenen yüklenmediyse en yakın yüklenmiş olanı kullan.
+        // If the desired one is not loaded, use the nearest loaded one.
         (0..=wanted)
             .rev()
             .chain(wanted + 1..3)
@@ -327,7 +329,7 @@ impl MapWidget {
         self.poll_loader();
         self.sync_gpu(frame, msaa);
         if matches!(self.load, Load::Loading(_)) {
-            // Yükleme bitene kadar kanal kontrol edilsin.
+            // Keep checking the channel until loading ends.
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(50));
         }
@@ -337,36 +339,34 @@ impl MapWidget {
         self.view.normalize(rect);
         crate::clip::set_map_rect(ui.ctx(), rect);
 
-        // Girdi (dizüstü / dokunmatik yüzey uyumu, 2026-11-26 kullanıcı
-        // isteği): sürükle = kaydır; fare tekerleği = yakınlaştır; dokunmatik
-        // yüzeyde iki parmak kaydırma = her yöne kaydır; iki parmak sıkıştırma
-        // (macOS) ya da Ctrl + iki parmak / tekerlek = yakınlaştır.
-        // Tekerlek / dokunmatik yüzey ayrımı: winit 0.30 kaynağı yalnızca
-        // macOS'ta söylüyor; Wayland'de tekerlek "satır", dokunmatik yüzey
-        // "nokta" birimiyle gelir; Windows'ta dokunmatik yüzey kesirli satır
-        // verir (tam sayı satır = tekerlek). Linux'ta sıkıştırma winit
-        // 0.30'da iletilmiyor: Wayland'de touchpad_wayland.rs alır
-        // (2026-12-02); X11'de Ctrl + iki parmak ya da + / − düğmeleri.
-        // Windows'ta tekerlek öykünmesi hareketi tek eksene kilitliyor ve
-        // sıkıştırma ulaşmıyordu (2026-12-01 kullanıcı bildirimi): harita
-        // üstündeki dokunmatik yüzey hareketi DirectManipulation ile alınır
-        // (touchpad.rs); serbest kaydırma + imleç çevresinde sıkıştırma.
-        // Sol tuş (ya da tek parmak basılı) sürükleme = kaydır; sağ tuş (iki
-        // parmak basılı dokunmatik yüzey) sürükleme = yakınlaştır: yukarı
-        // yakın, aşağı uzak, çapa sürüklemenin başladığı nokta (Google
-        // Earth; kullanıcı isteği 2026-11-26).
-        // İmleç sürükleme boyunca yerinde kalır (kullanıcı isteği
-        // 2026-11-27): imleç kilitlenir (Wayland: pointer-constraints) ve
-        // yakınlaştırma ham fare hareketinden (Event::MouseMoved) hesaplanır.
-        // Kilit desteklenmezse (ör. X11) ya da ham hareket gelmezse imleç
-        // hareket eder ve sürükleme farkı kullanılır.
-        // Dokunmatik ekranda sağ tuş sürüklemesi yakınlaştırma DEĞİL
-        // (2026-12-02 Windows bildirimi: sıkıştırmadan sonra ekran touchpad
-        // gibi davranıyordu). Windows dokunmayı fare iletisine de çevirir
-        // (winit WM_TOUCH'ta bu öykünmeyi süzmüyor); basılı tutma ve bazı
-        // iki parmak hareketleri sağ tuş olur. Sonuç: imleç kilitlenir ve tek
-        // parmak sürükleme yakınlaştırır. Dokunma sürerken başlayan sağ tuş
-        // sürüklemesi kaydırma sayılır.
+        // Input (laptop / touchpad support, user request 2026-11-26): drag =
+        // pan; mouse wheel = zoom; two-finger scroll on a touchpad = pan in
+        // every direction; two-finger pinch (macOS) or Ctrl + two fingers /
+        // wheel = zoom. Telling the wheel from the touchpad: winit 0.30 states
+        // the source only on macOS; on Wayland the wheel comes in "line" units
+        // and the touchpad in "point" units; on Windows the touchpad gives
+        // fractional lines (whole lines = wheel). On Linux winit 0.30 does not
+        // deliver pinching: on Wayland touchpad_wayland.rs receives it
+        // (2026-12-02); on X11 Ctrl + two fingers or the + / − buttons. On
+        // Windows the wheel emulation locked the motion to one axis and
+        // pinching did not arrive (user report 2026-12-01): touchpad motion
+        // over the map is received with DirectManipulation (touchpad.rs); free
+        // panning + pinching around the cursor. Dragging with the left button
+        // (or one finger pressed) = pan; dragging with the right button (two
+        // fingers pressed on a touchpad) = zoom: up is in, down is out,
+        // anchored at the point where the drag started (Google Earth; user
+        // request 2026-11-26). The cursor stays in place during the drag (user
+        // request 2026-11-27): it is locked (Wayland: pointer-constraints) and
+        // the zoom is computed from raw mouse motion (Event::MouseMoved). If
+        // locking is not supported (e.g. X11) or no raw motion arrives, the
+        // cursor moves and the drag delta is used. On a touch screen,
+        // right-button dragging is NOT zooming (Windows report of 2026-12-02:
+        // after a pinch the screen behaved like a touchpad). Windows also
+        // translates touches into mouse messages (winit does not filter this
+        // emulation for WM_TOUCH); long presses and some two-finger motions
+        // become the right button. As a result the cursor was locked and
+        // dragging with one finger zoomed. A right-button drag that starts
+        // during a touch counts as panning.
         let touching = ui.input(|i| i.any_touches());
         if response.drag_started_by(egui::PointerButton::Secondary) && !touching {
             self.zoom_anchor = response.interact_pointer_pos();
@@ -397,10 +397,10 @@ impl MapWidget {
         } else if response.dragged() {
             self.view.pan(rect, response.drag_delta());
         }
-        // Kilit, sağ tuş sürüklemesi her ne sebeple biterse bitsin ve ekrana
-        // dokunulunca hemen bırakılır (bitiş olayı kaybolsa da imleç kilitli
-        // kalmasın; kilitliyken dokunmatik ekranda düğmelere de
-        // basılamıyordu, 2026-12-02 bildirimi).
+        // The lock is released at once however the right-button drag ends and
+        // whenever the screen is touched (the cursor must not stay locked even
+        // if the end event is lost; while locked, buttons could not be pressed
+        // on the touch screen either, report of 2026-12-02).
         if self.zoom_anchor.is_some()
             && (touching || !response.dragged_by(egui::PointerButton::Secondary))
         {
@@ -433,7 +433,7 @@ impl MapWidget {
                     } = e
                     {
                         if modifiers.command || modifiers.ctrl {
-                            continue; // egui bunu zoom_delta'ya çevirir
+                            continue; // egui converts this to zoom_delta
                         }
                         let integral = delta.x.fract() == 0.0 && delta.y.fract() == 0.0;
                         match unit {
@@ -448,8 +448,8 @@ impl MapWidget {
                 }
                 (wheel, pan, i.zoom_delta())
             });
-            // Sıkıştırırken gelen iki parmak kaydırma yok sayılır (Linux,
-            // 2026-12-03: yakınlaşırken harita kayıyordu).
+            // Two-finger scrolling that arrives during a pinch is ignored
+            // (Linux, 2026-12-03: the map drifted while zooming).
             if pan != egui::Vec2::ZERO && !crate::touchpad::pinch_active() {
                 self.view.pan(rect, pan);
             }
@@ -510,7 +510,7 @@ impl MapWidget {
             layers.push((LayerId::Admin1, colors::ADMIN1()));
         }
         layers.push((LayerId::Admin0, colors::ADMIN0()));
-        // Izgara, kara ve göllerden sonra (sınırların altında).
+        // The grid comes after land and lakes (below the borders).
         let grid = self
             .grid_spec
             .zip(self.grid_time)
@@ -521,11 +521,12 @@ impl MapWidget {
             coast,
             regions,
             fills,
-            // Dolgu, ızgaradan sonra (kara, göller, ızgara, dolgu, sınırlar).
+            // The fill comes after the grid (land, lakes, grid, fill, borders).
             fills_before: 2,
             region_copies: 0..n_copies + 2,
             grid,
-            // Izgara [0, 1) dışına taşabilir: bir kopya öncesi ve sonrası da.
+            // The grid can extend outside [0, 1): also one copy before and
+            // after.
             copies: if self.grid_spec.is_some() {
                 0..n_copies + 2
             } else {
@@ -565,9 +566,10 @@ impl MapWidget {
                     color: color.to_normalized_gamma_f32(),
                 },
             };
-        // Stiller zayıftan güçlüye sıralıdır (güçlü olan üstte çizilir). Sınır
-        // aşılırsa en ZAYIF bölgeler atlanır; eskiden çizim listesi sondan
-        // kesildiği için en güçlü bölgelerin renkli sınırı kayboluyordu.
+        // The styles are sorted from weak to strong (the strong ones are drawn
+        // on top). If the limit is exceeded the WEAKEST regions are skipped;
+        // the draw list used to be cut from the end, so the coloured borders of
+        // the strongest regions disappeared.
         let skip = self
             .region_styles
             .len()
@@ -591,8 +593,8 @@ impl MapWidget {
                 });
             }
         }
-        // Önce tüm konturlar, sonra renkli çizgiler: komşu bölgenin konturu
-        // bir önceki bölgenin rengini örtmesin.
+        // All outlines first, then the coloured lines: the outline of a
+        // neighbouring region must not cover the colour of the previous one.
         for st in styles.iter().filter(|s| s.line_width > 0.0 && s.halo > 0.0) {
             if let Some(r) = self.line_ranges.get(&st.id) {
                 lines.push(line(
@@ -617,7 +619,7 @@ impl MapWidget {
         let east = spec.west + spec.cell * f64::from(spec.width);
         let south = spec.north - spec.cell * f64::from(spec.height);
         let (x0, y0) = mercator::to_unit(spec.west, spec.north);
-        // Doğu kenarı batıya göre açılmış kalsın (180° meridyeni).
+        // Keep the east edge unwrapped relative to the west (180° meridian).
         let (x1, y1) = mercator::to_unit(spec.west, south);
         let x1 = x1 + (east - spec.west) / 360.0;
         let mut colors = [[0.0; 4]; 10];
@@ -627,7 +629,7 @@ impl MapWidget {
                     colors[k] = crate::shindo_style::color(*s).to_normalized_gamma_f32();
                 }
             }
-            // Doku sınıfı = MMI − 1 (I → 0, çizilmez).
+            // Texture class = MMI − 1 (I → 0, not drawn).
             crate::mmi_style::Scale::Mmi => {
                 for (k, c) in colors.iter_mut().enumerate() {
                     if let Some(col) = crate::mmi_style::color(k as u8 + 1) {
@@ -645,7 +647,7 @@ impl MapWidget {
             bbox: [x0 as f32, y0 as f32, x1 as f32, y1 as f32],
             north: spec.north as f32,
             cell: spec.cell as f32,
-            // Izgara bir kopya önceden başlayabilir (batı kenarı < −180°).
+            // The grid may start one copy earlier (west edge < −180°).
             first_copy: (first_copy - 1) as f32,
             t: t as f32,
             opacity: GRID_OPACITY,
@@ -655,7 +657,7 @@ impl MapWidget {
         }
     }
 
-    /// Merkez üssü işareti (×), görünen tüm dünya kopyalarında.
+    /// Epicentre marker (×), in all visible copies of the world.
     pub fn draw_epicenter(&self, ui: &egui::Ui, rect: Rect, lonlat: (f64, f64)) {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         let (first, n) = self.view.copies(rect);
@@ -676,7 +678,7 @@ impl MapWidget {
         }
     }
 
-    /// Bir noktanın görünen tüm dünya kopyalarındaki ekran konumları.
+    /// Screen positions of a point in all visible copies of the world.
     pub fn screen_positions(&self, rect: Rect, lonlat: (f64, f64)) -> Vec<Pos2> {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         let (first, n) = self.view.copies(rect);
@@ -686,8 +688,9 @@ impl MapWidget {
             .collect()
     }
 
-    /// Kısa bir (boylam, enlem) parçasının görünen dünya kopyalarındaki ekran
-    /// uçları. 180° meridyenini kesen parça kısa yoldan çizilir (x sürekli).
+    /// Screen ends of a short (longitude, latitude) piece in the visible copies
+    /// of the world. A piece crossing the 180° meridian is drawn the short way
+    /// (continuous x).
     pub fn segment_positions(&self, rect: Rect, a: (f64, f64), b: (f64, f64)) -> Vec<[Pos2; 2]> {
         let (xa, ya) = mercator::to_unit(a.0, a.1);
         let (xb, yb) = mercator::to_unit(b.0, b.1);
@@ -705,9 +708,9 @@ impl MapWidget {
             .collect()
     }
 
-    /// Zemin yenilmesi kareleri (Bölüm 2.6): içi boş kırmızı çerçeve ve
-    /// köşesinde tür harfi. `boxes`: (batı, kuzey, doğu, güney) derece,
-    /// opaklık 0–1, harf, harf sağ köşede mi.
+    /// Ground failure squares (Section 2.6): a hollow red frame with the letter
+    /// of its kind in the corner. `boxes`: (west, north, east, south) degrees,
+    /// opacity 0–1, letter, is the letter in the right corner.
     pub fn draw_ground_boxes(
         &self,
         ui: &egui::Ui,
@@ -735,10 +738,10 @@ impl MapWidget {
 }
 
 impl MapWidget {
-    /// Haritayı bir noktaya ortalar (ölçek değişmez).
-    /// Haritanın sağ kenarında + / − düğmeleri (dokunmatik yüzeyde sıkıştırma
-    /// olmayan sistemler için) ve klavyede + / − (metin kutusu odakta
-    /// değilken). Harita üstündeki katmanlardan sonra çağrılır.
+    /// Centres the map on a point (the scale does not change). + / − buttons at
+    /// the right edge of the map (for systems without touchpad pinching) and +
+    /// / − on the keyboard (when no text box has focus). Called after the
+    /// layers on top of the map.
     pub fn zoom_buttons(&mut self, ui: &mut egui::Ui, rect: Rect, labels: (&str, &str)) {
         let size = egui::vec2(30.0, 30.0);
         let x = rect.right() - size.x - 10.0;
@@ -758,7 +761,7 @@ impl MapWidget {
         let typing = ui.ctx().memory(|m| m.focused().is_some());
         if !typing {
             let (plus, minus) = ui.input(|i| {
-                // Ctrl + / − eframe'in arayüz yakınlaştırması: harita değil.
+                // Ctrl + / − is eframe's interface zoom: not the map.
                 let plain = !i.modifiers.command;
                 (
                     plain && (i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals)),
@@ -775,8 +778,8 @@ impl MapWidget {
         if factor != 1.0 {
             self.view.zoom_at(rect, rect.center(), factor);
         }
-        // Ctrl + ok tuşları: haritayı görünümün 1/8'i kadar kaydırır
-        // (fare / dokunmatik yüzey olmadan gezinme; erişilebilirlik).
+        // Ctrl + arrow keys: pan the map by 1/8 of the view (navigation without
+        // a mouse / touchpad; accessibility).
         if !typing {
             let step = rect.size() / 8.0;
             let mut d = egui::Vec2::ZERO;
@@ -803,15 +806,16 @@ impl MapWidget {
         self.view.center = [x, y];
     }
 
-    /// (boylam, enlem) çizgisini çizer. Ardışık noktalar arasında 180°
-    /// sıçraması açılır (x sürekli tutulur), çizgi görünen tüm dünya
-    /// kopyalarında tekrarlanır. Kutbu çevreleyen halka Mercator'da kapanmaz;
-    /// komşu kopyaya taşan uçlar da çizildiği için kesintisiz görünür.
+    /// Draws a (longitude, latitude) line. The 180° jump between consecutive
+    /// points is unwrapped (x is kept continuous) and the line is repeated in
+    /// all visible copies of the world. A ring around the pole does not close
+    /// in Mercator; since the ends spilling into the neighbouring copy are
+    /// drawn too, it looks uninterrupted.
     pub fn draw_lonlat_line(&self, ui: &egui::Ui, rect: Rect, pts: &[(f64, f64)], stroke: Stroke) {
         self.draw_lonlat_impl(ui, rect, pts, stroke, false);
     }
 
-    /// Kesikli çizgi (ör. model geçerlilik sınırı).
+    /// Dashed line (e.g. the model validity limit).
     pub fn draw_lonlat_dashed(
         &self,
         ui: &egui::Ui,
@@ -842,7 +846,8 @@ impl MapWidget {
             world.push([x, y]);
         }
         let (first, n) = self.view.copies(rect);
-        // Açılmış çizgi [0, 1) dışına taşabilir: bir kopya öncesi/sonrası da.
+        // The unwrapped line can extend outside [0, 1): also one copy
+        // before/after.
         let min_x = world.iter().map(|w| w[0]).fold(f64::INFINITY, f64::min);
         let max_x = world.iter().map(|w| w[0]).fold(f64::NEG_INFINITY, f64::max);
         let painter = ui.painter_at(rect);
@@ -866,45 +871,47 @@ impl MapWidget {
 }
 
 impl MapWidget {
-    /// Dünya genişliği (point); ayrıntı ve etiket yoğunluğu kararları için.
+    /// World width (points); for level of detail and label density decisions.
     pub fn scale(&self) -> f64 {
         self.view.scale
     }
 
-    /// Ekran → (boylam, enlem); boylam görünüm merkezinin kopyasında
-    /// (−180°…180° dışına çıkabilir).
+    /// Screen → (longitude, latitude); the longitude is in the copy of the view
+    /// centre (may be outside −180°…180°).
     pub fn to_lonlat(&self, rect: Rect, p: Pos2) -> (f64, f64) {
         let w = self.view.screen_to_world(rect, p);
         let (_, lat) = mercator::from_unit(w[0], w[1]);
         (w[0] * 360.0 - 180.0, lat)
     }
 
-    /// Ekran → Mercator birim kare (x görünüm merkezinin kopyasında).
+    /// Screen → Mercator unit square (x in the copy of the view centre).
     pub fn to_unit(&self, rect: Rect, p: Pos2) -> (f64, f64) {
         let w = self.view.screen_to_world(rect, p);
         (w[0], w[1])
     }
 
-    /// Mercator birim kare → ekran; görünüm merkezine en yakın kopyada.
+    /// Mercator unit square → screen; in the copy nearest the view centre.
     pub fn unit_to_screen(&self, rect: Rect, p: [f64; 2]) -> Pos2 {
         let x = p[0] + (self.view.center[0] - p[0]).round();
         self.view.world_to_screen(rect, [x, p[1]])
     }
 
-    /// Görünür dünya kopyaları: (ilk kopya, kopya sayısı); bkz.
+    /// Visible copies of the world: (first copy, number of copies); see
     /// [`Self::to_screen_in_copy`].
     pub fn world_copies(&self, rect: Rect) -> (i32, u32) {
         self.view.copies(rect)
     }
 
-    /// (boylam, enlem) → ekran, `k`. dünya kopyasında (boylam −180°'den
-    /// başlayarak sürekli; −180…180 dışı boylam da geçerli).
+    /// (longitude, latitude) → screen, in the `k`-th copy of the world
+    /// (longitude is continuous starting from −180°; longitudes outside
+    /// −180…180 are valid too).
     pub fn to_screen_in_copy(&self, rect: Rect, lonlat: (f64, f64), k: i32) -> Pos2 {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         self.view.world_to_screen(rect, [x + f64::from(k), y])
     }
 
-    /// (boylam, enlem) → ekran; görünüm merkezine en yakın dünya kopyasında.
+    /// (longitude, latitude) → screen; in the copy of the world nearest the
+    /// view centre.
     pub fn to_screen(&self, rect: Rect, lonlat: (f64, f64)) -> Pos2 {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         let x = x + (self.view.center[0] - x).round();
@@ -916,9 +923,9 @@ impl MapWidget {
 mod shader_tests {
     use eframe::wgpu::naga;
 
-    /// Tüm WGSL gölgelendiricileri ayrıştırılır ve doğrulanır (ayrılmış
-    /// sözcük, tür hatası vb. GPU olmadan, CI'da yakalansın; 2026-11-30
-    /// `smooth` alan adı yalnızca çalışırken panik vermişti).
+    /// All WGSL shaders are parsed and validated (reserved words, type errors,
+    /// etc. should be caught without a GPU, in CI; on 2026-11-30 the field name
+    /// `smooth` only panicked at run time).
     #[test]
     fn wgsl_gecerli() {
         for (name, src) in [

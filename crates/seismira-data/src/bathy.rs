@@ -1,6 +1,6 @@
-//! Deniz derinliği → `data/tsunami/bathy.sras` (biçim: seismira-core
-//! `tsunami::bathy`). Girdi: scripts/gen_bathy.py'nin ham int16 çıktısı
-//! (21600 × 10800, 1′, derinlik m, kara -1).
+//! Sea depth → `data/tsunami/bathy.sras` (format: seismira-core
+//! `tsunami::bathy`). Input: raw int16 output of scripts/gen_bathy.py (21600 ×
+//! 10800, 1′, depth in m, land -1).
 
 use crate::ground_inputs::encode_full;
 use anyhow::{Result, ensure};

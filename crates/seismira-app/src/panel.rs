@@ -1,4 +1,5 @@
-//! Sağ panel: deprem ayarları ve geçerlilik uyarıları (CLAUDE.md Bölüm 6).
+//! Right panel: earthquake settings and validity warnings (CLAUDE.md Section
+//! 6).
 
 use eframe::egui::{self, Color32, RichText};
 use seismira_core::gmpe::ngaw2::{MODELS, Model, Weights};
@@ -9,7 +10,7 @@ use seismira_core::source::Fault;
 
 use crate::i18n::Lang;
 
-/// Engelleyen / uyaran girdi sorunu rengi (açık temada koyulaşır,
+/// Colour of a blocking / warning input issue (darkened in the light theme,
 /// [`crate::theme::readable`]).
 fn block_color() -> Color32 {
     crate::theme::readable(Color32::from_rgb(0xFF, 0x6B, 0x6B))
@@ -19,20 +20,23 @@ pub(crate) fn warn_color() -> Color32 {
     crate::theme::readable(Color32::from_rgb(0xE8, 0xB4, 0x4C))
 }
 
-/// Paneldeki taslak deprem. Merkez üssü seçilene kadar Başlat kapalı.
+/// Draft earthquake in the panel. Start is disabled until an epicentre is
+/// chosen.
 pub struct Draft {
     pub quake: Quake,
     pub has_epicenter: bool,
-    /// Seçili hazır senaryo (kimlik); girdi elle değişince düşer.
+    /// Selected built-in scenario (id); dropped when an input is changed by
+    /// hand.
     pub preset: Option<String>,
-    /// Haritada çizilmekte olan fay izi (boylam, enlem); `None`: çizim yok.
+    /// Fault trace being drawn on the map (longitude, latitude); `None`: not
+    /// drawing.
     pub drawing: Option<Vec<(f64, f64)>>,
 }
 
 impl Draft {
-    /// Çizimi bitirir: en az 2 nokta varsa iz olur (en çok
-    /// [`seismira_core::quake::MAX_TRACE_POINTS`]); merkez üssü yoksa izin
-    /// ortasına konur. İz değiştiyse `true`.
+    /// Finishes the drawing: with at least 2 points it becomes a trace (at most
+    /// [`seismira_core::quake::MAX_TRACE_POINTS`]); if there is no epicentre it
+    /// is placed in the middle of the trace. `true` if the trace changed.
     pub fn finish_drawing(&mut self) -> bool {
         let Some(mut pts) = self.drawing.take() else {
             return false;
@@ -51,7 +55,7 @@ impl Draft {
     }
 }
 
-/// Kırık çizginin uzunluk boyunca orta noktası (jeodezik).
+/// Midpoint of the polyline along its length (geodesic).
 fn trace_midpoint(pts: &[(f64, f64)]) -> (f64, f64) {
     use seismira_core::geo;
     let lens: Vec<(f64, f64)> = pts
@@ -81,17 +85,19 @@ impl Default for Draft {
 
 pub enum Action {
     None,
-    /// Taslak değişti (çalışan simülasyon iptal edilir).
+    /// The draft changed (the running simulation is cancelled).
     Changed,
-    /// Hazır senaryo seçildi: taslak değişti, harita merkez üssüne gitsin.
+    /// A built-in scenario was selected: the draft changed, move the map to the
+    /// epicentre.
     Preset,
     Start,
-    /// Çalışan simülasyonu kapat (haritaya tıklayınca yeniden merkez üssü
-    /// seçilebilsin).
+    /// Close the running simulation (so that clicking the map can choose an
+    /// epicentre again).
     Stop,
 }
 
-/// Dile göre ondalık ayraçlı sayı kutusu (sağ tık menüsüyle, [`crate::clip`]).
+/// Number box with the decimal separator of the language (with a right-click
+/// menu, [`crate::clip`]).
 fn number<'a>(
     lang: Lang,
     v: &'a mut f64,
@@ -164,18 +170,18 @@ pub fn issue_text(lang: Lang, issue: Issue) -> String {
     }
 }
 
-/// Dalma-batma: merkez üssünün altındaki Slab2 levhası, Parker bölgesi ve
-/// arayüz depremi için "levha geometrisini uygula" (doğrultu, eğim, odak
-/// derinliği = levha yüzeyi, kayma açısı 90°). Değerler öneridir; kullanıcı
-/// sonra değiştirebilir (docs/arayuz.md).
+/// Subduction: the Slab2 slab beneath the epicentre, the Parker region and, for
+/// an interface earthquake, "apply slab geometry" (strike, dip, hypocentre
+/// depth = slab surface, rake 90°). The values are a suggestion; the user can
+/// change them afterwards (docs/arayuz.md).
 fn slab_section(ui: &mut egui::Ui, lang: Lang, q: &mut Quake, slab: &Slab2) {
     let (lon, lat) = q.epicenter;
-    // Odak derinliğine en yakın levha; ortamdan bağımsız (levha içinde odağın
-    // levhanın üstünde kaldığını da göstermek için).
+    // The slab nearest the hypocentre depth, regardless of the setting (for
+    // intraslab, also to show that the hypocentre is above the slab).
     let Some(hit) = slab.locate(lon, lat, q.depth_km, Setting::Interface) else {
-        // Uyarı (gri not değil): levhasız yerde arayüz / levha içi depremi
-        // olası değil. Engellenmez: Slab2 her zonu kapsamaz (ör. Kıbrıs,
-        // Cebelitarık yayları).
+        // A warning (not a grey note): an interface / intraslab earthquake is
+        // unlikely where there is no slab. Not blocked: Slab2 does not cover
+        // every zone (e.g. the Cyprus and Gibraltar arcs).
         ui.label(
             RichText::new(format!("⚠ {}", lang.t("slab-none")))
                 .small()
@@ -259,7 +265,7 @@ pub fn ui(
     let t = |k| lang.t(k);
     let mut action = Action::None;
 
-    // Hazır senaryolar (Bölüm 14 doğrulama depremleri).
+    // Built-in scenarios (the validation earthquakes of Section 14).
     if !presets.is_empty() {
         let selected = draft
             .preset
@@ -269,8 +275,9 @@ pub fn ui(
         let mut chosen = None;
         ui.horizontal(|ui| {
             let label_id = ui.label(t("scenario")).id;
-            // Uzun senaryo adı kutuyu (ve sağa yaslı paneli) genişletmesin:
-            // sığmayan seçili metin "…" ile kısaltılır; tam ad listede.
+            // A long scenario name must not widen the box (and the
+            // right-aligned panel): selected text that does not fit is
+            // shortened with "…"; the full name is in the list.
             egui::ComboBox::from_id_salt("scenario")
                 .selected_text(label)
                 .width(ui.available_width())
@@ -287,7 +294,8 @@ pub fn ui(
                 .labelled_by(label_id);
         });
         if let Some(p) = chosen {
-            // Model ağırlıkları senaryonun değil kullanıcının seçimi: korunur.
+            // The model weights are the user's choice, not the scenario's:
+            // kept.
             draft.quake = Quake {
                 gmm_weights: draft.quake.gmm_weights,
                 ..p.quake
@@ -330,8 +338,9 @@ pub fn ui(
             ui.end_row();
 
             let l = ui.label(t("mw")).id;
-            // Kutunun aralığı geçerlilikten geniş: aralık dışı değer
-            // girilebilir ama açıkça uyarılır ve engellenir.
+            // The range of the box is wider than the validity range: an
+            // out-of-range value can be entered but is explicitly warned about
+            // and blocked.
             ui.add(number(lang, &mut q.mw, 3.0..=9.9, 1, 0.02))
                 .labelled_by(l);
             ui.end_row();
@@ -343,7 +352,8 @@ pub fn ui(
             let l = ui.label(t("setting")).id;
             egui::ComboBox::from_id_salt("setting")
                 .selected_text(t(setting_key(q.setting)))
-                // Dar panelde hücreye sığsın (bkz. `panel_icerigi_tasmaz`).
+                // Fit into the cell in a narrow panel (see
+                // `panel_content_fits`).
                 .width(ui.available_width())
                 .wrap_mode(egui::TextWrapMode::Truncate)
                 .show_ui(ui, |ui| {
@@ -363,7 +373,8 @@ pub fn ui(
             let mut fault = q.fault;
             egui::ComboBox::from_id_salt("fault")
                 .selected_text(t(fault_key(fault)))
-                // Dar panelde hücreye sığsın (bkz. `panel_icerigi_tasmaz`).
+                // Fit into the cell in a narrow panel (see
+                // `panel_content_fits`).
                 .width(ui.available_width())
                 .wrap_mode(egui::TextWrapMode::Truncate)
                 .show_ui(ui, |ui| {
@@ -402,8 +413,9 @@ pub fn ui(
                 .num_columns(2)
                 .spacing([10.0, 8.0])
                 .show(ui, |ui| {
-                    // Fay izi varsa doğrultu her parçanın yönüdür: alan
-                    // kullanılmaz, devre dışı gösterilir.
+                    // If there is a fault trace the strike is the direction of
+                    // each segment: the field is not used and is shown
+                    // disabled.
                     let l = ui.label(t("strike")).id;
                     let r = ui
                         .add_enabled(
@@ -420,8 +432,9 @@ pub fn ui(
                         .labelled_by(l);
                     ui.end_row();
                     let l = ui.label(t("rake")).id;
-                    // Hesap fay tipini kullanır; açı değişince tip ona uyar
-                    // (CY14 tanımı), eğim olduğu gibi kalır.
+                    // The computation uses the fault type; when the angle
+                    // changes the type follows it (CY14 definition), the dip
+                    // stays as it is.
                     if ui
                         .add(number(lang, &mut q.rake, -180.0..=180.0, 0, 1.0))
                         .labelled_by(l)
@@ -443,7 +456,7 @@ pub fn ui(
                     ))
                     .small(),
                 );
-                // Parça tablosu: uzunluk, doğrultu; isteğe bağlı ayrı eğim.
+                // Segment table: length, strike; optional separate dip.
                 egui::CollapsingHeader::new(lang.t_args(
                     "trace-segments",
                     &[("n", lang.num(tr.segments() as f64, 0))],
@@ -452,8 +465,8 @@ pub fn ui(
                 .default_open(false)
                 .show(ui, |ui| {
                     let mut edited = tr;
-                    // İki sütun: "n. uzunluk · doğrultu" ve ayrı eğim (dar
-                    // panelde sığsın, `panel_icerigi_tasmaz`).
+                    // Two columns: "n. length · strike" and the separate dip
+                    // (to fit in a narrow panel, `panel_content_fits`).
                     egui::Grid::new("trace-seg-grid")
                         .num_columns(2)
                         .spacing([8.0, 4.0])
@@ -496,7 +509,8 @@ pub fn ui(
                     q.trace = None;
                 }
             }
-            // Haritada fay izi çizme (Bölüm 6: konum haritadan).
+            // Drawing the fault trace on the map (Section 6: position from the
+            // map).
             match &mut draft.drawing {
                 Some(pts) => {
                     ui.label(
@@ -543,22 +557,23 @@ pub fn ui(
     egui::CollapsingHeader::new(t("advanced"))
         .default_open(false)
         .show(ui, |ui| {
-            // Etiket üstte, kaydırıcı altında: dar panelde de sığar (uzun
-            // etiket + kaydırıcı aynı satırda paneli taşırıyordu; bkz.
-            // `panel_icerigi_tasmaz`, 2026-11-24).
+            // Label on top, slider below: fits in a narrow panel too (a long
+            // label + slider on the same row overflowed the panel; see
+            // `panel_content_fits`, 2026-11-24).
             let slider = |ui: &mut egui::Ui, key: &str, value: &mut f64| {
                 let l = ui.label(lang.t(key)).id;
-                // Değer kutusu ve aralık ~65 px.
+                // Value box and spacing ~65 px.
                 ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(40.0);
                 let mut pct = *value * 100.0;
                 if ui
                     .add(
                         egui::Slider::new(&mut pct, 0.0..=100.0)
                             .integer()
-                            // Yalnızca kullanıcı oynatınca yuvarla: varsayılan
-                            // (Always) mevcut değeri her karede tam sayıya
-                            // yazıp "değişti" sayıyordu; hazır senaryo
-                            // (ör. %44,9) "Özel"e düşüyordu (2026-11-23).
+                            // Round only when the user moves it: the default
+                            // (Always) wrote the current value as an integer in
+                            // every frame and counted as "changed"; a built-in
+                            // scenario (e.g. 44.9%) dropped to "Custom"
+                            // (2026-11-23).
                             .clamping(egui::SliderClamping::Edits)
                             .suffix(" %"),
                     )
@@ -569,13 +584,14 @@ pub fn ui(
                 }
                 ui.add_space(4.0);
             };
-            // Fay izinde hiposantrın iz boyunca konumu merkez üssünden gelir.
+            // With a fault trace the hypocentre's position along the trace
+            // comes from the epicentre.
             ui.add_enabled_ui(q.trace.is_none(), |ui| {
                 slider(ui, "hypo-along", &mut q.hypo_along);
             });
             slider(ui, "hypo-down", &mut q.hypo_down);
-            // Kırılma boyutu: otomatik (WC94 / TMG17) ya da elle. Elle'ye
-            // geçince o anki otomatik değerlerle başlar.
+            // Rupture size: automatic (WC94 / TMG17) or manual. Switching to
+            // manual starts from the current automatic values.
             let mut manual = q.rupture_km.is_some();
             if ui.checkbox(&mut manual, t("rupture-manual")).changed() {
                 q.rupture_km = manual.then(|| {
@@ -586,8 +602,9 @@ pub fn ui(
                     [auto.length.round(), auto.width.round()]
                 });
             }
-            // Fay izi varsa uzunluk kutusu izin gerçek uzunluğunu gösterir
-            // (saklı tek düzlem uzunluğu kullanılmıyor, kafa karıştırmasın).
+            // With a fault trace the length box shows the actual length of the
+            // trace (the stored single-plane length is not used and must not
+            // confuse).
             let trace_len = q.trace.map(|_| {
                 seismira_core::rupture::Rupture::from_quake(q)
                     .length
@@ -600,8 +617,8 @@ pub fn ui(
                     .show(ui, |ui| {
                         let (max_l, max_w) = seismira_core::quake::limits::RUPTURE_MAX_KM;
                         let id = ui.label(t("rupture-length")).id;
-                        // Fay izinde uzunluk izden gelir: kutu izin uzunluğunu
-                        // gösterir, düzenlenemez.
+                        // With a fault trace the length comes from the trace:
+                        // the box shows it and cannot be edited.
                         match trace_len {
                             Some(mut tl) => ui.add_enabled(
                                 false,
@@ -681,7 +698,7 @@ pub fn ui(
     action
 }
 
-/// Model ağırlıkları için çeviri anahtarı.
+/// Translation key for the model weights.
 fn gmm_key(m: Model) -> &'static str {
     match m {
         Model::Ask14 => "gmm-ask14",
@@ -692,7 +709,8 @@ fn gmm_key(m: Model) -> &'static str {
     }
 }
 
-/// Ağırlıklı modellerin listesi, payıyla: "ASK14 %25, …" (rapor için).
+/// List of the weighted models with their share: "ASK14 25%, …" (for the
+/// report).
 pub fn gmm_weights_text(lang: Lang, w: &Weights) -> String {
     MODELS
         .iter()
@@ -710,9 +728,10 @@ pub fn gmm_weights_text(lang: Lang, w: &Weights) -> String {
         .join(", ")
 }
 
-/// Sığ kabuk yer hareketi modeli ağırlıkları (mantık ağacı). Varsayılan:
-/// dört NGA-West2 eşit, ASB14 kapalı (CLAUDE.md Bölüm 7). Tüm ağırlıklar
-/// sıfıra çekilemez: son açık model kapatılırsa değişiklik geri alınır.
+/// Weights of the shallow crustal ground motion models (logic tree). Default:
+/// the four NGA-West2 models equal, ASB14 off (CLAUDE.md Section 7). Not all
+/// weights can be set to zero: if the last active model is switched off, the
+/// change is undone.
 fn gmm_section(ui: &mut egui::Ui, lang: Lang, q: &mut Quake) {
     let t = |k: &str| lang.t(k);
     egui::CollapsingHeader::new(t("gmm-models"))
@@ -762,8 +781,9 @@ mod preset_tests {
     use super::*;
     use egui_kittest::kittest::Queryable;
 
-    /// Hazır senaryo seçildikten sonraki karelerde hiçbir widget depremi
-    /// kendiliğinden değiştirmemeli (aksi hâlde seçim "Özel"e düşer).
+    /// In the frames after a built-in scenario is selected, no widget may
+    /// change the earthquake by itself (otherwise the selection drops to
+    /// "Custom").
     #[test]
     fn senaryo_secimi_kareler_boyunca_korunur() {
         let path = std::path::Path::new(concat!(
@@ -800,8 +820,9 @@ mod preset_tests {
         }
     }
 
-    /// Çizimi bitirme: en az 2 nokta iz olur; merkez üssü yoksa izin
-    /// uzunluk boyunca ortasına konur; tek noktayla bir şey olmaz.
+    /// Finishing the drawing: at least 2 points become a trace; without an
+    /// epicentre it is placed in the middle of the trace along its length;
+    /// nothing happens with a single point.
     #[test]
     fn cizim_bitirme() {
         let mut d = Draft {
@@ -816,21 +837,23 @@ mod preset_tests {
         assert!(d.finish_drawing());
         assert_eq!(d.quake.trace.unwrap().segments(), 2);
         assert!(d.has_epicenter && d.preset.is_none());
-        // Toplam ~385 km; orta nokta ikinci parçada, b'den ~107 km kuzeyde.
+        // Total ~385 km; the midpoint is on the second segment, ~107 km north
+        // of b.
         let (km_b, _) = seismira_core::geo::distance_azimuth(b, d.quake.epicenter);
         let (l1, _) = seismira_core::geo::distance_azimuth(a, b);
         assert!((km_b - (l1 + 300.0) / 2.0 + l1).abs() < 1.0, "{km_b}");
-        // Merkez üssü varsa yerinde kalır.
+        // If there is an epicentre it stays in place.
         let e = d.quake.epicenter;
         d.drawing = Some(vec![a, b]);
         assert!(d.finish_drawing());
         assert_eq!(d.quake.epicenter, e);
     }
 
-    /// Panel içeriği panelin genişliğini aşmamalı (2026-11-24 hatası: uzun
-    /// senaryo adı açılır kutuyu genişletiyor, sağa yaslı panel sola büyüyüp
-    /// soldan kırpılıyordu: "Deprem ayarları" → "arları"). Her senaryo, iki
-    /// dil, en dar panel genişliği (260 px, `size_range`) ve varsayılan 300.
+    /// The panel content must not exceed the panel width (bug of 2026-11-24: a
+    /// long scenario name widened the drop-down, the right-aligned panel grew
+    /// to the left and was clipped on the left: "Deprem ayarları" → "arları").
+    /// Every scenario, two languages, the narrowest panel width (260 px,
+    /// `size_range`) and the default 300.
     #[test]
     fn panel_icerigi_tasmaz() {
         let path = std::path::Path::new(concat!(
@@ -845,7 +868,8 @@ mod preset_tests {
                         quake: p.quake,
                         has_epicenter: true,
                         preset: Some(p.id.clone()),
-                        // Bir senaryoda çizim modu da (uzun yönerge metni).
+                        // In one scenario also the drawing mode (long
+                        // instruction text).
                         drawing: (p.id == "kumamoto2016")
                             .then(|| vec![(130.7, 32.7), (130.9, 32.8)]),
                     };
@@ -867,15 +891,16 @@ mod preset_tests {
                             (draft, 0.0f32),
                         );
                     h.run();
-                    // "İleri seviye" açıkken de (kaydırıcılar, elle boyut).
+                    // Also with "Advanced" open (sliders, manual size).
                     h.get_by_label(&lang.t("advanced")).click();
                     h.run();
-                    // Sığ kabukta "Yer hareketi modelleri" açıkken de.
+                    // In shallow crust also with "Ground motion models" open.
                     if p.quake.setting == seismira_core::quake::Setting::ShallowCrust {
                         h.get_by_label(&lang.t("gmm-models")).click();
                         h.run();
                     }
-                    // Fay izli senaryoda parça tablosu açıkken de.
+                    // In a scenario with a fault trace also with the segment
+                    // table open.
                     if let Some(tr) = p.quake.trace {
                         let n = lang.num(tr.segments() as f64, 0);
                         h.get_by_label(&lang.t_args("trace-segments", &[("n", n)]))
@@ -893,8 +918,8 @@ mod preset_tests {
         }
     }
 
-    /// Gerçek tıklama: liste açılır, senaryo seçilir, birkaç kare sonra
-    /// seçim ve değerler korunur.
+    /// A real click: the list opens, a scenario is selected, and after a few
+    /// frames the selection and the values are kept.
     #[test]
     fn senaryo_tiklamayla_secilir() {
         let path = std::path::Path::new(concat!(

@@ -1,14 +1,15 @@
-//! Yazı tipi zinciri.
+//! Font chain.
 //!
-//! - Yalnızca uygulamayla gelen Noto yazı tipleri kullanılır; sistem yazı
-//!   tipleri KULLANILMAZ (üç platformda birebir aynı görünüm, CLAUDE.md
-//!   Bölüm 3).
-//! - Noto Sans (Latin, Kiril, Yunan) programa gömülüdür; uygulama her
-//!   durumda metin çizebilir.
-//! - Diğer yazı sistemlerinin yazı tipleri `assets/fonts/` altından,
-//!   o yazıdan ilk karakter ekrana geldiğinde yüklenir (egui `FontProvider`).
-//! - CJK sırası arayüz diline göre belirlenir: aynı Han karakteri Japonca,
-//!   Çince ve Korece'de farklı glifle çizilir (Bölüm 3.1).
+//! - Only the Noto fonts shipped with the application are used; system fonts
+//!   are NOT used (identical appearance on the three platforms, CLAUDE.md
+//!   Section 3).
+//! - Noto Sans (Latin, Cyrillic, Greek) is embedded in the program; the
+//!   application can draw text in any case.
+//! - The fonts of other scripts are loaded from `assets/fonts/` when the first
+//!   character of that script appears on screen (egui `FontProvider`).
+//! - The CJK order depends on the interface language: the same Han character is
+//!   drawn with a different glyph in Japanese, Chinese and Korean (Section
+//!   3.1).
 
 use eframe::egui::{
     self, FallbackRequest, FontData, FontDefinitions, FontFamily, FontInsert, FontPriority,
@@ -27,9 +28,9 @@ static NOTO_SANS: &[u8] = include_bytes!(concat!(
     "/../../assets/fonts/NotoSans-Regular.ttf"
 ));
 
-/// CJK dışındaki yazı tipleri, yedek sırasıyla. Yazı sistemleri birbiriyle
-/// çakışmadığı için sıraları önemsizdir; sembol ve matematik yazı tipleri
-/// sonda durur ki bir yazı sisteminin kendi glifi öncelikli olsun.
+/// Fonts other than CJK, in fallback order. The scripts do not overlap, so
+/// their order does not matter; the symbol and maths fonts are last so that a
+/// script's own glyph takes precedence.
 const SCRIPT_FONTS: &[&str] = &[
     "NotoSansArabic-Regular.ttf",
     "NotoSansHebrew-Regular.ttf",
@@ -60,11 +61,12 @@ const SCRIPT_FONTS: &[&str] = &[
     "NotoSansMath-Regular.ttf",
 ];
 
-/// CJK yazı tiplerinin arayüz diline göre sırası.
+/// Order of the CJK fonts by interface language.
 fn cjk_order(lang: Lang) -> [&'static str; 4] {
-    // Japonca, Çince ve Korece arayüz dilleri eklendiğinde her biri kendi
-    // bölge yazı tipini başa alacak. Şimdilik (TR/EN) Japonca biçimler
-    // varsayılandır: JMA Shindo ölçeği ve Japonya senaryoları öne çıkıyor.
+    // When Japanese, Chinese and Korean are added as interface languages, each
+    // will put its own regional font first. For now (TR/EN) the Japanese forms
+    // are the default: the JMA Shindo scale and the Japanese scenarios are
+    // prominent.
     match lang {
         Lang::Tr | Lang::En => [
             "cjk/NotoSansJP-Regular.otf",
@@ -75,7 +77,8 @@ fn cjk_order(lang: Lang) -> [&'static str; 4] {
     }
 }
 
-/// Yazı tiplerini kurar. Dil değişince yeniden çağrılır (CJK sırası için).
+/// Installs the fonts. Called again when the language changes (for the CJK
+/// order).
 pub fn install(ctx: &egui::Context, assets: &Path, lang: Lang) {
     let mut defs = FontDefinitions::empty();
     defs.font_data.insert(
@@ -92,11 +95,12 @@ pub fn install(ctx: &egui::Context, assets: &Path, lang: Lang) {
     ))]);
 }
 
-/// `assets/fonts/` içinden ihtiyaç anında yazı tipi bulan sağlayıcı.
+/// Provider that finds fonts in `assets/fonts/` on demand.
 struct BundledFonts {
     dir: PathBuf,
     order: Vec<&'static str>,
-    /// Okunmuş dosyalar; okunamayanlar `None` olarak hatırlanır.
+    /// Files that have been read; those that could not be read are remembered
+    /// as `None`.
     cache: Mutex<HashMap<&'static str, Option<Arc<Vec<u8>>>>>,
 }
 
@@ -189,7 +193,7 @@ mod tests {
         assert_eq!(find('क'), Some("NotoSansDevanagari-Regular.ttf"));
         assert_eq!(find('ก'), Some("NotoSansThai-Regular.ttf"));
         assert_eq!(find('ა'), Some("NotoSansGeorgian-Regular.ttf"));
-        // Gömülü Noto Sans, Latin/Kiril/Yunan'ı kapsar.
+        // The embedded Noto Sans covers Latin/Cyrillic/Greek.
         let noto = FontRef::from_index(NOTO_SANS, 0).unwrap();
         for ch in ['İ', 'ş', 'ğ', 'Ж', 'Σ'] {
             assert!(noto.charmap().map(ch).is_some(), "{ch}");

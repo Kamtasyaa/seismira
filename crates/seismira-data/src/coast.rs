@@ -1,12 +1,12 @@
-//! `seismira-data coast`: OSM kara çokgenlerinden (osmdata.openstreetmap.de
-//! `land-polygons-split-4326`, ODbL) karolanmış yüksek çözünürlüklü kara
-//! dosyası (`.scoast`, biçim: [`seismira_core::coast`]).
+//! `seismira-data coast`: tiled high-resolution land file (`.scoast`, format:
+//! [`seismira_core::coast`]) from the OSM land polygons
+//! (osmdata.openstreetmap.de `land-polygons-split-4326`, ODbL).
 //!
-//! Her düzeyde çokgenler Web Mercator birim karesine izdüşürülür, düzeyin
-//! toleransıyla sadeleştirilir (Douglas–Peucker, halka başına), karolara
-//! kırpılır (Sutherland–Hodgman, eksene paralel dikdörtgen) ve karo içi u16
-//! koordinata kuantalanır. Tümüyle kara kalan karolar yalnızca dizinde
-//! işaretlenir.
+//! At each level the polygons are projected to the Web Mercator unit square,
+//! simplified with the tolerance of the level (Douglas–Peucker, per ring),
+//! clipped to the tiles (Sutherland–Hodgman, axis-parallel rectangle) and
+//! quantized to u16 coordinates within the tile. Tiles that are entirely land
+//! are only marked in the index.
 
 use anyhow::{Context, Result};
 use rayon::prelude::*;
@@ -16,25 +16,25 @@ use shapefile::{Polygon, PolygonRing, ShapeReader};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// Düzeyler: karo düzeyi z ve sadeleştirme toleransı (birim kare; ekvatorda
-/// 1 birim = 40 075 km). Tolerans, düzeyin çizildiği en yakın ölçekte
-/// yarım noktanın altında kalacak şekilde seçilir (eşikler:
+/// Levels: tile level z and simplification tolerance (unit square; at the
+/// equator 1 unit = 40,075 km). The tolerance is chosen to stay below half a
+/// point at the closest scale at which the level is drawn (thresholds:
 /// seismira-app map/coast.rs).
 pub const LEVELS: [(u32, f64); 3] = [
-    // ~400 m: ölçek 30 000 – 150 000 point
+    // ~400 m: scale 30,000 – 150,000 points
     (6, 1.0e-5),
     // ~60 m
     (8, 1.5e-6),
-    // ~8 m: en yakın ölçek 2 097 152 point (1 point ≈ 19 m)
+    // ~8 m: closest scale 2,097,152 points (1 point ≈ 19 m)
     (10, 2.0e-7),
 ];
 
-/// Bir seferde okunan şekil sayısı (bellek sınırlı kalsın).
+/// Number of shapes read at a time (to keep memory bounded).
 const CHUNK: usize = 20_000;
 
 type Pt = [f64; 2];
 
-/// Bir düzeyde bir karoya düşen parça.
+/// A piece that falls in a tile at a level.
 enum Piece {
     Full,
     Poly(QPolygon),
@@ -126,7 +126,7 @@ pub fn run(shp: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Bir şeklin tüm düzeylerdeki karo parçaları.
+/// Tile pieces of a shape at all levels.
 fn shape_pieces(shape: &Polygon) -> Vec<(usize, u32, Piece)> {
     let mut out = Vec::new();
     for group in group_rings(shape) {
@@ -135,7 +135,8 @@ fn shape_pieces(shape: &Polygon) -> Vec<(usize, u32, Piece)> {
                 .iter()
                 .map(|r| simplify_ring(r, tol))
                 .enumerate()
-                // Dış halka yok olursa (tolerans altı küçük ada) çokgen atılır.
+                // If the outer ring disappears (small island below the
+                // tolerance) the polygon is dropped.
                 .take_while(|(i, r)| *i > 0 || r.len() >= 3)
                 .map(|(_, r)| r)
                 .filter(|r| r.len() >= 3)
@@ -149,8 +150,8 @@ fn shape_pieces(shape: &Polygon) -> Vec<(usize, u32, Piece)> {
     out
 }
 
-/// Halkaları çokgenlere ayırır (dış halka + içindeki delikler), birim
-/// kareye izdüşürülmüş ve kapanış köşesi atılmış olarak.
+/// Splits the rings into polygons (outer ring + the holes inside it), projected
+/// to the unit square and with the closing vertex dropped.
 fn group_rings(shape: &Polygon) -> Vec<Vec<Vec<Pt>>> {
     let mut groups: Vec<Vec<Vec<Pt>>> = Vec::new();
     let mut holes = Vec::new();
@@ -195,7 +196,7 @@ fn point_in_ring(ring: &[Pt], p: Pt) -> bool {
     inside
 }
 
-/// Noktanın [a, b] doğru parçasına uzaklığının karesi.
+/// Squared distance of a point to the segment [a, b].
 fn seg_dist2(p: Pt, a: Pt, b: Pt) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len2 = dx * dx + dy * dy;
@@ -208,7 +209,7 @@ fn seg_dist2(p: Pt, a: Pt, b: Pt) -> f64 {
     ex * ex + ey * ey
 }
 
-/// Douglas–Peucker (Douglas & Peucker 1973), açık yol; uçlar korunur.
+/// Douglas–Peucker (Douglas & Peucker 1973), open path; the ends are kept.
 fn dp_keep(pts: &[Pt], tol2: f64, keep: &mut [bool]) {
     let mut stack = vec![(0, pts.len() - 1)];
     while let Some((s, e)) = stack.pop() {
@@ -231,8 +232,9 @@ fn dp_keep(pts: &[Pt], tol2: f64, keep: &mut [bool]) {
     }
 }
 
-/// Kapalı halkayı sadeleştirir: ilk köşe ve ona en uzak köşe çapa alınır,
-/// iki yarı ayrı ayrı sadeleştirilir. 3 köşeden azı kalırsa boş döner.
+/// Simplifies a closed ring: the first vertex and the one farthest from it are
+/// taken as anchors and the two halves are simplified separately. Returns empty
+/// if fewer than 3 vertices remain.
 fn simplify_ring(ring: &[Pt], tol: f64) -> Vec<Pt> {
     if ring.len() < 3 {
         return Vec::new();
@@ -261,8 +263,8 @@ fn simplify_ring(ring: &[Pt], tol: f64) -> Vec<Pt> {
     if out.len() < 3 { Vec::new() } else { out }
 }
 
-/// Halkayı eksene paralel bir yarı düzleme göre kırpar (Sutherland–Hodgman
-/// adımı). `axis` 0: x, 1: y; `keep_greater`: sınırın büyük tarafı kalır.
+/// Clips the ring to an axis-parallel half-plane (one Sutherland–Hodgman step).
+/// `axis` 0: x, 1: y; `keep_greater`: the greater side of the boundary is kept.
 fn clip_edge(ring: &[Pt], axis: usize, bound: f64, keep_greater: bool) -> Vec<Pt> {
     let inside = |p: &Pt| {
         if keep_greater {
@@ -301,8 +303,8 @@ fn clip_rect(ring: &[Pt], r: [f64; 4]) -> Vec<Pt> {
     clip_edge(&a, 1, r[3], false)
 }
 
-/// Birim karedeki halkayı karo içi u16 koordinata çevirir; ardışık aynı
-/// köşeleri atar. Alanı sıfırsa boş döner.
+/// Converts a ring in the unit square to u16 coordinates within the tile; drops
+/// consecutive identical vertices. Returns empty if its area is zero.
 fn quantize(ring: &[Pt], x0: f64, y0: f64, n: f64) -> QRing {
     let q = |v: f64, o: f64| {
         ((v - o) * n * f64::from(QMAX))
@@ -325,7 +327,7 @@ fn quantize(ring: &[Pt], x0: f64, y0: f64, n: f64) -> QRing {
     out
 }
 
-/// İki kat işaretli alan (karo içi birim²).
+/// Twice the signed area (tile units²).
 fn area2(ring: &[[u16; 2]]) -> i64 {
     let mut s = 0i64;
     let mut j = ring.len() - 1;
@@ -337,7 +339,7 @@ fn area2(ring: &[[u16; 2]]) -> i64 {
     s
 }
 
-/// Çokgeni (ilk halka dış) z düzeyinin karolarına kırpar.
+/// Clips the polygon (the first ring is the outer one) to the tiles of level z.
 fn clip_to_tiles(rings: &[Vec<Pt>], z: u32, mut emit: impl FnMut(u32, Piece)) {
     let n = f64::from(1u32 << z);
     let nmax = (1u32 << z) - 1;
@@ -385,7 +387,7 @@ mod tests {
 
     #[test]
     fn duz_cizgideki_koseler_atilir() {
-        // Kare, kenarlarında ara noktalarla: köşeler kalır.
+        // Square with intermediate points on its sides: the corners remain.
         let ring = vec![
             [0.0, 0.0],
             [0.5, 0.0],
@@ -401,14 +403,14 @@ mod tests {
         for c in [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]] {
             assert!(s.contains(&c), "{c:?} yok: {s:?}");
         }
-        // Toleranstan küçük ada yok olur.
+        // An island smaller than the tolerance disappears.
         assert!(simplify_ring(&[[0.0, 0.0], [1e-9, 0.0], [0.0, 1e-9]], 1e-6).is_empty());
     }
 
     #[test]
     fn karo_kirpma() {
-        // z=1 (2×2 karo): sol üst karonun tamamını ve sağ üstün yarısını
-        // kaplayan dikdörtgen.
+        // z=1 (2×2 tiles): a rectangle covering the whole upper left tile and
+        // half of the upper right one.
         let ring = vec![[0.0, 0.0], [0.75, 0.0], [0.75, 0.5], [0.0, 0.5]];
         let mut got = Vec::new();
         clip_to_tiles(&[ring], 1, |k, p| got.push((k, p)));
@@ -418,7 +420,8 @@ mod tests {
             panic!("karışık karo bekleniyordu")
         };
         assert_eq!(*k, 1);
-        // Yarı karo (area2 iki kat alan); kenar 32 767,5'ten yuvarlanır.
+        // Half a tile (area2 is twice the area); the edge is rounded from
+        // 32,767.5.
         let half = i64::from(QMAX) * i64::from(QMAX);
         assert!((area2(&p[0]).abs() - half).abs() <= 2 * i64::from(QMAX));
     }

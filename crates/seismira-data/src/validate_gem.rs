@@ -1,30 +1,33 @@
-//! `validate-gem` komutu: GEM zafiyet modelinin bölge (Adm1) ortalama kayıp
-//! oranını gözlemle karşılaştırır (Faz 9, CLAUDE.md Bölüm 14).
+//! `validate-gem` command: compares the mean loss ratio per region (Adm1) of
+//! the GEM vulnerability model with observations (Phase 9, CLAUDE.md Section
+//! 14).
 //!
-//! Zincir uygulamayla aynı: bizim fay geometrimiz, Vs30 haritası, bölge
-//! rasterı, `damage::loss_regions` (adım = ince adımın iki katı), Slab2 (levha
-//! içi deprem için Parker bölgesi). Bir dizideki depremler ayrı hesaplanıp
-//! kayıp oranları bağımsızlık varsayımıyla birleştirilir:
-//! r = 1 − (1 − r₁)(1 − r₂) (validate-damage ile aynı; hasar birikimi yok).
+//! The chain is the same as in the application: our fault geometry, the Vs30
+//! map, the region raster, `damage::loss_regions` (step = twice the fine step),
+//! Slab2 (Parker region for an intraslab earthquake). The earthquakes of a
+//! sequence are computed separately and the loss ratios are combined assuming
+//! independence: r = 1 − (1 − r₁)(1 − r₂) (as in validate-damage; no damage
+//! accumulation).
 //!
-//! Olay parametreleri: USGS ComCat (merkez üssü, derinlik, Mww düğüm düzlemi;
-//! fay izine uyan düzlem), 2026-11-23 sorgulandı.
+//! Event parameters: USGS ComCat (epicentre, depth, Mww nodal plane; the one
+//! matching the fault trace), queried 2026-11-23.
 //!
-//! Gözlem: Kumamoto (aşağıda) ve Puebla 2017 eyaletleri (CENAPRED 2018,
-//! [`observed_counts`]); Ridgecrest için yalnızca model yazdırılır:
-//! - Kumamoto ili konut hasarı, Kumamoto Valiliği Kriz Yönetimi ve Afet
-//!   Önleme Dairesi, "平成28年熊本地震等に係る被害状況について 第253報"
-//!   (2017-08-10): tam yıkık (全壊) 8 648, yarı (半壊) 34 186, kısmi
-//!   (一部破損) 153 557 bina (棟). Not: bazı belediyeler hasar belgesi
-//!   başvurusu sayar; apartmanlar çift sayılmış olabilir.
-//! - Sınıf → kayıp oranı aralığı: Kabine Ofisi hasar tespit yönergesi
-//!   (平成13年 府政防第518号; 2021 baskısı r303shishin_1.pdf): 全壊 ≥ %50,
-//!   半壊 %20–50, 2016'da 一部破損 < %20 (準半壊 ayrımı 2020'de geldi).
-//!   Alt sınır: 0,5·全壊 + 0,2·半壊; üst sınır: 1·全壊 + 0,5·半壊 + 0,2·一部.
-//! - Payda: GEM konut (RES) bina sayısı, JP-43 (Adm1 özeti; 563 634).
+//! Observations: Kumamoto (below) and the states of Puebla 2017 (CENAPRED 2018,
+//! [`observed_counts`]); for Ridgecrest only the model is printed:
+//! - Damage to housing in Kumamoto prefecture, Kumamoto Prefecture Crisis
+//!   Management and Disaster Prevention Division, "平成28年熊本地震等に係る被害状況について 第253報"
+//!   (2017-08-10): totally destroyed (全壊) 8,648, half (半壊) 34,186, partial
+//!   (一部破損) 153,557 buildings (棟). Note: some municipalities count applications
+//!   for damage certificates; apartment buildings may have been counted twice.
+//! - Class → loss ratio range: Cabinet Office damage assessment guideline
+//!   (平成13年 府政防第518号; 2021 edition r303shishin_1.pdf): 全壊 ≥ 50%, 半壊 20–50%, in
+//!   2016 一部破損 < 20% (the 準半壊 distinction came in 2020). Lower limit: 0.5·全壊 +
+//!   0.2·半壊; upper limit: 1·全壊 + 0.5·半壊 + 0.2·一部.
+//! - Denominator: number of GEM residential (RES) buildings, JP-43 (Adm1
+//!   summary; 563,634).
 //!
-//! Karşılaştırma kaba: gözlem konut SAYISI oranı, model tüm kullanımların
-//! DEĞER ağırlıklı oranı.
+//! The comparison is rough: the observation is a ratio of the NUMBER of
+//! dwellings, the model a VALUE-weighted ratio over all occupancies.
 
 use anyhow::{Context, Result};
 use seismira_core::damage::{self, VulnCurves};
@@ -65,7 +68,7 @@ fn quake(
 struct Sequence {
     name: &'static str,
     events: Vec<(&'static str, Quake)>,
-    /// Yazdırılacak bölgeler (ISO 3166-2, Natural Earth kodu).
+    /// Regions to print (ISO 3166-2, Natural Earth code).
     regions: &'static [&'static str],
 }
 
@@ -115,42 +118,44 @@ fn sequences() -> Vec<Sequence> {
     ]
 }
 
-/// Gözlenen hasar sayıları: (tam, kısmi, hafif, payda). Sınıf → kayıp oranı
-/// aralığı Kumamoto'daki Japon tespit eşiklerinden (tam ≥ %50, kısmi
-/// %20–50, hafif < %20): alt = 0,5·tam + 0,2·kısmi, üst = tam + 0,5·kısmi +
-/// 0,2·hafif. Meksika'da sınıfların yüzde tanımı yok; VARSAYIM aynı bantlar
-/// (FONDEN destek tutarları kısmi / tam = 28 000 / 120 000 ≈ 0,23 ile
-/// uyumlu; CENAPRED 2018, metin).
+/// Observed damage counts: (total, partial, minor, denominator). The class →
+/// loss ratio range comes from the Japanese assessment thresholds as for
+/// Kumamoto (total ≥ 50%, partial 20–50%, minor < 20%): lower = 0.5·total +
+/// 0.2·partial, upper = total + 0.5·partial + 0.2·minor. In Mexico the classes
+/// have no percentage definition; ASSUMPTION: the same bands (consistent with
+/// the FONDEN support amounts partial / total = 28,000 / 120,000 ≈ 0.23;
+/// CENAPRED 2018, text).
 fn observed_counts(iso: &str) -> Option<(f64, f64, f64, f64)> {
     Some(match iso {
-        // Kumamoto Valiliği 第253報 (2017-08-10): 全壊 / 半壊 / 一部破損 bina;
-        // payda GEM konut BİNA sayısı (JP-43).
+        // Kumamoto Prefecture 第253報 (2017-08-10): 全壊 / 半壊 / 一部破損 buildings; the
+        // denominator is the number of GEM residential BUILDINGS (JP-43).
         "JP-43" => (8_648.0, 34_186.0, 153_557.0, 563_634.0),
-        // CENAPRED (2018), "Impacto socioeconómico de los principales
-        // desastres ocurridos en México 2017", 19 Eylül depremi, konut
-        // (vivienda); payda GEM konut (DWELLINGS).
-        // Morelos: Tablo 3.108 (SEDATU), kısmi 9 697, tam 6 104.
+        // CENAPRED (2018), "Impacto socioeconómico de los principales desastres
+        // ocurridos en México 2017", 19 September earthquake, dwellings
+        // (vivienda); denominator GEM dwellings (DWELLINGS). Morelos: Table
+        // 3.108 (SEDATU), partial 9,697, total 6,104.
         "MX-MOR" => (6_104.0, 9_697.0, 0.0, 824_111.0),
-        // Puebla: Tablo 3.135 (FONDEN), kısmi 22 707, tam 5 638.
+        // Puebla: Table 3.135 (FONDEN), partial 22,707, total 5,638.
         "MX-PUE" => (5_638.0, 22_707.0, 0.0, 2_204_238.0),
-        // Edo. de México: Tablo 3.151 (SEDATU), tam 2 494 + taşınma 208,
-        // kısmi 2 109, hafif 1 249.
+        // Edo. de México: Table 3.151 (SEDATU), total 2,494 + relocation 208,
+        // partial 2,109, minor 1,249.
         "MX-MEX" => (2_702.0, 2_109.0, 1_249.0, 5_525_475.0),
-        // Guerrero (19 Eylül, 19 belediye): 3 928 hasarlı; kısmi 1 443, tam
-        // 2 047, kalan 438 hafif sayıldı (metin).
+        // Guerrero (19 September, 19 municipalities): 3,928 damaged; partial
+        // 1,443, total 2,047, the remaining 438 counted as minor (text).
         "MX-GRO" => (2_047.0, 1_443.0, 438.0, 1_231_314.0),
-        // Tlaxcala: 34 konut, 23 kısmi, 11 hafif (metin).
+        // Tlaxcala: 34 dwellings, 23 partial, 11 minor (text).
         "MX-TLA" => (0.0, 23.0, 11.0, 436_069.0),
-        // Ciudad de México: Tablo 3.71 (Plataforma CDMX, Haziran 2018),
-        // BİNA (inmueble): kırmızı (yıkım) 529 → tam, yeşil (onarılabilir
-        // yapısal) 10 531 → kısmi, sarı (hafif) 3 752. Payda GEM konut BİNA
-        // sayısı (345 336; GEM'in CDMX bina sayısı düşük olabilir).
+        // Ciudad de México: Table 3.71 (Plataforma CDMX, June 2018), BUILDINGS
+        // (inmueble): red (demolition) 529 → total, green (repairable
+        // structural) 10,531 → partial, yellow (minor) 3,752. The denominator
+        // is the number of GEM residential BUILDINGS (345,336; the GEM building
+        // count for CDMX may be low).
         "MX-DIF" => (529.0, 10_531.0, 3_752.0, 345_336.0),
         _ => return None,
     })
 }
 
-/// Gözlenen kayıp oranı aralığı (yukarıdaki kural).
+/// Observed loss ratio range (the rule above).
 fn observed(iso: &str) -> Option<(f64, f64)> {
     let (total, partial, minor, n) = observed_counts(iso)?;
     Some((

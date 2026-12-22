@@ -1,7 +1,7 @@
-//! Uygulama klasörlerinin bulunması.
+//! Finding the application folders.
 //!
-//! Sıra: ortam değişkeni, çalıştırılabilir dosyanın yanındaki klasör,
-//! geliştirme sırasında depo kökündeki klasör.
+//! Order: environment variable, the folder next to the executable, and during
+//! development the folder in the repository root.
 
 use std::path::PathBuf;
 
@@ -20,7 +20,7 @@ fn find(env: &str, name: &str, dev_fallback: &str) -> PathBuf {
     PathBuf::from(dev_fallback)
 }
 
-/// Yazı tipleri gibi uygulamayla gelen dosyalar (`assets/`).
+/// Files shipped with the application such as fonts (`assets/`).
 pub fn assets_dir() -> PathBuf {
     find(
         "SEISMIRA_ASSETS",
@@ -29,7 +29,7 @@ pub fn assets_dir() -> PathBuf {
     )
 }
 
-/// İşlenmiş veri (`data/`): harita dosyaları vb.
+/// Processed data (`data/`): map files etc.
 pub fn data_dir() -> PathBuf {
     find(
         "SEISMIRA_DATA",

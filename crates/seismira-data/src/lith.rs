@@ -1,13 +1,13 @@
-//! GLiM litolojisi (Hartmann & Moosdorf 2012) → `.sras` (tek katman `glim`,
-//! Vs30 ızgarası). Girdi: scripts/gen_glim.py'nin ham u8 çıktısı (0 =
-//! çokgen yok, 1–16 = `jessee2018::GLIM_CLASSES` sırası).
+//! GLiM lithology (Hartmann & Moosdorf 2012) → `.sras` (single layer `glim`,
+//! Vs30 grid). Input: raw u8 output of scripts/gen_glim.py (0 = no polygon,
+//! 1–16 = the order of `jessee2018::GLIM_CLASSES`).
 //!
-//! LİSANS: vektör sürümün lisans metni görülmedi, izin istendi
-//! (docs/veri.md). Çıktı yalnızca yerelde kullanılır; diğer girdilerden
-//! AYRI bir dosyadır.
+//! LICENCE: the licence text of the vector version has not been seen,
+//! permission was requested (docs/veri.md). The output is used only locally; it
+//! is a file SEPARATE from the other inputs.
 //!
-//! Kodlar kategoriktir: kod = sınıf numarası (1–16). Vs30'da okyanus/göl
-//! olan hücreler o kodu alır; karada çokgen yoksa `CODE_NODATA`.
+//! The codes are categorical: code = class number (1–16). Cells that are
+//! ocean/lake in Vs30 take that code; on land without a polygon `CODE_NODATA`.
 
 use crate::ground_inputs::encode_full;
 use crate::vs30::{CODE_LAKE, CODE_NODATA, CODE_OCEAN};

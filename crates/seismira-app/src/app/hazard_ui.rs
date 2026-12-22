@@ -1,16 +1,16 @@
-//! Olasılıksal tehlike haritası katmanı ([`seismira_core::hazard`]): iki
-//! kaynak. ESHM20 (Avrupa + Türkiye; 8 şiddet ölçüsü × 2 olasılık, CC BY 4.0)
-//! ve GEM Küresel Sismik Tehlike Haritası 2023.1 (tüm dünya, yalnız PGA 50
-//! yılda %10; CC BY-NC-SA 4.0, `data/gem/` ayrı klasör, CLAUDE.md Bölüm 12).
-//! Görünüm → "Tehlike haritası" ile katman seçilir. Harita: renk sınıflı
-//! doku (en yakın komşu), şehir kutularının altında, görünen tüm dünya
-//! kopyalarında; sol üstte açıklama; imleç konumunda değer. Spektrum
-//! penceresinde aynı noktanın eş tehlike spektrumu (yalnız ESHM20,
-//! spectrum_ui).
+//! Probabilistic hazard map layer ([`seismira_core::hazard`]): two sources.
+//! ESHM20 (Europe + Türkiye; 8 intensity measures × 2 probabilities, CC BY 4.0)
+//! and the GEM Global Seismic Hazard Map 2023.1 (whole world, only PGA at 10%
+//! in 50 years; CC BY-NC-SA 4.0, separate folder `data/gem/`, CLAUDE.md Section
+//! 12). The layer is selected with View → "Hazard map". Map: a texture with
+//! colour classes (nearest neighbour), below the city boxes, in all visible
+//! copies of the world; legend at the top left; value at the cursor position.
+//! The spectrum window shows the uniform hazard spectrum of the same point
+//! (ESHM20 only, spectrum_ui).
 //!
-//! Çizim: ızgara bir kez dokuya çevrilir (katman değişince yeniden);
-//! Web Mercator'a 1°'lik enlem şeritleriyle yerleştirilir (şerit içinde
-//! doğrusal: 60° enlemde 1°'lik şeritte kayma < 0,02°).
+//! Drawing: the grid is converted to a texture once (again when the layer
+//! changes); it is placed on Web Mercator in latitude strips of 1° (linear
+//! within a strip: at latitude 60° the shift in a 1° strip is < 0.02°).
 
 use super::SeismiraApp;
 use eframe::egui::{self, Color32, Stroke, vec2};
@@ -18,8 +18,8 @@ use seismira_core::hazard::{HazardMap, LayerInfo, SCALE_G};
 
 pub type Hazard = HazardMap<memmap2::Mmap>;
 
-/// Sınıf sınırları (g) ve renkleri (sıralı, açıktan koyuya; renk körü
-/// dostu sarı → kırmızı → mor). İlk sınıf (< 0,02 g) çizilmez.
+/// Class boundaries (g) and colours (sequential, light to dark; colour-blind
+/// friendly yellow → red → purple). The first class (< 0.02 g) is not drawn.
 pub const CLASS_EDGES_G: [f64; 10] = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0, 1.5];
 pub const CLASS_COLORS: [Color32; 10] = [
     Color32::from_rgb(255, 255, 204),
@@ -41,19 +41,19 @@ fn class_color(g: f64) -> Color32 {
     }
 }
 
-/// Tehlike haritası kaynağı.
+/// Source of the hazard map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// ESHM20 (Avrupa + Türkiye), `data/hazard/eshm20.shaz`.
+    /// ESHM20 (Europe + Türkiye), `data/hazard/eshm20.shaz`.
     Eshm20,
-    /// GEM GSHM 2023.1 (küresel), `data/gem/gshm2023.shaz`.
+    /// GEM GSHM 2023.1 (global), `data/gem/gshm2023.shaz`.
     Gem,
 }
 
-/// Seçili katman: kaynak ve dosyadaki sıra.
+/// Selected layer: source and index in the file.
 pub type Selection = (Source, usize);
 
-/// `SEISMIRA_HAZARD` değeri: "3" (ESHM20 katman 3) ya da "gem" / "gem:0".
+/// Value of `SEISMIRA_HAZARD`: "3" (ESHM20 layer 3) or "gem" / "gem:0".
 pub fn parse_selection(v: &str) -> Option<Selection> {
     match v.split_once(':') {
         Some(("gem", i)) => Some((Source::Gem, i.parse().ok()?)),
@@ -64,12 +64,12 @@ pub fn parse_selection(v: &str) -> Option<Selection> {
 
 #[derive(Default)]
 pub(super) struct HazardState {
-    /// Seçili katman; `None`: kapalı.
+    /// Selected layer; `None`: off.
     pub layer: Option<Selection>,
     pub(super) texture: Option<(Selection, egui::TextureHandle)>,
 }
 
-/// "PGA" / "SA(1,0 s)".
+/// "PGA" / "SA(1.0 s)".
 pub(super) fn imt_text(lang: crate::i18n::Lang, l: &LayerInfo) -> String {
     if l.period == 0.0 {
         "PGA".into()
@@ -81,7 +81,7 @@ pub(super) fn imt_text(lang: crate::i18n::Lang, l: &LayerInfo) -> String {
     }
 }
 
-/// "PGA — 50 yılda %10 (475 yıl)".
+/// "PGA — 10% in 50 years (475 years)".
 pub(super) fn layer_text(lang: crate::i18n::Lang, l: &LayerInfo) -> String {
     lang.t_args(
         "hazard-layer",
@@ -94,7 +94,7 @@ pub(super) fn layer_text(lang: crate::i18n::Lang, l: &LayerInfo) -> String {
 }
 
 impl SeismiraApp {
-    /// Kaynağın verisi (yüklenmişse).
+    /// Data of the source (if loaded).
     fn hazard_map(&self, src: Source) -> Option<&Hazard> {
         match src {
             Source::Eshm20 => self.hazard_data.as_deref(),
@@ -102,7 +102,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Seçili katmanın verisi ve bilgisi.
+    /// Data and information of the selected layer.
     fn hazard_selected(&self) -> Option<(Selection, &Hazard, LayerInfo)> {
         let sel = self.hazard.layer?;
         let h = self.hazard_map(sel.0)?;
@@ -110,7 +110,7 @@ impl SeismiraApp {
         Some((sel, h, info))
     }
 
-    /// Görünüm menüsündeki seçim: önce ESHM20 katmanları, sonra GEM.
+    /// Selection in the View menu: first the ESHM20 layers, then GEM.
     pub(super) fn hazard_menu(&mut self, ui: &mut egui::Ui) {
         if self.hazard_data.is_none() && self.hazard_gem.is_none() {
             return;
@@ -135,7 +135,7 @@ impl SeismiraApp {
         });
     }
 
-    /// Haritada katman (şehir kutularının altında).
+    /// The layer on the map (below the city boxes).
     pub(super) fn draw_hazard(&mut self, ui: &egui::Ui, rect: egui::Rect) {
         let Some((sel, h, _)) = self.hazard_selected() else {
             return;
@@ -148,7 +148,7 @@ impl SeismiraApp {
             let (nx, ny) = (g.nx as usize, g.ny as usize);
             let mut img = egui::ColorImage::filled([nx, ny], Color32::TRANSPARENT);
             for y in 0..ny {
-                // Görüntü satırı 0 kuzey; ızgara satırı 0 güney.
+                // Image row 0 is north; grid row 0 is south.
                 let src = (ny - 1 - y) * nx;
                 for x in 0..nx {
                     let c = codes[src + x];
@@ -165,19 +165,20 @@ impl SeismiraApp {
         let Some((_, tex)) = &self.hazard.texture else {
             return;
         };
-        // Düğümler piksel merkezi: kenarlar yarım adım dışarıda.
+        // Nodes are pixel centres: the edges are half a step further out.
         let west = g.west - g.step / 2.0;
         let east = g.west + (f64::from(g.nx) - 0.5) * g.step;
         let south = g.south - g.step / 2.0;
         let north = g.south + (f64::from(g.ny) - 0.5) * g.step;
         let mut mesh = egui::Mesh::with_texture(tex.id());
         let tint = Color32::from_white_alpha(170);
-        // Mercator ±85,05°'de kırpılır: şeritler bu aralıkta (dokunun
-        // kırpılan kuzey/güney ucu çizilmez, kayma yok).
+        // Mercator is clipped at ±85.05°: the strips are within this range (the
+        // clipped north/south end of the texture is not drawn, there is no
+        // shift).
         let max_lat = seismira_core::mercator::MAX_LAT;
         let (top, bottom) = (north.min(max_lat), south.max(-max_lat));
-        // Görünen her dünya kopyasında (küresel GEM katmanı 180°'yi aşar;
-        // ESHM20 de kaydırılmış kopyalarda görünsün).
+        // In each visible copy of the world (the global GEM layer crosses 180°;
+        // ESHM20 should also appear in shifted copies).
         let (first, n) = self.map.world_copies(rect);
         for k in first..first + n as i32 {
             let p = |lon: f64, la: f64| self.map.to_screen_in_copy(rect, (lon, la), k);
@@ -210,7 +211,7 @@ impl SeismiraApp {
         ui.painter_at(rect).add(egui::Shape::mesh(mesh));
     }
 
-    /// Sol üstte açıklama (sınıflar, katman, atıf).
+    /// Legend at the top left (classes, layer, attribution).
     pub(super) fn draw_hazard_legend(&self, ui: &egui::Ui, rect: egui::Rect) {
         let Some(((src, _), _, info)) = self.hazard_selected() else {
             return;
@@ -263,10 +264,11 @@ impl SeismiraApp {
         painter.galley(egui::pos2(top_left.x + 8.0, y), credit, weak);
     }
 
-    /// İmleçteki değer metni (koordinat satırına eklenir).
+    /// Text of the value at the cursor (appended to the coordinate line).
     pub(super) fn hazard_at(&self, lon: f64, lat: f64) -> Option<String> {
         let ((_, layer), h, info) = self.hazard_selected()?;
-        // İmleç boylamı görünüm merkezinin kopyasında: −180…180'e indir.
+        // The cursor longitude is in the copy of the view centre: bring it to
+        // −180…180.
         let lon = (lon + 180.0).rem_euclid(360.0) - 180.0;
         let v = h.value(layer, lon, lat)?;
         Some(format!(
@@ -277,7 +279,8 @@ impl SeismiraApp {
     }
 }
 
-/// Spektrum penceresi için: noktada %10 ve %2 (50 yıl) eş tehlike spektrumları.
+/// For the spectrum window: uniform hazard spectra at the point for 10% and 2%
+/// (50 years).
 pub(super) fn uhs_pair(h: &Hazard, lon: f64, lat: f64) -> Vec<(f64, Vec<(f64, f64)>)> {
     let mut poes: Vec<f64> = h.layers().iter().map(|l| l.annual_poe).collect();
     poes.sort_by(|a, b| b.total_cmp(a));

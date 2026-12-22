@@ -1,14 +1,14 @@
-//! Yüksek çözünürlüklü kara karoları (`data/coast/osm_land.scoast`;
-//! OpenStreetMap kıyı çizgisinden kara çokgenleri, ODbL; biçim
-//! [`seismira_core::coast`]).
+//! High-resolution land tiles (`data/coast/osm_land.scoast`; land polygons from
+//! the OpenStreetMap coastline, ODbL; format [`seismira_core::coast`]).
 //!
-//! Natural Earth 1:10m yakın ölçekte kaba kalır; ölçek [`FROM_SCALE`]
-//! eşiklerini geçince kara dolgusu bu karolardan çizilir. Yalnızca görünen
-//! karolar (ve çevresinde ince bir pay) arka planda çözülüp üçgenlenir,
-//! GPU'ya yüklenir; kullanılmayanlar bellek bütçesi aşılınca atılır
-//! (CLAUDE.md Bölüm 11: veri topyekün belleğe alınmaz, arayüz bloklanmaz).
-//! Görünen düzeyin karoları tamamlanmadıysa bir kaba düzey, o da yoksa
-//! Natural Earth çizilir (yarım kıyı görünmez).
+//! Natural Earth 1:10m is coarse at close range; once the scale passes the
+//! [`FROM_SCALE`] thresholds the land fill is drawn from these tiles. Only the
+//! visible tiles (and a thin margin around them) are decoded and triangulated
+//! in the background and uploaded to the GPU; unused ones are dropped when the
+//! memory budget is exceeded (CLAUDE.md Section 11: data is not loaded as a
+//! whole, the interface is not blocked). If the tiles of the visible level are
+//! not complete, the next coarser level is drawn, and failing that Natural
+//! Earth (a half-finished coast is never shown).
 
 use eframe::egui;
 use eframe::wgpu::{self, util::DeviceExt as _};
@@ -20,32 +20,32 @@ use std::sync::{Arc, Condvar, Mutex};
 
 pub const FILE: &str = "osm_land.scoast";
 
-/// Dosyadaki her düzey bu ölçekten (dünya genişliği, point) itibaren
-/// çizilir. Düzey toleransı (seismira-data coast.rs `LEVELS`) bir sonraki
-/// eşikte ~0,7 point'e ulaşır; ilk eşik Natural Earth 1:10m'in kabalaştığı
-/// ölçektir (görsel ayar).
+/// Each level in the file is drawn from this scale (world width, points)
+/// onwards. The level tolerance (seismira-data coast.rs `LEVELS`) reaches ~0.7
+/// points at the next threshold; the first threshold is the scale at which
+/// Natural Earth 1:10m becomes coarse (visual setting).
 const FROM_SCALE: [f64; 3] = [25_000.0, 70_000.0, 470_000.0];
 
-/// GPU'da tutulan karoların bellek bütçesi (bayt).
+/// Memory budget of the tiles kept on the GPU (bytes).
 const GPU_BUDGET: usize = 256 << 20;
 
-/// Arka plan çözücü iş parçacığı sayısı.
+/// Number of background decoder threads.
 const WORKERS: usize = 3;
 
-/// Karo anahtarı: (dosyadaki düzey, tx, ty).
+/// Tile key: (level in the file, tx, ty).
 pub type Key = (u8, u32, u32);
 
 type Queue = Arc<(Mutex<Vec<Key>>, Condvar)>;
 
 enum Slot {
-    /// Kuyrukta ya da çözülüyor.
+    /// Queued or being decoded.
     Requested,
     Sea,
-    /// GPU'da; son kullanıldığı kare.
+    /// On the GPU; frame in which it was last used.
     Gpu(u64),
 }
 
-/// Karoların CPU tarafı: dosya, iş kuyruğu, durumlar.
+/// CPU side of the tiles: file, job queue, states.
 pub struct CoastTiles {
     file: Arc<CoastFile<memmap2::Mmap>>,
     queue: Queue,
@@ -55,7 +55,7 @@ pub struct CoastTiles {
     gpu_bytes: usize,
 }
 
-/// GPU'daki karolar; egui-wgpu `CallbackResources` içinde yaşar.
+/// Tiles on the GPU; lives in egui-wgpu's `CallbackResources`.
 #[derive(Default)]
 pub struct CoastGpu {
     tiles: HashMap<Key, GpuTile>,
@@ -69,7 +69,7 @@ struct GpuTile {
 }
 
 impl CoastGpu {
-    /// Karoları `pipeline` (harita dolgusu) ve bağlı uniform dilimiyle çizer.
+    /// Draws the tiles with `pipeline` (map fill) and the bound uniform slice.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'static>,
@@ -87,7 +87,7 @@ impl CoastGpu {
 }
 
 impl CoastTiles {
-    /// Dosyayı açar (yoksa `None`: Natural Earth ile devam).
+    /// Opens the file (`None` if absent: continue with Natural Earth).
     pub fn open(data_dir: &Path) -> Option<Self> {
         let path = data_dir.join("coast").join(FILE);
         let file = match std::fs::File::open(&path) {
@@ -97,7 +97,7 @@ impl CoastTiles {
                 return None;
             }
         };
-        // SAFETY: compute::load_vs30 ile aynı (salt okunur veri dosyası).
+        // SAFETY: same as compute::load_vs30 (read-only data file).
         #[allow(unsafe_code)]
         let map = match unsafe { memmap2::Mmap::map(&file) } {
             Ok(m) => m,
@@ -125,8 +125,8 @@ impl CoastTiles {
         }
     }
 
-    /// Çözücüleri ilk kullanımda başlatır (sonuç gelince yeniden çizim
-    /// istemek için bağlam gerekir).
+    /// Starts the decoders on first use (the context is needed to request a
+    /// redraw when a result arrives).
     fn start_workers(&mut self, ctx: &egui::Context) {
         let (tx, rx) = channel();
         for i in 0..WORKERS {
@@ -170,9 +170,9 @@ impl CoastTiles {
         self.results = Some(rx);
     }
 
-    /// Bu karede çizilecek karolar (`None`: Natural Earth karası çizilsin).
-    /// Eksik karoları kuyruğa koyar; önceki görünümden kalan, henüz
-    /// başlanmamış istekler atılır.
+    /// Tiles to draw in this frame (`None`: draw the Natural Earth land).
+    /// Queues the missing tiles; requests left over from the previous view that
+    /// have not started are dropped.
     pub fn plan(
         &mut self,
         ctx: &egui::Context,
@@ -207,14 +207,15 @@ impl CoastTiles {
                 .collect()
         };
 
-        // İstekler: görünen karolar (merkeze yakın önce) + çevresinde pay.
+        // Requests: visible tiles (closest to the centre first) + a margin
+        // around them.
         let visible = keys(wanted, 1.0);
         let mut want: Vec<Key> = visible.clone();
         let near: HashSet<Key> = visible.iter().copied().collect();
         want.extend(keys(wanted, 1.5).into_iter().filter(|k| !near.contains(k)));
         self.request(&want, center);
 
-        // En ince tamamlanmış düzey.
+        // Finest complete level.
         for level in (0..=wanted).rev() {
             let ks = if level == wanted {
                 visible.clone()
@@ -242,7 +243,7 @@ impl CoastTiles {
     fn request(&mut self, want: &[Key], center: [f64; 2]) {
         let (lock, cv) = &*self.queue;
         let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
-        // Başlanmamış eski istekler atılır.
+        // Old requests that have not started are dropped.
         for k in q.drain(..) {
             if matches!(self.slots.get(&k), Some(Slot::Requested)) {
                 self.slots.remove(&k);
@@ -256,12 +257,13 @@ impl CoastTiles {
         if new.is_empty() {
             return;
         }
-        // Kuyruğun sonu önce alınır: merkeze en yakın karo sona.
+        // The end of the queue is taken first: the tile nearest the centre goes
+        // last.
         let file = &self.file;
         let dist = |k: &Key| {
             let n = f64::from(1u32 << file.levels()[usize::from(k.0)].z);
             let dx = (f64::from(k.1) + 0.5) / n - center[0];
-            let dx = dx - dx.round(); // yatay tekrar
+            let dx = dx - dx.round(); // horizontal repetition
             let dy = (f64::from(k.2) + 0.5) / n - center[1];
             dx * dx + dy * dy
         };
@@ -273,11 +275,13 @@ impl CoastTiles {
         cv.notify_all();
     }
 
-    /// Gelen karoları GPU'ya yükler, bütçe aşılınca eski karoları atar.
+    /// Uploads the tiles that have arrived to the GPU and drops old ones when
+    /// the budget is exceeded.
     pub fn upload(&mut self, device: &wgpu::Device, gpu: &mut CoastGpu) {
         let Some(rx) = &self.results else { return };
         while let Ok((key, mesh)) = rx.try_recv() {
-            // Bu arada istek atıldıysa da sonuç kullanılır (bedeli ödendi).
+            // Even if the request was dropped in the meantime the result is
+            // used (its cost has been paid).
             let Some(mesh) = mesh else {
                 self.slots.insert(key, Slot::Sea);
                 continue;
@@ -327,7 +331,7 @@ impl CoastTiles {
                 self.slots.remove(&k);
             }
         }
-        // Deniz karoları ucuzdur ama sınırsız birikmesin.
+        // Sea tiles are cheap but must not accumulate without limit.
         if self.slots.len() > 200_000 {
             self.slots.retain(|_, s| !matches!(s, Slot::Sea));
         }

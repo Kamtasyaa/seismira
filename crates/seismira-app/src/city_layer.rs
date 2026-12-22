@@ -1,5 +1,5 @@
-//! Şehir katmanı: noktalar, adlar, P varış işaretleri, Shindo kutuları
-//! (CLAUDE.md Bölüm 2 adım 4–5, Bölüm 10).
+//! City layer: points, names, P arrival markers, Shindo boxes (CLAUDE.md
+//! Section 2 steps 4–5, Section 10).
 
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, vec2};
 use seismira_core::cities::City;
@@ -13,18 +13,18 @@ use crate::compute::CityResults;
 use crate::map::MapWidget;
 use crate::shindo_style;
 
-/// En fazla kaç ad etiketi ve kaç Shindo kutusu çizilir (okunabilirlik).
+/// Maximum number of name labels and Shindo boxes drawn (readability).
 const MAX_LABELS: usize = 250;
 const MAX_BOXES: usize = 300;
 
 pub struct CityLayer {
     pub cities: Arc<Vec<City>>,
-    /// Şehir başına zemin (yapılaşma ağırlıklı Vs30, `.ssit`); yoksa
-    /// hesap Vs30 haritasından noktasal okur.
+    /// Ground per city (Vs30 weighted by built-up area, `.ssit`); without it
+    /// the computation reads the Vs30 map at the point.
     pub sites: Option<Arc<Vec<seismira_core::site::Site>>>,
 }
 
-/// Bir karede çizilen şehirler (fare ile seçme için).
+/// Cities drawn in a frame (for picking with the mouse).
 pub struct Drawn {
     pub hovered: Option<usize>,
 }
@@ -57,7 +57,8 @@ impl CityLayer {
         })
     }
 
-    /// Ölçeğe göre ad gösterilecek en küçük nüfus. Görsel ayar.
+    /// Smallest population for which a name is shown at this scale. Visual
+    /// setting.
     fn min_population(scale: f64) -> u32 {
         match scale {
             s if s < 1_500.0 => 5_000_000,
@@ -69,7 +70,7 @@ impl CityLayer {
         }
     }
 
-    /// Shindo kutusu adaylarının sırası: en güçlü sarsıntı, sonra nüfus.
+    /// Order of the Shindo box candidates: strongest shaking, then population.
     pub fn rank_for_boxes(&self, results: &CityResults) -> Vec<usize> {
         let mut idx: Vec<usize> = results
             .sites
@@ -100,7 +101,7 @@ impl CityLayer {
     ) -> Drawn {
         let painter = ui.painter_at(rect);
         let label_font = FontId::proportional(12.0);
-        // Kara üstünde ≥ 4,5:1 (metin gri 175: 6,9:1; Faz 10 adım 6).
+        // ≥ 4.5:1 on land (text grey 175: 6.9:1; Phase 10 step 6).
         let text = ui.visuals().text_color();
         let dot = Color32::from_gray(200);
         let min_pop = Self::min_population(map.scale());
@@ -108,16 +109,17 @@ impl CityLayer {
 
         let mut occupied: Vec<Rect> = Vec::new();
         let mut placed: Vec<bool> = vec![false; self.cities.len()];
-        // (şehir, nokta, varsa kutu): fare ile seçme için.
+        // (city, point, box if any): for picking with the mouse.
         let mut candidates: Vec<(usize, Pos2, Option<Rect>)> = Vec::new();
 
-        // Şehrin o anki Shindo'su (S ulaştıktan sonra kademeli yükselir).
+        // Current Shindo of the city (rises in steps after S arrives).
         let shindo_at = |i: usize| -> Option<Shindo> {
             let (results, _, t) = sim?;
             results.sites[i].shindo_at(t)
         };
-        // Gösterilecek kutu: renk ve etiket, seçili ölçekte. MMI kademeli
-        // yükselişi Shindo'nunkiyle aynı anda tamamlanır; I gösterilmez.
+        // Box to show: colour and label, in the selected scale. The stepped
+        // rise of MMI ends at the same moment as that of Shindo; I is not
+        // shown.
         let box_at = |i: usize| -> Option<(Color32, &'static str)> {
             let s = shindo_at(i)?;
             match scale {
@@ -134,7 +136,7 @@ impl CityLayer {
                 }
             }
         };
-        // P ulaştı, S henüz değil.
+        // P has arrived, S has not yet.
         let p_only = |i: usize| -> bool {
             sim.is_some_and(|(results, _, t)| {
                 let r = &results.sites[i];
@@ -143,7 +145,7 @@ impl CityLayer {
         };
         let shown = |c: &City| c.population >= min_pop || (c.capital && map.scale() >= 1_500.0);
 
-        // 1) Shindo kutuları (S ulaşmışsa), en güçlüden başlayarak.
+        // 1) Shindo boxes (if S has arrived), starting with the strongest.
         if let Some((_, ranked, _)) = sim {
             let mut drawn = 0;
             for &i in ranked {
@@ -175,7 +177,8 @@ impl CityLayer {
             }
         }
 
-        // 2) Şehir adları (nüfusa göre; dosya nüfusa göre azalan sırada).
+        // 2) City names (by population; the file is sorted by decreasing
+        //    population).
         let mut labels = 0;
         for (i, c) in self.cities.iter().enumerate() {
             if labels >= MAX_LABELS {
@@ -202,8 +205,9 @@ impl CityLayer {
                 painter.circle_stroke(p, 5.0, Stroke::new(1.5, p_color));
             }
             match box_at(i) {
-                // Kutusu komşu kutuyla çakıştığı için çizilmedi: nokta şiddet
-                // renginde (değer fare ile kartta; renk tek taşıyıcı değil).
+                // Its box was not drawn because it overlaps a neighbouring one:
+                // the point is in the intensity colour (the value is on the
+                // card on hover; colour is not the only carrier).
                 Some((fill, _)) => {
                     painter.circle_filled(p, 4.0, fill);
                     painter.circle_stroke(p, 4.0, Stroke::new(1.0, Color32::from_gray(20)));
@@ -219,8 +223,8 @@ impl CityLayer {
             labels += 1;
         }
 
-        // 3) Fare altındaki şehir: üstündeki Shindo kutusu ya da noktaya en
-        // yakın (10 point içinde).
+        // 3) City under the mouse: the Shindo box above it, or the one nearest
+        //    the point (within 10 points).
         let hovered = hover.and_then(|h| {
             candidates
                 .iter()
@@ -239,15 +243,15 @@ impl CityLayer {
     }
 }
 
-/// Model geçerlilik sınırı çizgisinin rengi.
+/// Colour of the model validity limit line.
 pub fn model_limit_color() -> Color32 {
     crate::theme::model_limit()
 }
 
-/// Sağ altta Shindo ölçek açıklaması (Bölüm 10).
+/// Shindo scale legend at the bottom right (Section 10).
 pub fn draw_legend(ui: &egui::Ui, rect: Rect, title: &str, limit_note: Option<&str>, scale: Scale) {
     let painter = ui.painter_at(rect);
-    // (renk, etiket); Shindo 0 ve MMI I hariç, MMI II–III tek kutu.
+    // (colour, label); without Shindo 0 and MMI I, MMI II–III a single box.
     let items: Vec<(Color32, &str)> = match scale {
         Scale::Shindo => Shindo::ALL
             .iter()

@@ -1,22 +1,24 @@
-//! `exposure` komutu: ESRM20 bina stoku + kırılganlık → `.sexp` (Faz 6).
+//! `exposure` command: ESRM20 building stock + fragility → `.sexp` (Phase 6).
 //!
-//! Girdi: `scripts/fetch_esrm20.py` ile indirilen sabitlenmiş ESRM20 klasörü
-//! (`Exposure/OQ_Exposure_Input_<ülke>_{Res,Com,Ind}.csv`,
+//! Input: the pinned ESRM20 folder downloaded with `scripts/fetch_esrm20.py`
+//! (`Exposure/OQ_Exposure_Input_<country>_{Res,Com,Ind}.csv`,
 //! `Vulnerability/esrm20_exposure_vulnerability_mapping.csv`,
-//! `Vulnerability/fragility_ESRM20_Various_IM.xml`) ve bölge kimliği rasterı
-//! (`data/regions/admin1.sras`).
+//! `Vulnerability/fragility_ESRM20_Various_IM.xml`) and the region identity
+//! raster (`data/regions/admin1.sras`).
 //!
-//! - Her bina kaydı koordinatıyla (ESRM20 idari biriminin temsil noktası)
-//!   Natural Earth Admin-1 bölgesine atanır. Nokta denizde kalırsa (kıyı ve
-//!   ada birimleri) 0,5°'ye kadar en yakın bölge aranır, ama YALNIZCA o
-//!   ülkenin bölgeleri arasında (ülke: dosyadaki doğrudan isabetlerin bina
-//!   ağırlıklı çoğunluğu). Böylece ör. Meis'in (Yunanistan) binaları
-//!   Antalya'ya taşınmaz.
-//! - Bina tipi (GEM taksonomisi) eşleme tablosuyla ESRM20 kırılganlık
-//!   tiplerine ağırlıklarıyla dağıtılır.
-//! - Kırılganlık XML'i OpenQuake `logncdf` biçimindedir (doğrusal ortalama ve
-//!   standart sapma); medyan ve β'ya çevrilir. Dört sınır durumunun β'sı
-//!   aynı olmalı (ESRM20 xlsx'te tek β); en büyük fark 0,01'i aşarsa hata.
+//! - Each building record is assigned to a Natural Earth Admin-1 region by its
+//!   coordinates (representative point of the ESRM20 administrative unit). If
+//!   the point falls in the sea (coastal and island units) the nearest region
+//!   up to 0.5° is searched for, but ONLY among the regions of that country
+//!   (country: the majority of the direct hits in the file, weighted by
+//!   buildings). In this way, e.g., the buildings of Kastellorizo (Greece) are
+//!   not moved to Antalya.
+//! - The building type (GEM taxonomy) is distributed over the ESRM20 fragility
+//!   types with the weights of the mapping table.
+//! - The fragility XML is in the OpenQuake `logncdf` format (linear mean and
+//!   standard deviation); it is converted to median and β. The β of the four
+//!   limit states must be the same (a single β in the ESRM20 xlsx); an error if
+//!   the largest difference exceeds 0.01.
 
 use anyhow::{Context, Result, bail};
 use seismira_core::exposure::{Exposure, FragImt, Fragility, N_DS, RegionStock};
@@ -24,8 +26,8 @@ use seismira_core::region::RegionMap;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-/// Okunmakta olan eğri: ad, şiddet ölçüsü, hasarsızlık sınırı, (ortalama,
-/// standart sapma) çiftleri.
+/// Curve being read: name, intensity measure, no-damage limit, (mean, standard
+/// deviation) pairs.
 type Partial = (String, Option<FragImt>, f32, Vec<(f64, f64)>);
 
 fn attr<'a>(line: &'a str, name: &str) -> Option<&'a str> {
@@ -35,8 +37,9 @@ fn attr<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     Some(&line[start..end])
 }
 
-/// OpenQuake NRML 0.5 `fragilityModel` (her öğe ayrı satırda; ESRM20
-/// dosyasının biçimi). Sınır durumu sırası `<limitStates>` satırından.
+/// OpenQuake NRML 0.5 `fragilityModel` (each element on its own line; the
+/// format of the ESRM20 file). The order of the limit states comes from the
+/// `<limitStates>` line.
 pub fn read_fragility(xml: &str) -> Result<Vec<Fragility>> {
     let mut out = Vec::new();
     let mut cur: Option<Partial> = None;
@@ -99,8 +102,8 @@ pub fn read_fragility(xml: &str) -> Result<Vec<Fragility>> {
     Ok(out)
 }
 
-/// Denizde kalan nokta için 0,5°'ye kadar halkalarla en yakın bölge;
-/// `country(id)` doğru olan bölgeler kabul edilir.
+/// For a point that falls in the sea, the nearest region with rings up to 0.5°;
+/// regions for which `country(id)` is true are accepted.
 fn region_near(
     map: &RegionMap<Vec<u8>>,
     lon: f64,
@@ -125,8 +128,8 @@ fn region_near(
     Ok(0)
 }
 
-/// Bölge başına yerleşim hücresi sayısı (tüm raster, 512 satırlık şeritler
-/// hâlinde; ~22 MB / şerit).
+/// Number of built-up cells per region (the whole raster, in strips of 512
+/// rows; ~22 MB / strip).
 pub fn built_cells(map: &RegionMap<Vec<u8>>) -> Result<HashMap<u16, u32>> {
     let g = map.grid();
     let mut built: HashMap<u16, u32> = HashMap::new();
@@ -183,7 +186,7 @@ pub fn run(esrm20: &Path, regions: &Path, output: &Path) -> Result<()> {
         .filter(|p| p.extension().is_some_and(|e| e == "csv"))
         .collect();
     files.sort();
-    // Ülke → dosyalar ("OQ_Exposure_Input_<ülke>_<Res|Com|Ind>.csv").
+    // Country → files ("OQ_Exposure_Input_<country>_<Res|Com|Ind>.csv").
     let mut by_country: BTreeMap<String, Vec<std::path::PathBuf>> = BTreeMap::new();
     for p in files {
         let stem = p.file_stem().unwrap().to_string_lossy().to_string();
@@ -196,7 +199,7 @@ pub fn run(esrm20: &Path, regions: &Path, output: &Path) -> Result<()> {
         by_country.entry(c).or_default().push(p);
     }
     for (country, paths) in &by_country {
-        // (boylam, enlem, taksonomi, bina) kayıtları.
+        // (longitude, latitude, taxonomy, buildings) records.
         let mut rows: Vec<(f64, f64, String, f64)> = Vec::new();
         for path in paths {
             let mut rdr = csv::Reader::from_path(path)?;
@@ -218,7 +221,8 @@ pub fn run(esrm20: &Path, regions: &Path, output: &Path) -> Result<()> {
                 ));
             }
         }
-        // Doğrudan isabetler ve ülkenin (bina ağırlıklı) çoğunluk kodu.
+        // Direct hits and the majority code of the country (weighted by
+        // buildings).
         let mut ids: HashMap<(u64, u64), u16> = HashMap::new();
         let mut votes: HashMap<[u8; 2], f64> = HashMap::new();
         for (lon, lat, _, n) in &rows {
@@ -235,8 +239,8 @@ pub fn run(esrm20: &Path, regions: &Path, output: &Path) -> Result<()> {
                 *votes.entry(country_of(id)).or_default() += n;
             }
         }
-        // Hiçbir nokta karaya düşmediyse (ör. Monaco: 30″ ızgarada hücresi
-        // yok) ülke kısıtı olmadan en yakın bölge.
+        // If no point falls on land (e.g. Monaco: it has no cell in the 30″
+        // grid), the nearest region without the country constraint.
         let code = votes
             .iter()
             .max_by(|a, b| a.1.total_cmp(b.1))
@@ -334,7 +338,7 @@ mod tests {
         let f = read_fragility(xml).unwrap();
         assert_eq!(f.len(), 1);
         assert_eq!(f[0].imt, FragImt::Pga);
-        // ESRM20 xlsx "Final": medyanlar 1.388, 2.213, 2.735, 3.123; β 0.3594.
+        // ESRM20 xlsx "Final": medians 1.388, 2.213, 2.735, 3.123; β 0.3594.
         let want = [1.388_092_7, 2.212_655_1, 2.734_727_1, 3.122_533_1];
         for (m, w) in f[0].median.iter().zip(want) {
             assert!((f64::from(*m) - w).abs() < 3e-3, "{:?}", f[0]);

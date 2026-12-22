@@ -1,5 +1,5 @@
-//! GeoTIFF okuma (veri hazırlama aracı). Saf Rust: `tiff` crate'i +
-//! GeoTIFF konum etiketleri (ModelPixelScale, ModelTiepoint, GTRasterType).
+//! GeoTIFF reading (data preparation tool). Pure Rust: the `tiff` crate + the
+//! GeoTIFF position tags (ModelPixelScale, ModelTiepoint, GTRasterType).
 
 use anyhow::{Context, Result, bail, ensure};
 use seismira_core::raster::Grid;
@@ -10,9 +10,8 @@ use std::path::Path;
 use tiff::decoder::{ChunkType, Decoder, DecodingResult, Limits};
 use tiff::tags::Tag;
 
-/// Tek bantlı GeoTIFF okuyucu: satır bantları (tam genişlik) ya da
-/// rastgele noktalar (parça önbelleğiyle). Değerler f32'ye çevrilir;
-/// nodata NaN olur.
+/// Reader of single-band GeoTIFFs: bands of rows (full width) or random points
+/// (with a chunk cache). Values are converted to f32; nodata becomes NaN.
 pub struct GeoTiff {
     dec: Decoder<BufReader<File>>,
     width: u32,
@@ -21,18 +20,18 @@ pub struct GeoTiff {
     chunk_h: u32,
     chunks_x: u32,
     nodata: Option<f32>,
-    /// Toleranslı LZW yedeği için: ham dosya, parça konumları/boyutları.
+    /// For the tolerant LZW fallback: raw file, chunk positions/sizes.
     raw: File,
     offsets: Vec<u64>,
     counts: Vec<u64>,
-    /// Son okunan parça satırı (chunk row) ve verisi: width × chunk_h.
+    /// The last chunk row read and its data: width × chunk_h.
     cached: Option<(u32, Vec<f32>)>,
-    /// Rastgele erişim önbelleği: parça → (veri, satır adımı).
+    /// Random access cache: chunk → (data, row stride).
     chunks: HashMap<u32, (Vec<f32>, usize)>,
     pub west: f64,
     pub north: f64,
     pub cell: f64,
-    /// Dikey hücre boyu (derece); kare hücrede `cell` ile aynı.
+    /// Vertical cell size (degrees); the same as `cell` for square cells.
     pub cell_y: f64,
     pub lenient_chunks: u32,
 }
@@ -50,9 +49,10 @@ impl GeoTiff {
             scale.len() >= 2 && tie.len() >= 6,
             "GeoTIFF konum etiketleri eksik"
         );
-        // Hücreler kare olmalı. İstisna: GEM GSHM 2023.1 (0,05 × 0,0499967°,
-        // 89,99°K…60°G): ‰1'den küçük farkta kabul edilir, uyarı yazılır;
-        // dikey adım `cell_y`'de (çağıran kayma payını belgeler).
+        // The cells must be square. Exception: GEM GSHM 2023.1 (0.05 ×
+        // 0.0499967°, 89.99°N…60°S): a difference below 1‰ is accepted with a
+        // warning; the vertical step is in `cell_y` (the caller documents the
+        // shift).
         let rel = (scale[0] - scale[1]).abs() / scale[0];
         ensure!(
             rel < 1e-3,
@@ -70,7 +70,8 @@ impl GeoTiff {
             tie[0] == 0.0 && tie[1] == 0.0,
             "bağlama noktası (0,0) pikselinde değil"
         );
-        // GTRasterTypeGeoKey (1025): 1 PixelIsArea (köşe), 2 PixelIsPoint (merkez).
+        // GTRasterTypeGeoKey (1025): 1 PixelIsArea (corner), 2 PixelIsPoint
+        // (centre).
         let keys = dec
             .get_tag_u16_vec(Tag::GeoKeyDirectoryTag)
             .unwrap_or_default();
@@ -138,7 +139,7 @@ impl GeoTiff {
         (self.width, self.height)
     }
 
-    /// Kaynak ızgara, verilen döşeme boyutuyla.
+    /// Source grid, with the given tile size.
     pub fn grid(&self, tile: u32) -> Grid {
         Grid {
             west: self.west,
@@ -150,7 +151,7 @@ impl GeoTiff {
         }
     }
 
-    /// Bir parçayı f32 olarak çözer: (veri, satır adımı, veri genişliği, veri yüksekliği).
+    /// Decodes a chunk as f32: (data, row stride, data width, data height).
     fn read_chunk(&mut self, idx: u32) -> Result<(Vec<f32>, usize, u32, u32)> {
         let (dw, dh) = self.dec.chunk_data_dimensions(idx);
         let mut data = match self.dec.read_chunk(idx) {
@@ -172,14 +173,14 @@ impl GeoTiff {
                 .filter(|v| **v == nd)
                 .for_each(|v| *v = f32::NAN);
         }
-        // Kenar parçalarında satır genişliği dw (veri) olabilir.
+        // In edge chunks the row width may be dw (data).
         let stride = data.len() / dh as usize;
         Ok((data, stride, dw, dh))
     }
 
-    /// Noktadaki değer (en yakın hücre); ızgara dışı ya da nodata ise NaN.
-    /// Parçalar önbellekte tutulur (sınır aşılınca boşaltılır); yakın
-    /// noktaları art arda sormak hızlıdır.
+    /// Value at a point (nearest cell); NaN outside the grid or if nodata. The
+    /// chunks are kept in the cache (emptied when the limit is exceeded);
+    /// asking for nearby points in succession is fast.
     pub fn value_at(&mut self, lon: f64, lat: f64) -> Result<f32> {
         let Some((col, row)) = self.grid(1).cell_of(lon, lat) else {
             return Ok(f32::NAN);
@@ -197,7 +198,7 @@ impl GeoTiff {
         Ok(data.get(y * stride + x).copied().unwrap_or(f32::NAN))
     }
 
-    /// Parça satırını (tüm genişlik) çözer.
+    /// Decodes a chunk row (the full width).
     fn chunk_row(&mut self, cy: u32) -> Result<&[f32]> {
         if self.cached.as_ref().is_none_or(|(c, _)| *c != cy) {
             let w = self.width as usize;
@@ -219,13 +220,13 @@ impl GeoTiff {
             .expect("az önce dolduruldu")[..])
     }
 
-    /// `tiff` 0.11.3, USGS SD dosyasının 180° kenarındaki 23 parçada
-    /// "no lzw end code found" hatası veriyor; oysa ham akış eksiksiz ve
-    /// EOI koduyla bitiyor (weezl ile doğrudan çözüldüğünde `Done`,
-    /// 2026-11-14 denendi). Bu parçaları aynı ayarlarla (MSB, 8 bit, TIFF
-    /// kod boyu geçişi) kendimiz çözüyoruz; YALNIZCA akış `Done` ile bitip
-    /// çıktı tam parça boyutundaysa kabul ediliyor. Aynı hata ESA CCI LC
-    /// 2009 GeoTIFF'inde (u8) de görüldü (2026-11-22).
+    /// `tiff` 0.11.3 gives the error "no lzw end code found" for 23 chunks at
+    /// the 180° edge of the USGS SD file, although the raw stream is complete
+    /// and ends with the EOI code (`Done` when decoded directly with weezl,
+    /// tried 2026-11-14). We decode these chunks ourselves with the same
+    /// settings (MSB, 8 bit, TIFF code size switch); they are accepted ONLY if
+    /// the stream ends with `Done` and the output has the full chunk size. The
+    /// same error was seen in the ESA CCI LC 2009 GeoTIFF (u8) (2026-11-22).
     fn lenient_lzw(&mut self, idx: u32, dh: u32) -> Result<Vec<f32>> {
         use std::io::{Read, Seek, SeekFrom};
         let pred = self.dec.get_tag_u32(Tag::Predictor).unwrap_or(1);
@@ -287,7 +288,7 @@ impl GeoTiff {
         Ok(vals)
     }
 
-    /// `y0..y0+n` satırlarını `out`'a (width × n) kopyalar.
+    /// Copies rows `y0..y0+n` to `out` (width × n).
     pub fn rows(&mut self, y0: u32, n: u32, out: &mut [f32]) -> Result<()> {
         let w = self.width as usize;
         for y in y0..(y0 + n).min(self.height) {

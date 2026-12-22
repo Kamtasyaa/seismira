@@ -1,24 +1,26 @@
-//! Kullanıcının kendi verisi (README "Kendi verini yükle"): fay izi
-//! (GeoJSON), Vs30 zemin haritası (GeoTIFF), bina envanteri (CSV).
+//! The user's own data (README on loading your own data): fault trace
+//! (GeoJSON), Vs30 ground map (GeoTIFF), building inventory (CSV).
 //!
-//! Okuyucular arayüzden bağımsızdır; büyük dosyalar arka planda okunur
-//! (Bölüm 11). Hata metinleri kullanıcıya gösterilir (çeviri anahtarı +
-//! ayrıntı).
+//! The readers are independent of the interface; large files are read in the
+//! background (Section 11). Error texts are shown to the user (translation
+//! key + detail).
 //!
-//! Kurallar (Bölüm 6: sessiz ekstrapolasyon yok):
-//! - Vs30: yalnızca coğrafi koordinatlı (boylam/enlem, ör. EPSG:4326) tek
-//!   bantlı GeoTIFF; değerler 100–3000 m/s dışında olan hücreler veri yok
-//!   sayılır. Dosyanın kapsadığı yerde uygulamanın Vs30'u yerine kullanılır.
-//! - Fay izi: LineString / MultiLineString (en uzun çizgi) / Feature /
-//!   FeatureCollection; 32 noktadan fazlaysa en az şekil kaybıyla 32'ye
-//!   indirgenir (Visvalingam).
-//! - Envanter: CSV, başlıklı; boylam, enlem, bina sayısı sütunları.
+//! Rules (Section 6: no silent extrapolation):
+//! - Vs30: only single-band GeoTIFFs in geographic coordinates
+//!   (longitude/latitude, e.g. EPSG:4326); cells with values outside 100–3000
+//!   m/s count as no data. Where the file covers, it replaces the application's
+//!   Vs30.
+//! - Fault trace: LineString / MultiLineString (the longest line) / Feature /
+//!   FeatureCollection; with more than 32 points it is reduced to 32 with the
+//!   least loss of shape (Visvalingam).
+//! - Inventory: CSV with a header; longitude, latitude and building count
+//!   columns.
 
 use std::path::Path;
 
 use seismira_core::geo;
 
-/// Okuma hatası: çeviri anahtarı ve ayrıntı (dosya, satır vb.).
+/// Read error: translation key and detail (file, row, etc.).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LoadError {
     pub key: &'static str,
@@ -32,7 +34,7 @@ fn err(key: &'static str, detail: impl Into<String>) -> LoadError {
     }
 }
 
-/// Dosya türü (uzantıdan).
+/// File kind (from the extension).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Fault,
@@ -52,14 +54,14 @@ impl Kind {
     }
 }
 
-/// Yüklenmiş dosya.
+/// A loaded file.
 pub enum Loaded {
     Fault(Vec<(f64, f64)>),
     Vs30(UserVs30),
     Inventory(Inventory),
 }
 
-/// Dosyayı uzantısına göre okur (arka plan iş parçacığında çağrılır).
+/// Reads the file according to its extension (called on a background thread).
 pub fn load(path: &Path) -> Result<Loaded, LoadError> {
     match Kind::of(path) {
         Some(Kind::Fault) => load_fault(path).map(Loaded::Fault),
@@ -69,9 +71,9 @@ pub fn load(path: &Path) -> Result<Loaded, LoadError> {
     }
 }
 
-// ---------------------------------------------------------------- fay izi
+// ------------------------------------------------------------ fault trace
 
-/// GeoJSON'dan fay izi noktaları (boylam, enlem), en çok
+/// Fault trace points (longitude, latitude) from GeoJSON, at most
 /// [`seismira_core::quake::MAX_TRACE_POINTS`].
 pub fn load_fault(path: &Path) -> Result<Vec<(f64, f64)>, LoadError> {
     let text = std::fs::read_to_string(path).map_err(|e| err("user-err-read", e.to_string()))?;
@@ -87,14 +89,15 @@ pub fn parse_fault(text: &str) -> Result<Vec<(f64, f64)>, LoadError> {
         .into_iter()
         .max_by(|a, b| line_km(a).total_cmp(&line_km(b)))
         .ok_or_else(|| err("user-err-no-line", ""))?;
-    // Önce koordinat denetimi (metre koordinatında mesafe anlamsız).
+    // Coordinate check first (a distance is meaningless for coordinates in
+    // metres).
     if longest
         .iter()
         .any(|p| !(-180.0..=360.0).contains(&p.0) || !(-90.0..=90.0).contains(&p.1))
     {
         return Err(err("user-err-not-lonlat", ""));
     }
-    // Ardışık tekrar noktalarını at.
+    // Drop consecutive duplicate points.
     let mut pts: Vec<(f64, f64)> = Vec::with_capacity(longest.len());
     for p in longest {
         if pts.last().is_none_or(|&q| geo::distance_km(q, p) > 1e-3) {
@@ -140,8 +143,9 @@ fn line_km(l: &[(f64, f64)]) -> f64 {
     l.windows(2).map(|w| geo::distance_km(w[0], w[1])).sum()
 }
 
-/// Visvalingam–Whyatt: en küçük üçgen alanlı iç noktayı atarak `max`
-/// noktaya indirger (uçlar korunur). Alan yerel düzlemde (km²).
+/// Visvalingam–Whyatt: reduces to `max` points by dropping the interior point
+/// with the smallest triangle area (the ends are kept). Area in the local plane
+/// (km²).
 fn simplify(mut pts: Vec<(f64, f64)>, max: usize) -> Vec<(f64, f64)> {
     while pts.len() > max.max(2) {
         let area = |i: usize| {
@@ -161,29 +165,30 @@ fn simplify(mut pts: Vec<(f64, f64)>, max: usize) -> Vec<(f64, f64)> {
 
 // ---------------------------------------------------------------- Vs30
 
-/// Kullanıcının Vs30 haritası (bellekte, satır satır kuzeyden güneye).
+/// The user's Vs30 map (in memory, row by row from north to south).
 #[derive(Clone, Debug)]
 pub struct UserVs30 {
     pub name: String,
     pub west: f64,
     pub north: f64,
-    /// Hücre boyutu (derece): boylam, enlem.
+    /// Cell size (degrees): longitude, latitude.
     pub cell: (f64, f64),
     pub width: usize,
     pub height: usize,
-    /// m/s; veri yoksa NaN.
+    /// m/s; NaN if there is no data.
     pub data: Vec<f32>,
-    /// Geçerli hücre sayısı.
+    /// Number of valid cells.
     pub valid: usize,
 }
 
-/// Geçerli Vs30 aralığı (m/s): dışı veri yok sayılır (ör. nodata −9999, 0).
+/// Valid Vs30 range (m/s): outside it counts as no data (e.g. nodata −9999, 0).
 pub const VS30_RANGE: (f32, f32) = (100.0, 3000.0);
-/// Belleğe alınacak en çok hücre (~400 MB f32).
+/// Maximum number of cells to load into memory (~400 MB of f32).
 pub const MAX_CELLS: usize = 100_000_000;
 
 impl UserVs30 {
-    /// Noktadaki değer (en yakın hücre); kapsam dışı ya da veri yoksa `None`.
+    /// Value at a point (nearest cell); `None` outside the coverage or without
+    /// data.
     pub fn sample(&self, lon: f64, lat: f64) -> Option<f64> {
         let mut dx = lon - self.west;
         dx -= 360.0 * (dx / 360.0).floor();
@@ -196,7 +201,7 @@ impl UserVs30 {
         v.is_finite().then_some(f64::from(v))
     }
 
-    /// Kapsam (batı, güney, doğu, kuzey).
+    /// Coverage (west, south, east, north).
     pub fn bounds(&self) -> [f64; 4] {
         [
             self.west,
@@ -244,8 +249,9 @@ pub fn load_vs30(path: &Path) -> Result<UserVs30, LoadError> {
             .find(|k| k[0] == id && k[1] == 0)
             .map(|k| k[3])
     };
-    // GTModelTypeGeoKey (1024): 2 = coğrafi. Yoksa kapsam derece aralığında
-    // olmalı (projeksiyonlu metre koordinatları reddedilir).
+    // GTModelTypeGeoKey (1024): 2 = geographic. If absent, the coverage must be
+    // within the range of degrees (projected coordinates in metres are
+    // rejected).
     let (cx, cy) = (scale[0], scale[1]);
     let half = if key(1025) == Some(2) { 0.5 } else { 0.0 }; // PixelIsPoint
     let west = tie[3] - half * cx;
@@ -276,7 +282,7 @@ pub fn load_vs30(path: &Path) -> Result<UserVs30, LoadError> {
         _ => return Err(err("user-err-tiff", "desteklenmeyen piksel türü")),
     };
     if to_f64.len() != w * h {
-        // Çok bantlı (ör. RGB) dosya.
+        // Multi-band (e.g. RGB) file.
         return Err(err(
             "user-err-bands",
             format!("{}", to_f64.len() / (w * h).max(1)),
@@ -311,14 +317,15 @@ pub fn load_vs30(path: &Path) -> Result<UserVs30, LoadError> {
     })
 }
 
-// ---------------------------------------------------------------- envanter
+// -------------------------------------------------------------- inventory
 
-/// Bina envanteri: noktalar (boylam, enlem, bina sayısı, isteğe bağlı ad).
+/// Building inventory: points (longitude, latitude, building count, optional
+/// name).
 #[derive(Clone, Debug, Default)]
 pub struct Inventory {
     pub name: String,
     pub points: Vec<InventoryPoint>,
-    /// Okunamayıp atlanan satır sayısı.
+    /// Number of rows that could not be read and were skipped.
     pub skipped: usize,
 }
 
@@ -343,11 +350,11 @@ pub fn load_inventory(path: &Path) -> Result<Inventory, LoadError> {
     Ok(inv)
 }
 
-/// CSV: ilk satır başlık. Ayraç virgül ya da noktalı virgül (noktalı
-/// virgülde ondalık virgül kabul edilir). Sütun adları (büyük/küçük harf
-/// duyarsız): boylam = lon / lng / longitude / boylam / x; enlem = lat /
-/// latitude / enlem / y; sayı = buildings / count / n / bina / bina_sayisi;
-/// ad (isteğe bağlı) = name / ad / label.
+/// CSV: the first row is the header. Separator comma or semicolon (with a
+/// semicolon, a decimal comma is accepted). Column names (case-insensitive):
+/// longitude = lon / lng / longitude / boylam / x; latitude = lat / latitude /
+/// enlem / y; count = buildings / count / n / bina / bina_sayisi; name
+/// (optional) = name / ad / label.
 pub fn parse_inventory(text: &str) -> Result<Inventory, LoadError> {
     let mut lines = text.lines().filter(|l| !l.trim().is_empty());
     let header = lines.next().ok_or_else(|| err("user-err-csv-empty", ""))?;
@@ -438,7 +445,7 @@ mod tests {
           {"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[
              [[36.2,36.4],[36.6,36.9],[37.2,37.4],[38.0,37.9]]]}}]}"#;
         let p = parse_fault(fc).unwrap();
-        // En uzun çizgi seçilir.
+        // The longest line is chosen.
         assert_eq!(p.len(), 4);
         assert_eq!(p[3], (38.0, 37.9));
         assert_eq!(
@@ -448,14 +455,14 @@ mod tests {
             "user-err-no-line"
         );
         assert_eq!(parse_fault("{").unwrap_err().key, "user-err-json");
-        // Metre koordinatlı (projeksiyonlu) dosya.
+        // File with coordinates in metres (projected).
         let utm = r#"{"type":"LineString","coordinates":[[500000,4100000],[510000,4110000]]}"#;
         assert_eq!(parse_fault(utm).unwrap_err().key, "user-err-not-lonlat");
     }
 
     #[test]
     fn cok_noktali_iz_indirgenir() {
-        // 100 noktalı hafif kıvrımlı çizgi → 32 nokta, uçlar korunur.
+        // Slightly curved line with 100 points → 32 points, the ends are kept.
         let pts: Vec<(f64, f64)> = (0..100)
             .map(|i| {
                 let x = f64::from(i) * 0.02;
@@ -477,7 +484,7 @@ mod tests {
         assert_eq!(inv.skipped, 1);
         assert_eq!(inv.total(), 200.0);
         assert_eq!(inv.points[0].label, "Okul");
-        // Noktalı virgül + ondalık virgül + Türkçe başlık.
+        // Semicolon + decimal comma + Turkish header.
         let tr = "Boylam;Enlem;Bina\n36,25;36,75;12,5\n";
         let inv = parse_inventory(tr).unwrap();
         assert_eq!(inv.points[0].lon, 36.25);
@@ -488,8 +495,9 @@ mod tests {
         );
     }
 
-    /// Dış GeoTIFF denetimi (GDAL/QGIS çıktısı; LZW, DEFLATE, döşemeli):
-    /// `SEISMIRA_TEST_VS30=<yol>` verilirse okunur ve özeti yazılır.
+    /// Check of an external GeoTIFF (GDAL/QGIS output; LZW, DEFLATE, tiled): if
+    /// `SEISMIRA_TEST_VS30=<path>` is given it is read and its summary is
+    /// printed.
     #[test]
     fn dis_geotiff_ortam_degiskeniyle() {
         let Some(p) = std::env::var_os("SEISMIRA_TEST_VS30") else {
@@ -506,13 +514,15 @@ mod tests {
         );
     }
 
-    /// Elle yazılmış küçük GeoTIFF'in okunması ([`crate::export`] yazıcısıyla).
+    /// Reading a small hand-written GeoTIFF (with the writer in
+    /// [`crate::export`]).
     #[test]
     fn geotiff_vs30_okunur() {
         let dir = std::env::temp_dir().join(format!("seismira-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("vs30.tif");
-        // 3 × 2, 0,5° hücre, batı 30, kuzey 41; bir hücre nodata, biri aralık dışı.
+        // 3 × 2, 0.5° cells, west 30, north 41; one cell nodata, one out of
+        // range.
         let data = [400.0f32, 760.0, -9999.0, 250.0, 50.0, 1200.0];
         crate::export::write_geotiff(&path, 30.0, 41.0, 0.5, 3, 2, &data, Some(-9999.0)).unwrap();
         let v = load_vs30(&path).unwrap();
@@ -520,9 +530,9 @@ mod tests {
         assert_eq!(v.valid, 4);
         assert_eq!(v.sample(30.25, 40.75), Some(400.0));
         assert_eq!(v.sample(31.25, 40.75), None); // nodata
-        assert_eq!(v.sample(30.75, 40.25), None); // 50 m/s aralık dışı
+        assert_eq!(v.sample(30.75, 40.25), None); // 50 m/s is out of range
         assert_eq!(v.sample(31.25, 40.25), Some(1200.0));
-        assert_eq!(v.sample(29.0, 40.5), None); // kapsam dışı
+        assert_eq!(v.sample(29.0, 40.5), None); // outside the coverage
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

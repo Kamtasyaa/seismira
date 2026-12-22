@@ -1,13 +1,13 @@
-//! "Kendi verini yükle" ve "Sonuçları dışa aktar" pencereleri
-//! ([`crate::userdata`], [`crate::export`]).
+//! "Load your own data" and "Export results" windows ([`crate::userdata`],
+//! [`crate::export`]).
 //!
-//! Dosya seçme: sistemin dosya penceresi (`rfd` 0.18; Linux'ta xdg-desktop-
-//! portal, GTK yok; 2026-11-26 kullanıcı onayı), yol kutusu ve pencereye
-//! sürükle-bırak. Bırakma winit 0.30'da Wayland'de yok (yalnızca X11 /
-//! Windows / macOS; kaynakta denetlendi). Dosya penceresi rfd'nin önerdiği
-//! gibi ana iş parçacığında açılır, sonucu yardımcı iş parçacığında
-//! beklenir (arayüz donmaz; macOS'ta da doğru).
-//! Okuma ve yazma arka plan iş parçacığında (Bölüm 11).
+//! Choosing a file: the system's file dialog (`rfd` 0.18; xdg-desktop-portal on
+//! Linux, no GTK; user approval 2026-11-26), a path box and drag and drop onto
+//! the window. Dropping does not exist on Wayland in winit 0.30 (only X11 /
+//! Windows / macOS; checked in the source). As rfd recommends, the file dialog
+//! is opened on the main thread and its result is awaited on a helper thread
+//! (the interface does not freeze; correct on macOS too). Reading and writing
+//! happen in a background thread (Section 11).
 
 use super::SeismiraApp;
 use crate::compute;
@@ -19,7 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// Haritada çizilecek en çok envanter noktası (daha fazlası çizilmez).
+/// Maximum number of inventory points drawn on the map (the rest are not
+/// drawn).
 const MAX_DRAWN_POINTS: usize = 5000;
 
 #[derive(Default)]
@@ -31,20 +32,20 @@ pub(super) struct UserState {
     pub inventory: Option<Arc<Inventory>>,
     pub inventory_results: Option<compute::InventoryResults>,
     loading: Option<Receiver<(PathBuf, Result<Loaded, LoadError>)>>,
-    /// Açık dosya seçme penceresinin sonucu.
+    /// Result of the open file dialog.
     picking: Option<Receiver<Option<PathBuf>>>,
-    /// Son yükleme sonucu: (başarılı mı, metin).
+    /// Last loading result: (did it succeed, text).
     msg: Option<(bool, String)>,
     exporting: Option<Receiver<Result<PathBuf, String>>>,
     export_msg: Option<(bool, String, Option<PathBuf>)>,
-    /// Son ince sarsıntı ızgarası (dışa aktarma için).
+    /// Last fine shaking grid (for export).
     pub grid: Option<Arc<seismira_core::grid::ShakeGrid>>,
-    /// Geliştirme: `SEISMIRA_EXPORT=1` ile bir kez dışa aktarıldı.
+    /// Development: exported once with `SEISMIRA_EXPORT=1`.
     pub dev_exported: bool,
 }
 
 impl SeismiraApp {
-    /// Her karede: bırakılan dosyalar, biten yükleme ve dışa aktarma.
+    /// In each frame: dropped files, finished loading and export.
     pub(super) fn user_poll(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -147,7 +148,8 @@ impl SeismiraApp {
                 self.user.msg = Some((false, text));
             }
             Ok(Loaded::Fault(pts)) => {
-                // Çizim bitirmeyle aynı yol: iz olur, merkez üssü yoksa ortası.
+                // The same path as finishing a drawing: it becomes a trace,
+                // with the epicentre in the middle if there is none.
                 self.cancel_sim();
                 self.draft.drawing = Some(pts.clone());
                 self.draft.finish_drawing();
@@ -192,7 +194,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Açık simülasyon varsa yeni veriyle yeniden hesaplanır (saat korunur).
+    /// An open simulation is recomputed with the new data (the clock is kept).
     fn user_recompute(&mut self, ctx: &egui::Context) {
         if self.sim.is_some() {
             self.user.inventory_results = None;
@@ -244,7 +246,7 @@ impl SeismiraApp {
                         || enter)
                         && !self.user.path.trim().is_empty()
                     {
-                        // Yapıştırılan yol tırnaklı ya da file:// olabilir.
+                        // A pasted path may be quoted or a file:// address.
                         let p = self.user.path.trim().trim_matches(['"', '\'']);
                         let p = p.strip_prefix("file://").unwrap_or(p);
                         load_path = Some(PathBuf::from(p));
@@ -266,7 +268,7 @@ impl SeismiraApp {
                     ui.colored_label(color, text);
                 }
                 ui.separator();
-                // Yüklü Vs30.
+                // Loaded Vs30.
                 match &self.user.vs30 {
                     Some(v) => {
                         let [w, s, e, n] = v.bounds();
@@ -290,7 +292,7 @@ impl SeismiraApp {
                     }
                 }
                 ui.separator();
-                // Yüklü envanter ve sonucu.
+                // Loaded inventory and its result.
                 match &self.user.inventory {
                     Some(inv) => {
                         ui.label(lang.t_args(
@@ -368,7 +370,7 @@ impl SeismiraApp {
             self.user.inventory_results = None;
         }
 
-        // Dışa aktarma penceresi.
+        // Export window.
         let mut open = self.user.show_export;
         let mut start = false;
         let mut open_dir = None;
@@ -434,7 +436,7 @@ impl SeismiraApp {
         }
     }
 
-    /// Kullanıcı Vs30 kapsamı (kesikli dikdörtgen) ve envanter noktaları.
+    /// Coverage of the user's Vs30 (dashed rectangle) and the inventory points.
     pub(super) fn draw_user_overlays(&self, ui: &egui::Ui, rect: egui::Rect) {
         if let Some(v) = &self.user.vs30 {
             let [w, s, e, n] = v.bounds();
@@ -469,8 +471,8 @@ impl SeismiraApp {
         }
     }
 
-    /// Dosya metinleri arayüzde hazırlanır (küçük), yazma ve GeoTIFF'ler
-    /// arka planda.
+    /// The file texts are prepared on the interface thread (small); writing and
+    /// the GeoTIFFs are in the background.
     pub(super) fn export_now(&mut self, ctx: &egui::Context) {
         let Some(sim) = &self.sim else {
             return;
@@ -483,7 +485,7 @@ impl SeismiraApp {
         let rupture = seismira_core::rupture::Rupture::from_quake(&quake);
         let mut files: Vec<(String, String)> = Vec::new();
 
-        // Şehirler (model içindekiler).
+        // Cities (those within the model).
         if let Ok(layer) = &self.cities {
             let mut s = String::from(
                 "name,admin1,country,lon,lat,population,shindo,jma_intensity,mmi,pga_g,pgv_cm_s,\
@@ -526,7 +528,7 @@ impl SeismiraApp {
             files.push(("sehirler_cities.csv".into(), s));
         }
 
-        // Bölgeler.
+        // Regions.
         if let Some(reg) = &self.regions
             && !self.region_results.is_empty()
         {
@@ -577,10 +579,10 @@ impl SeismiraApp {
             files.push(("bolgeler_regions.csv".into(), s));
         }
 
-        // Fay (iz + parça izdüşümleri).
+        // Fault (trace + segment projections).
         files.push(("fay_fault.geojson".into(), fault_geojson(&quake, &rupture)));
 
-        // Zemin yenilmesi kareleri.
+        // Ground failure squares.
         {
             let mut feats = Vec::new();
             for (k, kind) in ["liquefaction", "landslide"].iter().enumerate() {
@@ -607,7 +609,7 @@ impl SeismiraApp {
             ));
         }
 
-        // Envanter.
+        // Inventory.
         if let (Some(inv), Some(r)) = (&self.user.inventory, &self.user.inventory_results) {
             let mut s = String::from(
                 "lon,lat,buildings,label,shindo,jma_intensity,mmi,pga_g,pgv_cm_s,vs30_m_s,vs30_source,\
@@ -639,7 +641,8 @@ impl SeismiraApp {
         }
 
         files.push(("BENIOKU_README.txt".into(), readme(&quake, &rupture)));
-        // Otomatik rapor (Markdown + tarayıcıda yazdırılabilir HTML).
+        // Automatic report (Markdown + HTML that can be printed in the
+        // browser).
         if let Some((md, html)) = self.build_report() {
             files.push(("rapor_report.md".into(), md));
             files.push(("rapor_report.html".into(), html));
@@ -664,7 +667,7 @@ fn opt(v: Option<f64>, digits: usize) -> String {
     v.map_or(String::new(), |x| format!("{x:.digits$}"))
 }
 
-/// Dışa aktarma kök klasörü: `~/Seismira`.
+/// Root folder for exports: `~/Seismira`.
 pub(super) fn export_base() -> PathBuf {
     std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -672,7 +675,7 @@ pub(super) fn export_base() -> PathBuf {
         .join("Seismira")
 }
 
-/// Klasörü oluşturur ve dosyaları yazar; ızgara varsa üç GeoTIFF.
+/// Creates the folder and writes the files; three GeoTIFFs if there is a grid.
 fn write_export(
     files: &[(String, String)],
     grid: Option<&seismira_core::grid::ShakeGrid>,
@@ -708,8 +711,8 @@ fn write_export(
     Ok(dir)
 }
 
-/// Yerel değil UTC zaman damgası: YYYYAAGG-SSDDss (bağımlılıksız; Howard
-/// Hinnant'ın "civil_from_days" algoritması).
+/// UTC timestamp, not local time: YYYYMMDD-HHMMSS (without dependencies; Howard
+/// Hinnant's "civil_from_days" algorithm).
 pub(super) fn timestamp() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -804,7 +807,7 @@ fn readme(q: &seismira_core::quake::Quake, r: &seismira_core::rupture::Rupture) 
     )
 }
 
-/// Klasörü sistemin dosya yöneticisinde açar.
+/// Opens the folder in the system's file manager.
 fn open_folder(dir: &Path) {
     #[cfg(target_os = "windows")]
     let cmd = "explorer";

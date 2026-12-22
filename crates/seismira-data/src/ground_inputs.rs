@@ -1,37 +1,39 @@
-//! Faz 7 girdi katmanları (sıvılaşma: Zhu vd. 2017; heyelan: Nowicki
-//! Jessee vd. 2018), Vs30 ızgarasında (30″, 180°B–180°D, 84°K–56°G):
+//! Phase 7 input layers (liquefaction: Zhu et al. 2017; landslide: Nowicki
+//! Jessee et al. 2018) on the Vs30 grid (30″, 180°W–180°E, 84°N–56°S):
 //!
-//! - `slope30`: eğim (derece), GMTED2010 md30 (30″ medyan yükseklik),
-//!   Horn (1981) 3 × 3 farkları, enleme göre metrik hücre boyu.
-//! - `cti`: birleşik topoğrafik indis, HYDRO1k tanımı (USGS HYDRO1k
-//!   Documentation ReadMe, Bölüm 3.2.3 ve 3.2.5; Moore vd. 1991; Jessee 2018
-//!   bu ürünü kullanmış): CTI = ln(FA / tan β), FA = hücrenin kendisi hariç
-//!   yukarı havza alanı, km² cinsinden sayı (HYDRO1k'da 1 km hücre sayısı;
-//!   tepelerde 0). Düz hücrede tan β yerine 0,001. HYDRO1k FA = 0'da ne
-//!   yaptığını yazmıyor (ln 0 tanımsız); VARSAYIM: yaygın kural, FA'ya
-//!   hücrenin kendisi eklenir (ln((FA + 1 hücre) / tan β), km²). Fark:
-//!   HYDRO1k eğimi tam sayı derece en büyük komşu eğimi, burada Horn eğimi.
-//!   Jessee CTI'yi 0–19'a kırpıyor; katman 0–25 saklar.
-//! - `dr_km`: en yakın nehre uzaklık (km). Nehir = yukarı havza alanı
-//!   ≥ [`river_km2`] olan hücre, iç su hücresi (Vs30 göl kodu) ya da Natural
-//!   Earth 10m nehir orta hattı (kamu malı; düz deltalarda D8 hattının
-//!   kaymasını büyük nehirlerde düzeltir). Eşik kaynağı: Zhu 2017 nehirleri
-//!   HydroSHEDS'ten almış (Zhu 2017, Tufts doktora tezi Bölüm 3, "Data and
-//!   Resources": HydroSHEDS, Şubat 2014; o tarihte dağıtılan katman v1.0
-//!   RIV). HydroSHEDS Technical Documentation v1.4 (Nisan 2022) Bölüm 5.8:
-//!   RIV, 30″'te 25, 15″'te 100 yukarı hücre eşiğiyle seçilmiş (ikisi de
-//!   aynı alan: ekvatorda ~21,5 km², cos(enlem) ile küçülür).
-//! - `dc_km`: en yakın kıyıya (okyanus hücresine) uzaklık (km).
-//! - `precip_mm`: yıllık yağış (CHELSA V2.1 bio12, 1981–2010; Zhu 2017
-//!   WorldClim 1950–2000 kullanmış, fark docs/veri.md'de).
+//! - `slope30`: slope (degrees), GMTED2010 md30 (30″ median elevation), Horn
+//!   (1981) 3 × 3 differences, metric cell size by latitude.
+//! - `cti`: compound topographic index, HYDRO1k definition (USGS HYDRO1k
+//!   Documentation ReadMe, Sections 3.2.3 and 3.2.5; Moore et al. 1991; Jessee
+//!   2018 used this product): CTI = ln(FA / tan β), FA = upstream drainage area
+//!   excluding the cell itself, as a number in km² (number of 1 km cells in
+//!   HYDRO1k; 0 on ridges). 0.001 instead of tan β in a flat cell. HYDRO1k does
+//!   not say what it does for FA = 0 (ln 0 is undefined); ASSUMPTION: the
+//!   common rule, the cell itself is added to FA (ln((FA + 1 cell) / tan β),
+//!   km²). Difference: the HYDRO1k slope is the steepest neighbour slope in
+//!   integer degrees, here it is the Horn slope. Jessee clips the CTI to 0–19;
+//!   the layer stores 0–25.
+//! - `dr_km`: distance to the nearest river (km). River = a cell with an
+//!   upstream drainage area ≥ [`river_km2`], an inland water cell (Vs30 lake
+//!   code) or a Natural Earth 10m river centreline (public domain; corrects the
+//!   shift of the D8 line in flat deltas for large rivers). Source of the
+//!   threshold: Zhu 2017 took the rivers from HydroSHEDS (Zhu 2017, Tufts
+//!   doctoral thesis Chapter 3, "Data and Resources": HydroSHEDS, February
+//!   2014; the layer distributed at that time was v1.0 RIV). HydroSHEDS
+//!   Technical Documentation v1.4 (April 2022) Section 5.8: RIV was selected
+//!   with a threshold of 25 upstream cells at 30″ and 100 at 15″ (both the same
+//!   area: ~21.5 km² at the equator, decreasing with cos(latitude)).
+//! - `dc_km`: distance to the nearest coast (ocean cell) (km).
+//! - `precip_mm`: annual precipitation (CHELSA V2.1 bio12, 1981–2010; Zhu 2017
+//!   used WorldClim 1950–2000, the difference is in docs/veri.md).
 //!
-//! Akış yönleri: öncelikli taşma (priority-flood; Barnes vd. 2014,
-//! Computers & Geosciences 62, 117–127) ile, hücre keşfedildiği komşuya
-//! akar (D8); çukur ve düzlükler bu sırayla çözülür. Çıkışlar: okyanus,
-//! göl (Vs30 göl kodu: iç havzalarda — Hazar, Aral — sahte taşma nehri
-//! oluşmasın diye göller havuz sayılır) ve ızgaranın kuzey/güney kenarı.
-//! Uzaklıklar: 5 × 5 pahlı (chamfer) uzaklık dönüşümü, her satırda gerçek
-//! metrik adım boylarıyla (en büyük yön hatası ~%2).
+//! Flow directions: with priority-flood (Barnes et al. 2014, Computers &
+//! Geosciences 62, 117–127), a cell drains to the neighbour from which it was
+//! discovered (D8); pits and flats are resolved by this order. Outlets: ocean,
+//! lakes (Vs30 lake code: lakes count as sinks so that no spurious overflow
+//! river forms in endorheic basins — Caspian, Aral) and the north/south edge of
+//! the grid. Distances: 5 × 5 chamfer distance transform with the actual metric
+//! step lengths in each row (largest directional error ~2%).
 
 use crate::aig::{self, Aig};
 use crate::geotiff::GeoTiff;
@@ -43,26 +45,27 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-/// Ortalama Dünya yarıçapı (km), IUGG R1.
+/// Mean Earth radius (km), IUGG R1.
 const R_KM: f64 = 6371.0088;
-/// HydroSHEDS v1.0 RIV nehir eşiği, 30″ hücre sayısı (TechDoc v1.4 5.8).
+/// HydroSHEDS v1.0 RIV river threshold, number of 30″ cells (TechDoc v1.4 5.8).
 pub const RIVER_CELLS_30S: f64 = 25.0;
 
-/// Nehir eşiği (km²), enlem `lat_deg`'de: 25 adet 30″ hücrenin alanı
-/// (HydroSHEDS eşiği hücre sayısıyla tanımlı, bu yüzden enlemle küçülür).
-/// Bizim ızgaranın hücre boyundan bağımsızdır.
+/// River threshold (km²) at latitude `lat_deg`: the area of 25 cells of 30″
+/// (the HydroSHEDS threshold is defined as a number of cells, so it decreases
+/// with latitude). Independent of the cell size of our grid.
 pub fn river_km2(lat_deg: f64) -> f32 {
     let c = (30.0f64 / 3600.0).to_radians();
     (RIVER_CELLS_30S * R_KM * R_KM * c * c * lat_deg.to_radians().cos()) as f32
 }
-/// Uzaklık katmanlarının üst sınırı (km). Zhu 2017'de −0,2054/km:
-/// 50 km'de terim −10,3, olasılık ~0; ötesi kırpılır.
+/// Upper limit of the distance layers (km). −0.2054/km in Zhu 2017: at 50 km
+/// the term is −10.3, probability ~0; beyond that it is clipped.
 pub const DIST_MAX_KM: f32 = 50.0;
 
 const SINK: u8 = 9;
 const OUTLET: u8 = 8;
 const UNSEEN: u8 = 255;
-/// D8 komşuları: 0 D, 1 GD, 2 G, 3 GB, 4 B, 5 KB, 6 K, 7 KD (satır güneye artar).
+/// D8 neighbours: 0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE (rows increase
+/// southwards).
 const DX: [i32; 8] = [1, 1, 0, -1, -1, -1, 0, 1];
 const DY: [i32; 8] = [0, 1, 1, 1, 0, -1, -1, -1];
 
@@ -83,7 +86,7 @@ pub fn layers() -> Vec<LayerInfo> {
     ]
 }
 
-/// Hücre türü: 0 kara, 1 okyanus, 2 göl.
+/// Cell type: 0 land, 1 ocean, 2 lake.
 const LAND: u8 = 0;
 const OCEAN: u8 = 1;
 const LAKE: u8 = 2;
@@ -96,7 +99,8 @@ struct Ctx {
 }
 
 impl Ctx {
-    /// Komşu hücre dizini (boylamda sarar); satır dışındaysa `None`.
+    /// Index of the neighbouring cell (wraps in longitude); `None` if outside
+    /// the rows.
     #[inline]
     fn nb(&self, i: usize, k: usize) -> Option<usize> {
         let (x, y) = ((i % self.w) as i64, (i / self.w) as i64);
@@ -108,19 +112,19 @@ impl Ctx {
         Some(ny as usize * self.w + nx as usize)
     }
 
-    /// Satır `y` hücre merkezinin enlemi (derece).
+    /// Latitude of the cell centre of row `y` (degrees).
     fn lat(&self, y: usize) -> f64 {
         self.grid.north - (y as f64 + 0.5) * self.grid.cell
     }
 
-    /// Hücre alanı (km²).
+    /// Cell area (km²).
     fn area_km2(&self, y: usize) -> f32 {
         let c = self.grid.cell.to_radians();
         (R_KM * R_KM * c * c * self.lat(y).to_radians().cos()) as f32
     }
 }
 
-/// Horn (1981) eğimi, tan β. `e` tüm ızgara (m).
+/// Horn (1981) slope, tan β. `e` is the whole grid (m).
 fn tan_slope(ctx: &Ctx, e: &[i16], x: usize, y: usize) -> f32 {
     let (w, h) = (ctx.w, ctx.h);
     let c = ctx.grid.cell.to_radians();
@@ -134,13 +138,13 @@ fn tan_slope(ctx: &Ctx, e: &[i16], x: usize, y: usize) -> f32 {
     let (d, f) = (z(xm, y), z(xp, y));
     let (g, hh, i) = (z(xm, yp), z(x, yp), z(xp, yp));
     let dzdx = ((cc + 2.0 * f + i) - (a + 2.0 * d + g)) / (8.0 * dx_m);
-    // Satırlar arası gerçek uzaklık: kenar satırında tek yönlü fark.
+    // Actual distance between rows: a one-sided difference in an edge row.
     let span = (yp - ym) as f64 / 2.0;
     let dzdy = ((g + 2.0 * hh + i) - (a + 2.0 * b + cc)) / (8.0 * dy_m * span.max(0.5));
     (dzdx * dzdx + dzdy * dzdy).sqrt() as f32
 }
 
-/// Tüm ızgaralık kod dizisini döşemelere böler ve kodlar.
+/// Splits the code array of the whole grid into tiles and encodes it.
 pub(crate) fn encode_full(codes: &[u8], grid: &Grid) -> Result<Vec<Encoded>> {
     let (tx_n, ty_n) = (grid.tiles_x() as usize, grid.tiles_y() as usize);
     let t = grid.tile as usize;
@@ -168,7 +172,7 @@ pub(crate) fn encode_full(codes: &[u8], grid: &Grid) -> Result<Vec<Encoded>> {
     Ok(v?)
 }
 
-/// Su hücrelerine özel kod verir (okyanus, göl); geri kalan `f(i)`.
+/// Gives water cells their special code (ocean, lake); the rest is `f(i)`.
 fn codes_with_water(ctx: &Ctx, f: impl Fn(usize) -> u8 + Sync) -> Vec<u8> {
     (0..ctx.w * ctx.h)
         .into_par_iter()
@@ -180,15 +184,16 @@ fn codes_with_water(ctx: &Ctx, f: impl Fn(usize) -> u8 + Sync) -> Vec<u8> {
         .collect()
 }
 
-/// 5 × 5 pahlı uzaklık dönüşümü (km). `dist`: kaynaklar 0, diğerleri ∞.
+/// 5 × 5 chamfer distance transform (km). `dist`: 0 at sources, ∞ elsewhere.
 fn chamfer(ctx: &Ctx, dist: &mut [f32]) {
     let (w, h) = (ctx.w, ctx.h);
-    // İleri geçiş komşuları (önceki satırlar ya da aynı satırda soldakiler).
+    // Neighbours of the forward pass (earlier rows, or to the left in the same
+    // row).
     let mut fwd: Vec<(i32, i32)> = Vec::new();
     for dy in -2..=0i32 {
         for dx in -2..=2i32 {
             let prior = dy < 0 || dx < 0;
-            // 5 × 5'te yalnızca asal yönler (gcd = 1) gerekir.
+            // In 5 × 5 only the coprime directions (gcd = 1) are needed.
             let (a, b) = (dx.unsigned_abs(), dy.unsigned_abs());
             let prime = (a, b) == (1, 0) || (a, b) == (0, 1) || gcd(a, b) == 1;
             if prior && prime {
@@ -197,7 +202,7 @@ fn chamfer(ctx: &Ctx, dist: &mut [f32]) {
         }
     }
     let c = ctx.grid.cell.to_radians() * R_KM;
-    // Satır y ile y+dy arası adım boyu (orta enlem).
+    // Step length between rows y and y+dy (mean latitude).
     let step = |y: usize, dx: i32, dy: i32| -> f32 {
         let ym = y as f64 + f64::from(dy) / 2.0;
         let lat = ctx.grid.north - (ym + 0.5) * ctx.grid.cell;
@@ -252,7 +257,8 @@ fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 
-/// Çizgileri ızgaraya işler: her parça çeyrek hücre adımla örneklenir.
+/// Burns the lines into the grid: each segment is sampled with a step of a
+/// quarter cell.
 fn rasterize_lines(shp: &Path, grid: &Grid) -> Result<Vec<u32>> {
     let mut cells = Vec::new();
     for s in crate::read_shapes(shp)? {
@@ -302,7 +308,7 @@ pub fn run(
     let (w, h) = (grid.width as usize, grid.height as usize);
     let n = w * h;
 
-    // 1. Su maskesi (Vs30 özel kodları).
+    // 1. Water mask (Vs30 special codes).
     let mut water = vec![LAND; n];
     let t = grid.tile as usize;
     for ty in 0..grid.tiles_y() {
@@ -336,8 +342,8 @@ pub fn run(
         t0.elapsed().as_secs_f64()
     );
 
-    // 2. Yükseklik (GMTED md30). Izgara Vs30 ile aynı olmalı; GMTED'in
-    // köşesi 1/7200° (0,5″, ~15 m) kaymış, ihmal edilir.
+    // 2. Elevation (GMTED md30). The grid must be the same as Vs30; the corner
+    //    of GMTED is shifted by 1/7200° (0.5″, ~15 m), which is ignored.
     let mut dem = Aig::open(gmted, crate::gmted_tile_name)?;
     ensure!(
         dem.width == grid.width
@@ -367,7 +373,7 @@ pub fn run(
     let infos = layers();
     let mut encoded: Vec<Vec<Encoded>> = Vec::new();
 
-    // 3. Eğim.
+    // 3. Slope.
     let codes = codes_with_water(&ctx, |i| {
         let ts = tan_slope(&ctx, &elev, i % w, i / w);
         infos[0].quantize(ts.atan().to_degrees())
@@ -376,7 +382,7 @@ pub fn run(
     drop(codes);
     println!("eğim: {:.0} s", t0.elapsed().as_secs_f64());
 
-    // 4. Öncelikli taşma → D8 yönleri.
+    // 4. Priority-flood → D8 directions.
     let mut dir = vec![UNSEEN; n];
     let mut buckets: Vec<Vec<u32>> = (0..65536).map(|_| Vec::new()).collect();
     let key = |e: i16| (i32::from(e) + 32768) as usize;
@@ -396,7 +402,7 @@ pub fn run(
             match ctx.nb(i, k) {
                 Some(j) if ctx.water[j] != LAND => {
                     d = k as u8;
-                    // Asal yön tercih edilir (çapraz yerine).
+                    // A cardinal direction is preferred (over a diagonal).
                     if k % 2 == 0 {
                         break;
                     }
@@ -440,7 +446,7 @@ pub fn run(
         t0.elapsed().as_secs_f64()
     );
 
-    // 5. Akış birikimi (km²), zincir izleyen Kahn sıralaması.
+    // 5. Flow accumulation (km²), Kahn ordering that follows the chains.
     let down = |i: usize| -> Option<usize> {
         let d = dir[i];
         if d < 8 { ctx.nb(i, d as usize) } else { None }
@@ -497,7 +503,7 @@ pub fn run(
     // 6. CTI.
     let codes = codes_with_water(&ctx, |i| {
         let ts = tan_slope(&ctx, &elev, i % w, i / w).max(1e-3);
-        // FA + kendi hücresi (= acc, km²): bkz. modül belgesi.
+        // FA + the cell itself (= acc, km²): see the module documentation.
         infos[1].quantize((f64::from(acc[i]) / f64::from(ts)).ln() as f32)
     });
     encoded.push(encode_full(&codes, &grid)?);
@@ -505,12 +511,13 @@ pub fn run(
     drop(elev);
     println!("CTI: {:.0} s", t0.elapsed().as_secs_f64());
 
-    // 7. Nehre ve kıyıya uzaklık. Natural Earth orta hatları ek kaynak:
-    // düz deltalarda D8 hattı gerçek yataktan kayabiliyor (ör. New Orleans'ta
-    // Mississippi'ye ~2 km); büyük nehirlerin konumunu bunlar sabitler.
+    // 7. Distance to river and coast. The Natural Earth centrelines are an
+    //    additional source: in flat deltas the D8 line can shift from the
+    //    actual bed (e.g. ~2 km from the Mississippi in New Orleans); these pin
+    //    the position of large rivers.
     let ne_cells = rasterize_lines(rivers_shp, &grid)?;
     println!("Natural Earth nehir hücresi: {}", ne_cells.len());
-    // Satır başına eşik (enlemle değişir).
+    // Threshold per row (varies with latitude).
     let thr: Vec<f32> = (0..h).map(|y| river_km2(ctx.lat(y))).collect();
     let is_river = |i: usize| ctx.water[i] == LAND && acc[i] >= thr[i / w];
     let rivers = (0..n).filter(|&i| is_river(i)).count();
@@ -522,9 +529,9 @@ pub fn run(
     for (li, src) in [
         (
             2usize,
-            // İç sular da kaynak: Vs30 göl kodu geniş nehir yataklarını
-            // (ör. Amazon ana kolu) da kapsıyor; bunlar havuz sayıldığı için
-            // içlerinde birikim yok.
+            // Inland waters are a source too: the Vs30 lake code also covers
+            // wide river beds (e.g. the main stem of the Amazon); since these
+            // count as sinks there is no accumulation inside them.
             Box::new(|i: usize| ctx.water[i] == LAKE || is_river(i))
                 as Box<dyn Fn(usize) -> bool + Sync>,
         ),
@@ -546,7 +553,7 @@ pub fn run(
     }
     drop(acc);
 
-    // 8. Yağış (CHELSA bio12).
+    // 8. Precipitation (CHELSA bio12).
     let mut pr = GeoTiff::open(chelsa)?;
     let (pw, ph) = pr.size();
     let ox = (grid.west - pr.west) / grid.cell;
@@ -564,8 +571,8 @@ pub fn run(
         let s = y0 as usize * w;
         pr.rows(oy + y0, m, &mut p[s..s + m as usize * w])?;
     }
-    // bio12: kg m⁻² yıl⁻¹ = mm/yıl, ölçek 0,1 (CHELSA V2.1 teknik belge;
-    // örnek noktalarla aşağıda sınanır).
+    // bio12: kg m⁻² yr⁻¹ = mm/yr, scale 0.1 (CHELSA V2.1 technical document;
+    // tested below with sample points).
     let codes = codes_with_water(&ctx, |i| {
         let v = p[i];
         if v.is_nan() {
@@ -591,22 +598,22 @@ pub fn run(
     Ok(())
 }
 
-/// CHELSA V2.1 bio12 ölçek çarpanı (ham değer × ölçek = mm/yıl).
+/// Scale factor of CHELSA V2.1 bio12 (raw value × scale = mm/yr).
 const PRECIP_SCALE: f32 = 0.1;
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// HydroSHEDS TechDoc v1.4 5.8: 30″'te 25 hücre = 15″'te 100 hücre.
-    /// 30″ hücre ekvatorda ~0,927 km × 0,927 km = 0,8586 km² → 21,47 km².
+    /// HydroSHEDS TechDoc v1.4 5.8: 25 cells at 30″ = 100 cells at 15″. A 30″
+    /// cell at the equator is ~0.927 km × 0.927 km = 0.8586 km² → 21.47 km².
     #[test]
     fn nehir_esigi_hydrosheds_riv() {
         assert!((river_km2(0.0) - 21.466).abs() < 0.01, "{}", river_km2(0.0));
         let c15 = (15.0f64 / 3600.0).to_radians();
         let a15 = 100.0 * R_KM * R_KM * c15 * c15;
         assert!((f64::from(river_km2(0.0)) - a15).abs() < 1e-3);
-        // 60° enlemde yarısı.
+        // Half at latitude 60°.
         assert!((river_km2(60.0) - river_km2(0.0) / 2.0).abs() < 1e-3);
     }
 }

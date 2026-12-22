@@ -1,11 +1,12 @@
-//! "Gerçek depremler" penceresi ([`crate::realquakes`]): son 30 günün
-//! depremleri (ya da Kandilli kataloğunda seçilen yıllar) listelenir,
-//! seçilen senaryoya aktarılır.
+//! "Real earthquakes" window ([`crate::realquakes`]): lists the earthquakes of
+//! the last 30 days (or of the selected years in the Kandilli catalogue) and
+//! transfers the selected one to the scenario.
 //!
-//! Ortam tahmini (VARSAYIM, docs/arayuz.md): Slab2 levhası varsa odak levha
-//! yüzeyine ≤ 20 km ve ≤ 40 km derinde → arayüz (levha doğrultu / eğimi,
-//! ters fay); levhanın içinde ve > 40 km → levha içi; aksi halde ≤ 35 km
-//! sığ kabuk, daha derin levha içi. Kullanıcı panelden değiştirebilir.
+//! Guess of the setting (ASSUMPTION, docs/arayuz.md): if there is a Slab2 slab,
+//! a hypocentre ≤ 20 km from the slab surface and ≤ 40 km deep → interface
+//! (slab strike / dip, reverse fault); inside the slab and > 40 km → intraslab;
+//! otherwise ≤ 35 km shallow crust, deeper intraslab. The user can change it in
+//! the panel.
 
 use super::SeismiraApp;
 use crate::realquakes::{self, Geometry, RealQuake, Source};
@@ -21,25 +22,26 @@ pub(super) struct RealState {
     pub show: bool,
     source: Source,
     min_mag: f64,
-    /// Kandilli katalog yıl aralığı.
+    /// Year range of the Kandilli catalogue.
     years: (i32, i32),
     loading: Option<Receiver<Fetch>>,
-    /// İsteğin başladığı an (bekleme süresi göstergesi).
+    /// Moment the request started (waiting time indicator).
     loading_since: Option<std::time::Instant>,
     list: Vec<RealQuake>,
-    /// Liste katalog önbelleğinden geldiyse sunucudan alındığı an (UNIX s).
+    /// If the list came from the catalogue cache, when it was fetched from the
+    /// server (UNIX s).
     cached_at: Option<i64>,
     error: Option<String>,
     selected: Option<usize>,
     applying: Option<Receiver<Apply>>,
-    /// Aktarınca simülasyonu başlat ve gözlem karşılaştırmasını aç
-    /// ("Yükle ve karşılaştır", tek düğme).
+    /// After the transfer, start the simulation and open the comparison with
+    /// observations ("Load and compare", a single button).
     compare_after: bool,
     msg: Option<String>,
-    /// USGS olay kimliği → ShakeMap istasyon kaydı var mı (`None`:
-    /// bilinmiyor, düğme açık kalır).
+    /// USGS event id → does it have ShakeMap station records (`None`: unknown,
+    /// the button stays enabled).
     stations: HashMap<String, Option<bool>>,
-    /// Süren istasyon denetimi: (olay kimliği, kanal).
+    /// Station check in progress: (event id, channel).
     checking: Option<(String, Receiver<Option<bool>>)>,
 }
 
@@ -69,7 +71,7 @@ impl SeismiraApp {
     pub(super) fn real_window(&mut self, ctx: &egui::Context) {
         let lang = self.lang;
         let t = |k: &str| lang.t(k);
-        // Arka plan sonuçları.
+        // Background results.
         if let Some(rx) = &self.real.loading {
             match rx.try_recv() {
                 Ok(r) => {
@@ -101,7 +103,8 @@ impl SeismiraApp {
                     self.real_apply(&q, np);
                     if std::mem::take(&mut self.real.compare_after) {
                         self.start_sim(ctx);
-                        // İstasyon kaydı yoksa pencere açılmaz; iletide yazar.
+                        // Without station records the window is not opened; the
+                        // message says so.
                         self.observed.show |= self.observed.has_data();
                     }
                 }
@@ -124,7 +127,7 @@ impl SeismiraApp {
             }
         }
         let mut open = self.real.show;
-        // Some(önbelleği atla).
+        // Some(bypass the cache).
         let mut fetch = None;
         let mut apply = None;
         egui::Window::new(t("real-title"))
@@ -193,8 +196,9 @@ impl SeismiraApp {
                                 .small()
                                 .weak(),
                         );
-                        // İstek kesilemez (ureq); yanıtı beklemeyi bırakırız,
-                        // iş parçacığı yanıtı boş kanala yollayıp biter.
+                        // The request cannot be interrupted (ureq); we stop
+                        // waiting for the reply, and the thread sends it to a
+                        // closed channel and ends.
                         if ui.small_button(t("real-cancel")).clicked() {
                             st.loading = None;
                             st.loading_since = None;
@@ -249,7 +253,8 @@ impl SeismiraApp {
                             }
                         }
                     });
-                    // Katalogda binlerce satır olabilir: yalnız görünenler çizilir.
+                    // The catalogue can have thousands of rows: only the
+                    // visible ones are drawn.
                     let row_h = ui.text_style_height(&egui::TextStyle::Small)
                         + 2.0 * ui.spacing().button_padding.y
                         + ui.spacing().item_spacing.y;
@@ -293,8 +298,9 @@ impl SeismiraApp {
                             apply = st.selected.map(|i| st.list[i].clone());
                             st.compare_after = false;
                         }
-                        // Gözlem (ShakeMap istasyonları) yalnız USGS'de; seçilince
-                        // istasyon kaydı olup olmadığı arka planda denetlenir.
+                        // Observations (ShakeMap stations) exist only at USGS;
+                        // on selection, whether there are station records is
+                        // checked in the background.
                         let sel = st.selected.map(|i| &st.list[i]);
                         if let Some(q) = sel.filter(|q| q.detail.is_some()) {
                             let checking = st.checking.as_ref().is_some_and(|(id, _)| *id == q.id);
@@ -350,7 +356,8 @@ impl SeismiraApp {
             self.real.loading_since = Some(std::time::Instant::now());
             self.real.msg = None;
         }
-        // Seçilen USGS depremi: istasyon kaydı denetimi (bir kez, arka planda).
+        // Selected USGS earthquake: station record check (once, in the
+        // background).
         let check = self
             .real
             .selected
@@ -381,13 +388,14 @@ impl SeismiraApp {
             self.real.checking = Some((id, rx));
         }
         if let Some(q) = apply {
-            // USGS: moment tensörü ayrıntıdan (arka planda); EMSC: yok.
+            // USGS: moment tensor from the detail (in the background); EMSC:
+            // none.
             let (tx, rx) = std::sync::mpsc::channel();
             let c = ctx.clone();
             let _ = std::thread::Builder::new()
                 .name("moment-tensörü".into())
                 .spawn(move || {
-                    // USGS: moment tensörü + ShakeMap kırılma modeli.
+                    // USGS: moment tensor + ShakeMap rupture model.
                     let d = match &q.detail {
                         Some(u) => realquakes::fetch_detail(u),
                         None => Ok(realquakes::Detail::default()),
@@ -399,13 +407,13 @@ impl SeismiraApp {
         }
     }
 
-    /// Seçilen depremi taslağa aktarır.
+    /// Transfers the selected earthquake to the draft.
     fn real_apply(&mut self, rq: &RealQuake, detail: Result<realquakes::Detail, String>) {
         let lang = self.lang;
         let mut q = Quake::new((rq.lon, rq.lat));
         q.mw = rq.mag;
         q.depth_km = rq.depth_km.max(1.0);
-        // Ortam (modül notu).
+        // Setting (module note).
         let hit = self
             .slab
             .as_deref()
@@ -427,8 +435,9 @@ impl SeismiraApp {
             log::warn!("olay ayrıntısı alınamadı: {e}");
             realquakes::Detail::default()
         });
-        // ShakeMap kırılma modeli varsa fay ondan; düğüm düzlemi kırılmaya
-        // en yakın olan (iki düzlem belirsizliğini çözer).
+        // If there is a ShakeMap rupture model the fault comes from it; the
+        // nodal plane is the one closest to the rupture (resolves the two-plane
+        // ambiguity).
         let rupture = realquakes::rupture_geometry(
             &detail.quads,
             &detail.planes,
@@ -476,7 +485,8 @@ impl SeismiraApp {
                     q.rupture_km = Some([length.round().max(1.0), width.round().max(1.0)]);
                 }
             }
-            // Arayüz modeli ters fay ister (Parker vd. 2020).
+            // The interface model requires a reverse fault (Parker et al.
+            // 2020).
             if q.setting == Setting::Interface && q.fault != FaultType::Reverse {
                 q.rake = 90.0;
                 q.fault = FaultType::Reverse;
@@ -484,7 +494,7 @@ impl SeismiraApp {
         }
         match (q.setting, np, hit) {
             _ if rupture.is_some() => {}
-            // Arayüz: levha geometrisi, ters fay (CY / Parker arayüzü).
+            // Interface: slab geometry, reverse fault (CY / Parker interface).
             (Setting::Interface, _, Some(h)) => {
                 q.strike = h.geometry.strike.round().rem_euclid(360.0);
                 q.dip = h.geometry.dip.round().max(1.0);
@@ -500,7 +510,7 @@ impl SeismiraApp {
             _ => {}
         }
         self.cancel_sim();
-        // Model ağırlıkları kullanıcının seçimi: korunur.
+        // The model weights are the user's choice: kept.
         q.gmm_weights = self.draft.quake.gmm_weights;
         self.draft.quake = q;
         self.draft.has_epicenter = true;

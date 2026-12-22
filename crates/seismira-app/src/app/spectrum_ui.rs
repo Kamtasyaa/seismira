@@ -1,10 +1,12 @@
-//! Tepki spektrumu penceresi (README "Önemli": tepki spektrumu + TBDY-2018).
+//! Response spectrum window (README, "Important": response spectrum +
+//! TBDY-2018).
 //!
-//! Simülasyon açıkken haritada sağ tıklanan noktanın %5 sönümlü spektrumu
-//! (RotD50; medyan ve ±1σ, [`seismira_core::shaking::Scenario::spectrum`])
-//! ve kullanıcı S_S / S_1 girdiyse TBDY-2018 yatay elastik tasarım
-//! spektrumu ([`seismira_core::tbdy`]). Hesap küçük (≈ 50 × 4 model
-//! değerlendirmesi): arayüz iş parçacığında, yalnızca tıklamada.
+//! While a simulation is open, the 5%-damped spectrum of the point
+//! right-clicked on the map (RotD50; median and ±1σ,
+//! [`seismira_core::shaking::Scenario::spectrum`]) and, if the user has entered
+//! S_S / S_1, the TBDY-2018 horizontal elastic design spectrum
+//! ([`seismira_core::tbdy`]). The computation is small (≈ 50 × 4 model
+//! evaluations): on the interface thread, only on a click.
 
 use super::SeismiraApp;
 use eframe::egui::{self, Color32, Pos2, RichText, Stroke, pos2, vec2};
@@ -14,7 +16,7 @@ use std::fmt::Write as _;
 
 const MEDIAN: Color32 = Color32::from_rgb(0xFF, 0xB3, 0x47);
 const BAND: Color32 = Color32::from_rgba_premultiplied(0x60, 0x43, 0x1A, 0x60);
-/// ESHM20 eş tehlike spektrumları: 50 yılda %10 ve %2 (kaya).
+/// ESHM20 uniform hazard spectra: 10% and 2% in 50 years (rock).
 const UHS_COLORS: [Color32; 2] = [
     Color32::from_rgb(0x9C, 0xE0, 0x8A),
     Color32::from_rgb(0xF2, 0x8C, 0xC8),
@@ -23,22 +25,22 @@ const DESIGN: Color32 = Color32::from_rgb(0x7F, 0xD8, 0xFF);
 
 pub(super) struct SpectrumState {
     pub show: bool,
-    /// Seçili nokta ve hesaplanan spektrum (Vs30, Vs30 kaynağı metni,
-    /// noktadaki D5-95 medyanı s).
+    /// Selected point and the computed spectrum (Vs30, text of the Vs30 source,
+    /// median D5-95 at the point in s).
     pub point: Option<(f64, f64)>,
     result: Option<(SiteSpectrum, f64, &'static str, f64)>,
-    /// Yapay kayıt: hedef TBDY mi (değilse senaryo tahmini), tohum, arka
-    /// plan üretimi ve sonucu.
+    /// Artificial record: is the target TBDY (otherwise the scenario estimate),
+    /// seed, background generation and its result.
     synth_design: bool,
     seed: u64,
     synth_job: Option<std::sync::mpsc::Receiver<seismira_core::synthetic::Accelerogram>>,
     synth: Option<seismira_core::synthetic::Accelerogram>,
-    /// TBDY harita katsayıları (kullanıcı girer; 0 = girilmedi).
+    /// TBDY map coefficients (entered by the user; 0 = not entered).
     ss: f64,
     s1: f64,
-    /// Zemin sınıfı elle seçildiyse; `None`: Vs30'dan.
+    /// Soil class if chosen by hand; `None`: from Vs30.
     class: Option<SiteClass>,
-    /// Grafiğin üst periyodu (s).
+    /// Upper period of the chart (s).
     t_max: f64,
     msg: Option<String>,
 }
@@ -63,7 +65,7 @@ impl Default for SpectrumState {
 }
 
 impl SpectrumState {
-    /// Simülasyon kapanınca eski sonuç atılır.
+    /// When the simulation is closed the old result is dropped.
     pub fn clear(&mut self) {
         self.point = None;
         self.result = None;
@@ -73,7 +75,8 @@ impl SpectrumState {
 }
 
 impl SeismiraApp {
-    /// Sağ tık: spektrum noktasını seçer ve hesaplar (simülasyon açıkken).
+    /// Right click: selects the spectrum point and computes (while a simulation
+    /// is open).
     pub(super) fn spectrum_pick(&mut self, at: (f64, f64)) {
         let (Some(sim), Ok(tt)) = (&self.sim, &self.travel_times) else {
             return;
@@ -88,7 +91,7 @@ impl SeismiraApp {
         );
         let scenario = seismira_core::shaking::Scenario::with_slab(q, tt, self.slab.as_deref())
             .with_crust_region(region);
-        // Zemin: kullanıcı Vs30 → USGS haritası → referans.
+        // Ground: user Vs30 → USGS map → reference.
         let (vs30, src) = match self.user.vs30.as_ref().and_then(|u| u.sample(at.0, at.1)) {
             Some(v) => (v, "spectrum-vs30-user"),
             None => match self.vs30.as_ref().and_then(|m| m.site(at.0, at.1).ok()) {
@@ -117,7 +120,7 @@ impl SeismiraApp {
         let mut open = self.spectrum.show;
         let mut save = false;
         let mut save_synth = false;
-        // ESHM20 eş tehlike spektrumları (nokta kapsamdaysa).
+        // ESHM20 uniform hazard spectra (if the point is covered).
         let uhs = match (&self.hazard_data, self.spectrum.point) {
             (Some(h), Some((lon, lat))) => super::hazard_ui::uhs_pair(h, lon, lat),
             _ => Vec::new(),
@@ -128,7 +131,7 @@ impl SeismiraApp {
             .default_width(520.0)
             .show(ctx, |ui| {
                 let st = &mut self.spectrum;
-                // Arka plan üretimi bitti mi?
+                // Has the background generation finished?
                 if let Some(rx) = &st.synth_job {
                     match rx.try_recv() {
                         Ok(g) => {
@@ -168,7 +171,7 @@ impl SeismiraApp {
                     ui.colored_label(crate::panel::warn_color(), t("spectrum-out-of-model"));
                     return;
                 }
-                // TBDY girdileri.
+                // TBDY inputs.
                 ui.add_space(4.0);
                 ui.label(RichText::new(t("spectrum-tbdy")).small().weak());
                 let auto = SiteClass::from_vs30(*vs30_raw);
@@ -250,7 +253,7 @@ impl SeismiraApp {
                     }
                 });
                 plot(ui, lang, sp, design.as_ref(), &uhs, st.t_max);
-                // Açıklama.
+                // Legend.
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(MEDIAN, "━");
                     ui.label(RichText::new(t("spectrum-legend-median")).small());
@@ -285,7 +288,7 @@ impl SeismiraApp {
                 if let Some(m) = &st.msg {
                     ui.label(RichText::new(m).small());
                 }
-                // Yapay ivme kaydı (README "Önemli").
+                // Artificial acceleration record (README, "Important").
                 ui.separator();
                 ui.label(RichText::new(t("synth-title")).strong());
                 ui.label(RichText::new(t("synth-intro")).small().weak());
@@ -313,7 +316,7 @@ impl SeismiraApp {
                         if st.synth.is_some() {
                             st.seed = st.seed.wrapping_add(1);
                         }
-                        // Hedef: 0,05–5 s (spektrum periyotları).
+                        // Target: 0.05–5 s (spectrum periods).
                         let (periods, target): (Vec<f64>, Vec<f64>) = if st.synth_design {
                             let d = design.expect("tasarım");
                             seismira_core::shaking::SPECTRUM_PERIODS
@@ -439,7 +442,8 @@ impl SeismiraApp {
         );
     }
 
-    /// Yapay kaydı iki sütunlu metin olarak yazar (zaman s, ivme g).
+    /// Writes the artificial record as two-column text (time s, acceleration
+    /// g).
     fn synth_save(&mut self) {
         let lang = self.lang;
         let st = &mut self.spectrum;
@@ -474,7 +478,7 @@ impl SeismiraApp {
         );
     }
 
-    /// Haritada spektrum noktası (elmas).
+    /// Spectrum point on the map (diamond).
     pub(super) fn draw_spectrum_marker(&self, ui: &egui::Ui, rect: egui::Rect) {
         if !self.spectrum.show {
             return;
@@ -499,8 +503,8 @@ impl SeismiraApp {
     }
 }
 
-/// Doğrusal eksenli spektrum grafiği: ±1σ bandı, medyan, tasarım spektrumu.
-/// `uhs`: ESHM20 eş tehlike spektrumları (yıllık olasılık, (T, g) noktaları).
+/// Spectrum chart with linear axes: ±1σ band, median, design spectrum. `uhs`:
+/// ESHM20 uniform hazard spectra (annual probability, (T, g) points).
 fn plot(
     ui: &mut egui::Ui,
     lang: crate::i18n::Lang,
@@ -512,9 +516,10 @@ fn plot(
     let w = ui.available_width().max(300.0);
     let (resp, painter) = ui.allocate_painter(vec2(w, 280.0), egui::Sense::hover());
     let outer = resp.rect;
-    // Üst pay: eksen başlığı ("Spektral ivme (g)") kırpılmasın.
+    // Top margin: the axis title ("Spectral acceleration (g)") must not be
+    // clipped.
     let area = egui::Rect::from_min_max(outer.min + vec2(46.0, 22.0), outer.max - vec2(10.0, 30.0));
-    // Veri: (T, medyan, alt, üst); PGA T = 0'da.
+    // Data: (T, median, lower, upper); PGA at T = 0.
     let mut pts: Vec<(f64, f64, f64, f64)> = Vec::new();
     if let Some(m) = sp.pga {
         pts.push((
@@ -529,9 +534,9 @@ fn plot(
             continue;
         };
         if t > t_max * 1.0001 {
-            // Eğri sınır periyoduna kadar uzasın: önceki noktayla log-log
-            // ara değer (periyotlar logaritmik aralıklı, sınıra denk
-            // gelmeyebilir).
+            // The curve should extend to the limiting period: log-log
+            // interpolation with the previous point (the periods are
+            // logarithmically spaced and may not coincide with the limit).
             if let Some((t0, Some(m0))) = k.checked_sub(1).map(|j| sp.sa[j])
                 && t0 < t_max
             {
@@ -570,7 +575,7 @@ fn plot(
     let text = ui.visuals().text_color();
     let grid = ui.visuals().widgets.noninteractive.bg_stroke.color;
     let font = egui::FontId::proportional(11.0);
-    // Izgara ve eksen yazıları.
+    // Grid and axis labels.
     for k in 0..=5 {
         let v = y_max * f64::from(k) / 5.0;
         let yy = y(v);
@@ -617,7 +622,7 @@ fn plot(
         font,
         text,
     );
-    // ±1σ bandı (üçgen şerit; dışbükey olmayabilir).
+    // ±1σ band (triangle strip; may not be convex).
     if pts.len() >= 2 {
         let mut mesh = egui::Mesh::default();
         for p in &pts {
@@ -633,7 +638,7 @@ fn plot(
         let line: Vec<Pos2> = pts.iter().map(|p| pos2(x(p.0), y(p.1))).collect();
         painter.add(egui::Shape::line(line, Stroke::new(2.5, MEDIAN)));
     }
-    // Tasarım spektrumu (kesikli).
+    // Design spectrum (dashed).
     if let Some(d) = design {
         let n = 240;
         let line: Vec<Pos2> = (0..=n)
@@ -649,7 +654,7 @@ fn plot(
             4.0,
         ));
     }
-    // ESHM20 eş tehlike spektrumları (noktalı çizgi + işaretler).
+    // ESHM20 uniform hazard spectra (dotted line + markers).
     for (k, (_, u)) in uhs.iter().enumerate().take(UHS_COLORS.len()) {
         let line: Vec<Pos2> = u
             .iter()
@@ -666,7 +671,7 @@ fn plot(
             painter.circle_filled(*p, 2.5, UHS_COLORS[k]);
         }
     }
-    // İmleç: en yakın periyottaki değer.
+    // Cursor: value at the nearest period.
     if let Some(h) = resp.hover_pos()
         && area.contains(h)
         && !pts.is_empty()
@@ -694,7 +699,7 @@ fn plot(
             s.push_str(&lang.t_args("spectrum-hover-design", &[("d", lang.num(d.sae(p.0), 3))]));
         }
         for (poe, u) in uhs {
-            // Doğrusal ara değer (ESHM20 periyotları seyrek).
+            // Linear interpolation (the ESHM20 periods are sparse).
             let v = u.windows(2).find_map(|w| {
                 (w[0].0 <= p.0 && p.0 <= w[1].0).then(|| {
                     let f = (p.0 - w[0].0) / (w[1].0 - w[0].0).max(1e-9);
@@ -723,7 +728,7 @@ fn plot(
     }
 }
 
-/// İvme-zaman grafiği (g).
+/// Acceleration-time chart (g).
 fn accel_plot(
     ui: &mut egui::Ui,
     lang: crate::i18n::Lang,
@@ -782,7 +787,7 @@ fn accel_plot(
     );
 }
 
-/// Eksen üst sınırı için "güzel" yuvarlama (1, 2, 2,5, 5 × 10^k).
+/// "Nice" rounding for the upper limit of an axis (1, 2, 2.5, 5 × 10^k).
 fn nice_ceil(v: f64) -> f64 {
     let e = v.log10().floor();
     let base = 10f64.powf(e);
@@ -798,8 +803,8 @@ fn nice_ceil(v: f64) -> f64 {
 mod tests {
     use super::*;
 
-    /// Grafik pencere açmadan çizilir (gerçek senaryo spektrumu + TBDY),
-    /// imleç grafiğin üstündeyken de.
+    /// The chart is drawn without opening a window (actual scenario spectrum +
+    /// TBDY), also with the cursor over the chart.
     #[test]
     fn grafik_cizilir() {
         let t = seismira_core::traveltime::TravelTimes::load(std::path::Path::new(concat!(
@@ -831,7 +836,8 @@ mod tests {
         }
     }
 
-    /// İvme grafiği pencere açmadan çizilir (küçük yapay kayıt).
+    /// The acceleration chart is drawn without opening a window (small
+    /// artificial record).
     #[test]
     fn ivme_grafigi() {
         let periods = [0.1, 0.3, 1.0, 3.0];

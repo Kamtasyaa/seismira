@@ -1,20 +1,20 @@
-//! Veri hazırlama aracı: ham veriyi (shapefile, GeoTIFF, CSV) uygulamanın
-//! hızlı okuduğu kompakt ikili biçime çevirir.
+//! Data preparation tool: converts raw data (shapefile, GeoTIFF, CSV) to the
+//! compact binary format that the application reads quickly.
 //!
-//! Kullanım:
+//! Usage:
 //! ```text
-//! seismira-data natural-earth <girdi klasörü> <çıktı klasörü>
-//! seismira-data geonames <cities15000.txt> <admin1CodesASCII.txt> <çıktı.scty>
-//! seismira-data vs30 <median.tif> <sd.tif> <çıktı.sras>
-//! seismira-data city-sites <şehirler.scty> <vs30.sras> <ghsl.tif> <çıktı.ssit>
-//! seismira-data regions <admin1.shp> <vs30.sras> <ghsl.tif> <çıktı.sras> <çıktı.sreg>
-//! seismira-data exposure <esrm20 klasörü> <admin1.sras> <çıktı.sexp>
-//! seismira-data gem <gem klasörü> <admin1.sras> <çıktı.svul>
-//! seismira-data slope75 <gmted md75_grd> <vs30.sras> <çıktı.sras>
-//! seismira-data wtd <wtd_vs30grid.i16> <vs30.sras> <çıktı.sras>
-//! seismira-data liq-static <data/ground> <vs30.sras> <çıktı.sras> [--coastal]
-//! seismira-data roads <bölge.edges> [...] <çıktı.sroad>
-//! seismira-data ground-inputs <gmted md30_grd> <vs30.sras> <chelsa bio12.tif> <ne_10m_rivers.shp> <çıktı.sras>
+//! seismira-data natural-earth <input folder> <output folder>
+//! seismira-data geonames <cities15000.txt> <admin1CodesASCII.txt> <output.scty>
+//! seismira-data vs30 <median.tif> <sd.tif> <output.sras>
+//! seismira-data city-sites <cities.scty> <vs30.sras> <ghsl.tif> <output.ssit>
+//! seismira-data regions <admin1.shp> <vs30.sras> <ghsl.tif> <output.sras> <output.sreg>
+//! seismira-data exposure <esrm20 folder> <admin1.sras> <output.sexp>
+//! seismira-data gem <gem folder> <admin1.sras> <output.svul>
+//! seismira-data slope75 <gmted md75_grd> <vs30.sras> <output.sras>
+//! seismira-data wtd <wtd_vs30grid.i16> <vs30.sras> <output.sras>
+//! seismira-data liq-static <data/ground> <vs30.sras> <output.sras> [--coastal]
+//! seismira-data roads <region.edges> [...] <output.sroad>
+//! seismira-data ground-inputs <gmted md30_grd> <vs30.sras> <chelsa bio12.tif> <ne_10m_rivers.shp> <output.sras>
 //! ```
 
 use anyhow::{Context, Result, bail, ensure};
@@ -278,11 +278,11 @@ fn main() -> Result<()> {
     }
 }
 
-/// GMTED dosya adı: döşeme (sütun, satır) → kök ad. Döşemeler yalnızca
-/// satır satır (tek sütun): 0 → `w001001`, 1 → `w001000`, k ≥ 2 →
-/// `z001{k−1:03}`. md30'da 2, md75'te 33 dosya; dosya sayısı ve son
-/// dosyanın blok sayısı tutuyor, ayrıca GeoTIFF döşemeleriyle
-/// karşılaştırarak doğrulandı (`aig-check`, docs/veri.md).
+/// GMTED file name: tile (column, row) → base name. The tiles are only row by
+/// row (a single column): 0 → `w001001`, 1 → `w001000`, k ≥ 2 → `z001{k−1:03}`.
+/// 2 files in md30, 33 in md75; the number of files and the number of blocks in
+/// the last file match, and it was also verified by comparing with GeoTIFF
+/// tiles (`aig-check`, docs/veri.md).
 pub fn gmted_tile_name(tx: u32, ty: u32) -> String {
     assert_eq!(tx, 0, "GMTED döşemeleri tek sütun");
     match ty {
@@ -292,7 +292,7 @@ pub fn gmted_tile_name(tx: u32, ty: u32) -> String {
     }
 }
 
-/// AIG okuyucusunu aynı ızgaradaki GeoTIFF döşemeleriyle karşılaştırır.
+/// Compares the AIG reader with GeoTIFF tiles on the same grid.
 fn aig_check(dir: &Path, tifs: &[String]) -> Result<()> {
     let mut aig = aig::Aig::open(dir, gmted_tile_name)?;
     for t in tifs {
@@ -344,42 +344,43 @@ fn aig_check(dir: &Path, tifs: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Bir istasyonun karşılaştırma satırı. ln PGV'ler: gözlenen, A, B, C.
+/// Comparison row of a station. ln PGVs: observed, A, B, C.
 struct Row {
     code: String,
     obs: f64,
-    /// A (ShakeMap mesafeleri ve Vs30'u); kendi ürettiğimiz istasyon
-    /// listesinde (ör. Kandilli kayıtları) yok.
+    /// A (the distances and Vs30 of ShakeMap); absent in a station list we
+    /// produced ourselves (e.g. Kandilli records).
     a: Option<f64>,
     b: f64,
-    /// ShakeMap Rrup (km); yoksa bizim fay geometrimizden.
+    /// ShakeMap Rrup (km); otherwise from our fault geometry.
     rrup: f64,
-    /// C (Vs30 haritası verildiyse).
+    /// C (if a Vs30 map was given).
     c: Option<f64>,
-    /// Dalma-batmada yay ardı mı (Slab2 verildiyse ve zon bulunduysa).
+    /// In subduction, is it in the back-arc (if Slab2 was given and the zone
+    /// was found).
     backarc: Option<bool>,
 }
 
-/// [`compare_shakemap`] sonucu.
+/// Result of [`compare_shakemap`].
 struct Compared {
-    /// Bizim fay geometrimiz.
+    /// Our fault geometry.
     fault: seismira_core::rupture::Rupture,
     rows: Vec<Row>,
-    /// ShakeMap'in mesafe vermediği (atlanan) istasyon sayısı.
+    /// Number of stations for which ShakeMap gives no distance (skipped).
     missing: usize,
-    /// Tek yatay kanalı (bileşen tanımı belirsiz, ör. "UNK") olan istasyon
-    /// sayısı; değer olduğu gibi kullanıldı.
+    /// Number of stations with a single horizontal channel (component
+    /// definition unclear, e.g. "UNK"); the value was used as is.
     single: usize,
-    /// ln(harita Vs30 / istasyon Vs30) ve harita kaynağı sayıları.
+    /// ln(map Vs30 / station Vs30) and the counts of the map sources.
     vs_ratio: Vec<f64>,
     vs_src: [usize; 4],
-    /// Dalma-batma: Slab2 zonu ve Parker bölgesi.
+    /// Subduction: Slab2 zone and Parker region.
     slab_zone: Option<String>,
     region: seismira_core::gmpe::psbah20::Region,
 }
 
-/// Bir karşılaştırmanın özeti: ortalama ve standart sapma ln(gözlenen /
-/// tahmin), ortalama ΔI (JMA aletsel şiddeti), |ΔI| < 1 olanların oranı.
+/// Summary of a comparison: mean and standard deviation of ln(observed /
+/// estimate), mean ΔI (JMA instrumental intensity), fraction with |ΔI| < 1.
 #[derive(Clone, Copy, Debug)]
 struct Summary {
     n: usize,
@@ -389,7 +390,7 @@ struct Summary {
     within_one: f64,
 }
 
-/// Seçilen karşılaştırma: 0 A, 1 B, 2 C.
+/// Selected comparison: 0 A, 1 B, 2 C.
 fn pick(r: &Row, k: usize) -> Option<f64> {
     match k {
         0 => r.a,
@@ -398,11 +399,12 @@ fn pick(r: &Row, k: usize) -> Option<f64> {
     }
 }
 
-/// Satırlardaki `k` karşılaştırmasının özeti.
+/// Summary of comparison `k` over the rows.
 fn summarize<'a>(rows: impl IntoIterator<Item = &'a Row>, k: usize) -> Option<Summary> {
     use seismira_core::intensity::jma_from_pgv_vector;
-    // ΔI için bileşen dönüşümü gerekmez: aynı istasyonda gözlenen ve
-    // tahmin edilen PGV aynı oranla çarpılır, farkta birbirini götürür.
+    // No component conversion is needed for ΔI: at the same station the
+    // observed and the estimated PGV are multiplied by the same ratio, which
+    // cancels in the difference.
     let to_i = |ln_pgv: f64| jma_from_pgv_vector(ln_pgv.exp());
     let pairs: Vec<(f64, f64)> = rows
         .into_iter()
@@ -424,22 +426,23 @@ fn summarize<'a>(rows: impl IntoIterator<Item = &'a Row>, k: usize) -> Option<Su
     })
 }
 
-/// ShakeMap istasyon ölçümleriyle karşılaştırma (CLAUDE.md Bölüm 14).
+/// Comparison with ShakeMap station measurements (CLAUDE.md Section 14).
 ///
-/// Gözlenen RotD50 yerine iki yatay bileşenin geometrik ortalaması
-/// kullanılır (Boore 2010: ikisi pratikte çok yakın). Tek yatay kanallı
-/// istasyonlarda (ör. Puebla 2017 atlas: "UNK") değer olduğu gibi alınır ve
-/// ayrıca sayılır. Karşılaştırmalar: (A) ShakeMap'in mesafeleriyle (yalnızca
-/// GMPE ve dönüşüm), (B) bizim fay geometrimizle, (C) Vs30 haritası
-/// verilirse bizim geometri + bizim Vs30 haritamız (uygulamanın tüm
-/// zinciri). A ve B istasyonun ShakeMap Vs30'unu kullanır.
+/// Instead of the observed RotD50 the geometric mean of the two horizontal
+/// components is used (Boore 2010: the two are very close in practice). For
+/// stations with a single horizontal channel (e.g. Puebla 2017 atlas: "UNK")
+/// the value is taken as is and they are counted separately. Comparisons: (A)
+/// with the distances of ShakeMap (only the GMPE and the conversion), (B) with
+/// our fault geometry, (C) if a Vs30 map is given, our geometry + our Vs30 map
+/// (the whole chain of the application). A and B use the ShakeMap Vs30 of the
+/// station.
 ///
-/// Model depremin ortamından: sığ kabukta dört NGA-West2 modelinin
-/// ortalaması (uygulamayla aynı; bölge merkez üssünün ülkesinden,
-/// [`crust_region_at`]); dalma-batmada Parker vd.
-/// (2020), bölge Slab2 verilirse merkez üssünün zonundan (uygulamayla aynı,
-/// `Scenario::with_slab`), yoksa küresel. Slab2 verilirse istasyonlar yay
-/// önü / yay ardı diye de sınıflanır.
+/// The model follows from the setting of the earthquake: in shallow crust the
+/// mean of the four NGA-West2 models (as in the application; the region from
+/// the country of the epicentre, [`crust_region_at`]); in subduction Parker et
+/// al. (2020), with the region from the zone of the epicentre if Slab2 is given
+/// (as in the application, `Scenario::with_slab`), otherwise global. If Slab2
+/// is given the stations are also classified as forearc / back-arc.
 fn compare_shakemap(
     stations: &Path,
     q: &seismira_core::quake::Quake,
@@ -534,9 +537,10 @@ fn compare_shakemap(
             .collect();
         let obs = match channels[..] {
             [(_, h1), (_, h2)] => (h1.ln() + h2.ln()) / 2.0,
-            // Tek kanal: "UNK" ya da eski (atlas) verilerde "peak". Bileşen
-            // tanımı belgede görülmedi (ShakeMap kılavuzu erişilemedi);
-            // olduğu gibi alınır, sonuçta "tek kanallı" sayısı yazılır.
+            // Single channel: "UNK", or "peak" in old (atlas) data. The
+            // component definition was not seen in a document (the ShakeMap
+            // manual was not accessible); taken as is, and the number of
+            // single-channel stations is printed in the result.
             [("UNK" | "peak", v)] => {
                 single += 1;
                 v.ln()
@@ -550,21 +554,21 @@ fn compare_shakemap(
             coords[1].as_f64().context("enlem")?,
         );
         let od = ours.distances(site);
-        // Vs30'u olmayan satır kendi ürettiğimiz listedendir (ör.
-        // scripts/fetch_koeri_validation.py): ShakeMap mesafesi ve Vs30'u
-        // yok → A hesaplanmaz, B'de de Vs30 haritası kullanılır (B = C).
+        // A row without a Vs30 comes from a list we produced ourselves (e.g.
+        // scripts/fetch_koeri_validation.py): it has no ShakeMap distance and
+        // Vs30 → A is not computed, and B uses the Vs30 map too (B = C).
         let (vs30, a, rrup) = match p["vs30"].as_f64() {
             Some(vs30) => {
                 let (Some(rrup), Some(rjb)) = (d["rrup"].as_f64(), d["rjb"].as_f64()) else {
-                    missing += 1; // ShakeMap bazı istasyonlarda mesafe vermiyor
+                    missing += 1; // ShakeMap gives no distance for some stations
                     continue;
                 };
-                // Yeni ShakeMap sürümleri Rx vermeyebilir: taban bloğu kabul
-                // edilir. (Tavan bloğu terimi cos δ ile çarpılır; dik
-                // faylarda etkisi ~0.)
+                // New ShakeMap versions may not give Rx: the footwall is
+                // assumed. (The hanging wall term is multiplied by cos δ; its
+                // effect is ~0 for vertical faults.)
                 let rx = d["rx"].as_f64().unwrap_or(-rjb);
-                // Kabukta ShakeMap kırılması yüzeyden başlıyor (rupture.json):
-                // Ztor = 0 (yalnızca CY14 kullanır).
+                // In crust the ShakeMap rupture starts at the surface
+                // (rupture.json): Ztor = 0 (only used by CY14).
                 let Some(a) = predict(rrup, rjb, rx, 0.0, vs30.clamp(vs_min, vs_max)) else {
                     continue;
                 };
@@ -625,12 +629,12 @@ fn compare_shakemap(
     })
 }
 
-/// `validate-shakemap` komutu: [`compare_shakemap`] sonucunu tablo olarak
-/// yazar. Argümanlar: `<stationlist.json> boylam enlem derinlik Mw doğrultu
-/// eğim fay(SS|RS|NS) [hiposantr_doğrultu_konumu] [--vs30 <dosya.sras>]
-/// [--setting crust|interface|intraslab] [--slab <slab2.sslb>]
-/// [--csv <istasyonlar.csv>]`; ya da konum argümanları yerine
-/// `--scenario <kimlik>` (hazır senaryo).
+/// `validate-shakemap` command: prints the result of [`compare_shakemap`] as a
+/// table. Arguments: `<stationlist.json> longitude latitude depth Mw strike dip
+/// fault(SS|RS|NS) [hypocentre_position_along_strike] [--vs30 <file.sras>]
+/// [--setting crust|interface|intraslab] [--slab <slab2.sslb>] [--csv
+/// <stations.csv>]`; or, instead of the position arguments, `--scenario <id>`
+/// (built-in scenario).
 fn validate_shakemap(stations: &Path, args: &[String]) -> Result<()> {
     use seismira_core::quake::{FaultType, Quake, Setting};
 
@@ -673,14 +677,15 @@ fn validate_shakemap(stations: &Path, args: &[String]) -> Result<()> {
     args.retain(|a| a != "--no-trace");
     let args = args.as_slice();
     if let Some(id) = scenario {
-        // Hazır senaryo (data/scenarios/scenarios.json): uygulamanın kullandığı
-        // depremin aynısı (elle kırılma boyutu ve odak konumu dahil).
+        // Built-in scenario (data/scenarios/scenarios.json): exactly the
+        // earthquake the application uses (including manual rupture size and
+        // hypocentre position).
         if !args.is_empty() {
             bail!("--scenario ile konum argümanları verilmez");
         }
         let mut q = scenario_quake(&id)?;
         if no_trace {
-            // Karşılaştırma: senaryonun eski tek düzlemli eşdeğeri.
+            // Comparison: the former single-plane equivalent of the scenario.
             q.trace = None;
         }
         return report_shakemap(stations, &q, vs30_map.as_ref(), slab.as_ref(), csv);
@@ -713,9 +718,10 @@ fn validate_shakemap(stations: &Path, args: &[String]) -> Result<()> {
     report_shakemap(stations, &q, vs30_map.as_ref(), slab.as_ref(), csv)
 }
 
-/// Sığ kabuk model ağırlıkları: `SEISMIRA_GMM_WEIGHTS` ortam değişkeni
-/// (ASK14,BSSA14,CB14,CY14,ASB14 sırasıyla, ör. "0,0,0,0,1" yalnızca ASB14);
-/// yoksa uygulamanın varsayılanı (dört NGA-West2 eşit).
+/// Shallow crustal model weights: the `SEISMIRA_GMM_WEIGHTS` environment
+/// variable (in the order ASK14,BSSA14,CB14,CY14,ASB14, e.g. "0,0,0,0,1" for
+/// ASB14 only); otherwise the application's default (the four NGA-West2 models
+/// equal).
 pub(crate) fn gmm_weights() -> seismira_core::gmpe::ngaw2::Weights {
     static W: std::sync::OnceLock<seismira_core::gmpe::ngaw2::Weights> = std::sync::OnceLock::new();
     *W.get_or_init(read_gmm_weights)
@@ -737,8 +743,8 @@ fn read_gmm_weights() -> seismira_core::gmpe::ngaw2::Weights {
     Weights(w)
 }
 
-/// Merkez üssünün kabuk bölgesi (uygulamadaki gibi: ülke, denizdeyse 100 km
-/// içindeki en yakın kara; `data/regions/admin1.*`).
+/// Crustal region of the epicentre (as in the application: the country, or the
+/// nearest land within 100 km if at sea; `data/regions/admin1.*`).
 fn crust_region_at(epicenter: (f64, f64)) -> Result<seismira_core::gmpe::CrustRegion> {
     use seismira_core::gmpe::CrustRegion;
     let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/regions"));
@@ -752,7 +758,8 @@ fn crust_region_at(epicenter: (f64, f64)) -> Result<seismira_core::gmpe::CrustRe
         .map_or(CrustRegion::Global, CrustRegion::from_iso))
 }
 
-/// Hazır senaryonun depremi (uygulamadaki `scenarios::parse` ile aynı alanlar).
+/// Earthquake of the built-in scenario (the same fields as `scenarios::parse`
+/// in the application).
 fn scenario_quake(id: &str) -> Result<seismira_core::quake::Quake> {
     use seismira_core::quake::{FaultType, Quake, Setting};
     let path = Path::new(concat!(
@@ -890,7 +897,7 @@ fn report_shakemap(
             vs_src[2]
         );
     }
-    // Mesafeye göre (ShakeMap Rrup) ortalama ΔI: uzak alan eğilimi.
+    // Mean ΔI by distance (ShakeMap Rrup): far-field trend.
     println!(
         "\n| Rrup (km) | n | ort. ΔI (A) | ort. ΔI (B) | ort. ΔI (C) |\n|---|---|---|---|---|"
     );
@@ -950,9 +957,10 @@ fn report_shakemap(
     Ok(())
 }
 
-/// GeoNames şehir dökümünü `.scty` biçimine çevirir (nüfusa göre azalan).
-/// Sütunlar: GeoNames readme.txt, "geoname" tablosu (0 tabanlı: 1 ad,
-/// 4 enlem, 5 boylam, 7 özellik kodu, 8 ülke, 10 admin1 kodu, 14 nüfus).
+/// Converts the GeoNames city dump to the `.scty` format (by decreasing
+/// population). Columns: GeoNames readme.txt, "geoname" table (0-based: 1 name,
+/// 4 latitude, 5 longitude, 7 feature code, 8 country, 10 admin1 code, 14
+/// population).
 fn geonames(cities_txt: &Path, admin1_txt: &Path, output: &Path) -> Result<()> {
     use seismira_core::cities::{City, write};
     use std::collections::HashMap;
@@ -961,8 +969,8 @@ fn geonames(cities_txt: &Path, admin1_txt: &Path, output: &Path) -> Result<()> {
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            // GeoNames bazı admin1 adlarına İngilizce tür eki koyar
-            // ("Afyonkarahisar Province"); bölge adı olarak gereksiz.
+            // GeoNames adds an English type suffix to some admin1 names
+            // ("Afyonkarahisar Province"); unnecessary as a region name.
             let name = f.get(1)?;
             let name = ["Province", "Prefecture"]
                 .iter()
@@ -1017,7 +1025,7 @@ fn geonames(cities_txt: &Path, admin1_txt: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Natural Earth katmanlarını ölçek başına bir `.smap` dosyasına çevirir.
+/// Converts the Natural Earth layers to one `.smap` file per scale.
 fn natural_earth(input: &Path, output: &Path) -> Result<()> {
     std::fs::create_dir_all(output)?;
     for scale in ["110m", "50m", "10m"] {
@@ -1038,7 +1046,7 @@ fn natural_earth(input: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Tüm şekilleri okur; boş (NullShape) kayıtlar çağıran tarafta atlanır.
+/// Reads all shapes; empty (NullShape) records are skipped by the caller.
 fn read_shapes(path: &Path) -> Result<Vec<Shape>> {
     ShapeReader::from_path(path)
         .and_then(|r| r.read())
@@ -1050,7 +1058,7 @@ fn project(p: &Point) -> [f64; 2] {
     [x, y]
 }
 
-/// Halkanın kapanış noktasını (ilk noktanın tekrarı) atar.
+/// Drops the closing point of the ring (a repeat of the first point).
 fn open_ring(points: &[Point]) -> &[Point] {
     match points {
         [first, .., last] if first == last => &points[..points.len() - 1],
@@ -1058,10 +1066,11 @@ fn open_ring(points: &[Point]) -> &[Point] {
     }
 }
 
-/// 180° meridyenini geçen kenar sayısı. Natural Earth geometrisi ±180°'de
-/// bölünmüş olmalı (CLAUDE.md Bölüm 8); geçen kenar varsa uyarılır.
-/// Kutup boyunca uzanan kenarlar (Antarktika'nın kapanışı, enlem ≈ −90°)
-/// gerçek bir geçiş değildir; Mercator'da haritanın alt kenarına düşer.
+/// Number of edges crossing the 180° meridian. The Natural Earth geometry
+/// should be split at ±180° (CLAUDE.md Section 8); a warning is given if an
+/// edge crosses. Edges running along the pole (the closing of Antarctica,
+/// latitude ≈ −90°) are not an actual crossing; in Mercator they fall on the
+/// bottom edge of the map.
 fn antimeridian_crossings(points: &[Point]) -> usize {
     points
         .windows(2)
@@ -1091,9 +1100,9 @@ fn polygons(name: &str, path: &Path) -> Result<Layer> {
 
     let mut orphan_holes = 0usize;
     for shape in &shapes {
-        // Her deliği, gerçekten içinde bulunduğu dış halkaya bağla. Shapefile
-        // sırası buna güvenmeye yetmez: Natural Earth 10m karada Hazar Denizi
-        // deliği Avrasya'nın hemen ardından gelmez.
+        // Attach each hole to the outer ring it is actually inside. The order
+        // in the shapefile is not reliable enough: in the Natural Earth 10m
+        // land the Caspian Sea hole does not come right after Eurasia.
         let mut groups: Vec<Vec<&[Point]>> = Vec::new();
         let mut bboxes: Vec<[f64; 4]> = Vec::new();
         let mut holes: Vec<&[Point]> = Vec::new();
@@ -1110,7 +1119,8 @@ fn polygons(name: &str, path: &Path) -> Result<Layer> {
         }
         for hole in holes {
             let Some(probe) = hole.first() else { continue };
-            // İç içe dış halkalar varsa en küçük kapsayan seçilir.
+            // If outer rings are nested the smallest one containing it is
+            // chosen.
             let owner = (0..groups.len())
                 .filter(|&i| in_bbox(&bboxes[i], probe) && point_in_ring(groups[i][0], probe))
                 .min_by(|&a, &b| bbox_area(&bboxes[a]).total_cmp(&bbox_area(&bboxes[b])));
@@ -1178,7 +1188,7 @@ fn in_bbox(b: &[f64; 4], p: &Point) -> bool {
     p.x >= b[0] && p.x <= b[2] && p.y >= b[1] && p.y <= b[3]
 }
 
-/// Işın atma (çift-tek kuralı) ile nokta-halka içerme testi.
+/// Point-in-ring test with ray casting (even-odd rule).
 fn point_in_ring(ring: &[Point], p: &Point) -> bool {
     let mut inside = false;
     let mut j = ring.len().wrapping_sub(1);
@@ -1271,14 +1281,14 @@ mod tests {
         Point { x, y }
     }
 
-    /// Bölüm 14 regresyonu: 1999 İzmit (Mw 7.6), USGS ShakeMap istasyonları
-    /// (depoda: data/validation/izmit1999). Kayıtlı sonuç (docs/dogrulama.md,
-    /// 2026-11-14): A ort. ΔI −0,24, %87; B −0,39, %84 (31 istasyon).
-    /// Yer hareketi, şiddet dönüşümü ya da kaynak geometrisi değişirse bu
-    /// test düşer: değişiklik bilinçliyse yeni sayılar belgeye yazılıp
-    /// buradaki beklenen değerler güncellenir.
-    /// 2017 Puebla (Mw 7,1, levha içi): Parker vd. (2020) + Slab2 bölgesi
-    /// (Orta Amerika kuzey). docs/dogrulama.md'deki A ve B satırları.
+    /// Section 14 regression: 1999 İzmit (Mw 7.6), USGS ShakeMap stations (in
+    /// the repository: data/validation/izmit1999). Recorded result
+    /// (docs/dogrulama.md, 2026-11-14): A mean ΔI −0.24, 87%; B −0.39, 84% (31
+    /// stations). If the ground motion, the intensity conversion or the source
+    /// geometry changes, this test fails: if the change is deliberate, the new
+    /// numbers are written to the document and the expected values here are
+    /// updated. 2017 Puebla (Mw 7.1, intraslab): Parker et al. (2020) + Slab2
+    /// region (Central America north). Rows A and B in docs/dogrulama.md.
     #[test]
     fn puebla_2017_dogrulamasi_kayitli_degerlerde() {
         use seismira_core::quake::{FaultType, Quake, Setting};
@@ -1286,7 +1296,7 @@ mod tests {
         let stations = Path::new(root).join("validation/puebla2017/stationlist.json");
         let slab =
             seismira_core::slab::Slab2::load(&Path::new(root).join("slab2/slab2.sslb")).unwrap();
-        // USGS: merkez üssü, derinlik, Mww düğüm düzlemi 1.
+        // USGS: epicentre, depth, Mww nodal plane 1.
         let mut q = Quake::new((-98.4887, 18.5499));
         q.depth_km = 48.0;
         q.mw = 7.1;
@@ -1322,7 +1332,8 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../data/validation/izmit1999/stationlist.json"
         ));
-        // Merkez üssü ve derinlik USGS; doğrultu / eğim USGS moment tensörü.
+        // Epicentre and depth from USGS; strike / dip from the USGS moment
+        // tensor.
         let mut q = Quake::new((29.864, 40.748));
         q.depth_km = 17.0;
         q.mw = 7.6;
@@ -1336,10 +1347,11 @@ mod tests {
             summarize(&c.rows, 0).unwrap(),
             summarize(&c.rows, 1).unwrap(),
         );
-        assert!(summarize(&c.rows, 2).is_none()); // Vs30 haritası verilmedi
+        assert!(summarize(&c.rows, 2).is_none()); // no Vs30 map given
         let close = |x: f64, want: f64| (x - want).abs() < 0.01;
-        // Model: dört NGA-West2 ortalaması, Türkiye bölgesi (2026-11-24);
-        // önce yalnız CY14: A −0.24 / −0.31 / 0.66, B −0.36 / −0.45 / 0.69.
+        // Model: mean of the four NGA-West2 models, Türkiye region
+        // (2026-11-24); previously CY14 only: A −0.24 / −0.31 / 0.66, B −0.36 /
+        // −0.45 / 0.69.
         assert!(close(a.mean_di, -0.38) && close(a.mean_ln, -0.48), "{a:?}");
         assert!(
             close(a.sd_ln, 0.65) && close(a.within_one, 26.0 / 31.0),
@@ -1350,9 +1362,10 @@ mod tests {
             close(b.sd_ln, 0.68) && close(b.within_one, 26.0 / 31.0),
             "{b:?}"
         );
-        // Ortalama ölçütü (|ΔI| < 0,3) bu gözlem setiyle ARANMAZ: ShakeMap
-        // atlas İzmit gözlemleri NGA-West2'deki aynı kayıtlardan ~0,46 ln
-        // düşük (docs/dogrulama.md "NGA-West2 kayıtlarıyla"). %80 koşulu:
+        // The mean criterion (|ΔI| < 0.3) is NOT required with this set of
+        // observations: the ShakeMap atlas observations for İzmit are ~0.46 ln
+        // lower than the same records in NGA-West2 (docs/dogrulama.md on the
+        // NGA-West2 records). The 80% condition:
         assert!(a.within_one >= 0.8);
     }
 
@@ -1362,7 +1375,7 @@ mod tests {
         assert!(point_in_ring(&square, &pt(5.0, 5.0)));
         assert!(!point_in_ring(&square, &pt(15.0, 5.0)));
         assert!(!point_in_ring(&square, &pt(5.0, -1.0)));
-        // İçbükey (U şekli): girintideki nokta dışarıda.
+        // Concave (U shape): the point in the notch is outside.
         let u = [
             pt(0.0, 0.0),
             pt(9.0, 0.0),

@@ -1,17 +1,18 @@
-//! Sıvılaşmanın (Zhu vd. 2017) sarsıntıdan bağımsız kısmını önceden hesaplar
-//! → `data/ground/liq_static.sras` (biçim: seismira-core
-//! `groundfailure::static_layer`; docs/bilim.md 7.9 "paket boyutu").
+//! Precomputes the part of liquefaction (Zhu et al. 2017) that does not depend
+//! on the shaking → `data/ground/liq_static.sras` (format: seismira-core
+//! `groundfailure::static_layer`; docs/bilim.md 7.9 on package size).
 //!
-//! Girdi: `ground-inputs` (precip_mm, dc_km, dr_km), `slope75` (slope_q0–3),
-//! isteğe bağlı `wtd` ve Vs30. Hücre hesabı çekirdeğin ham yoluyla
-//! (`liquefaction_grid::raw_base`) aynı işlevdir.
+//! Input: `ground-inputs` (precip_mm, dc_km, dr_km), `slope75` (slope_q0–3),
+//! optionally `wtd`, and Vs30. The cell computation is the same function as the
+//! core's raw path (`liquefaction_grid::raw_base`).
 //!
-//! Yazılan katmanlar: liq_x ve liq_cls (8 bit). İnce düzeltme (liq_xf)
-//! hesaplanıp yalnızca niceleme hatası raporlanır.
+//! Layers written: liq_x and liq_cls (8 bit). The fine correction (liq_xf) is
+//! computed and only its quantization error is reported.
 //!
-//! `coastal_only`: wtd verilmez, her hücre Zhu kıyı modeliyle hesaplanır.
-//! DAĞITILACAK paket böyle üretilir: Fan WTD'nin yeniden dağıtım izni yok
-//! (docs/veri.md); wtd'den türetilmiş statik katman da dağıtılamaz.
+//! `coastal_only`: wtd is not given and every cell is computed with the Zhu
+//! coastal model. The package TO BE DISTRIBUTED is produced this way: there is
+//! no permission to redistribute the Fan WTD (docs/veri.md), so a static layer
+//! derived from wtd cannot be distributed either.
 
 use anyhow::{Context, Result, ensure};
 use rayon::prelude::*;
@@ -23,8 +24,8 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-/// Niceleme hatası özeti için başvuru sarsıntısı (M 7,5; PGV 50 cm/s,
-/// PGA 0,3 g): bu sarsıntıda tüm hücrelerin kaplama toplamı.
+/// Reference shaking for the summary of the quantization error (M 7.5; PGV 50
+/// cm/s, PGA 0.3 g): total coverage of all cells under this shaking.
 const REF: (f64, f64, f64) = (50.0, 0.3, 7.5);
 
 #[derive(Default, Clone, Copy)]
@@ -230,8 +231,9 @@ pub fn run(ground: &Path, vs30: &Path, output: &Path, coastal_only: bool) -> Res
         bytes(&enc[1]) as f64 / 1e6,
         bytes(&enc[2]) as f64 / 1e6
     );
-    // Yalnızca kaba kod yazılır (liq_xf yok): 16 bit paketi ~2 kat büyütüyor,
-    // 8 bit toplamı ~%0,03 değiştiriyor (docs/bilim.md 7.9 "paket boyutu").
+    // Only the coarse code is written (no liq_xf): 16 bit makes the package ~2
+    // times larger, 8 bit changes the total by ~0.03% (docs/bilim.md 7.9 on
+    // package size).
     let [ex, _ef, ec] = enc;
     let mut out = BufWriter::new(File::create(output)?);
     raster::write(&mut out, &grid, &static_layer::layers(false), &[ex, ec])?;

@@ -1,17 +1,18 @@
-// Bölge sınırı vurgusu: ekran ölçeğinde kalın çizgi. Her sınır parçası
-// iki üçgenlik bir dörtgendir; köşeler parçanın iki ucunu (a, b), dik yönde
-// tarafı (side = ±1) ve hangi uçta olduğunu (end = 0/1) taşır. Genişlik ve
-// kare uç uzatması piksel cinsinden vertex shader'da uygulanır; böylece
-// yakınlaştırmada çizgi kalınlığı sabit kalır ve geometri yeniden
-// üretilmez. Renk ve opaklık (yanıp sönme) uniform'dan gelir.
+// Region border highlighting: thick lines in screen scale. Each border segment
+// is a quad of two triangles; the vertices carry the two ends of the segment
+// (a, b), the side in the perpendicular direction (side = ±1) and which end
+// they are at (end = 0/1). The width and the square cap extension are applied
+// in the vertex shader in pixels, so the line width stays constant when zooming
+// and the geometry is not regenerated. Colour and opacity (blinking) come from
+// the uniform.
 
 struct LineUniforms {
-    scale: vec2<f32>,      // dünya birimi → NDC
+    scale: vec2<f32>,      // world units → NDC
     center: vec2<f32>,
-    viewport: vec2<f32>,   // fiziksel piksel
-    half_width: f32,       // piksel
+    viewport: vec2<f32>,   // physical pixels
+    half_width: f32,       // pixels
     first_copy: f32,
-    color: vec4<f32>,      // önceden çarpılmış alfa
+    color: vec4<f32>,      // premultiplied alpha
 };
 
 @group(0) @binding(0) var<uniform> u: LineUniforms;

@@ -1,10 +1,10 @@
-//! Tema: koyu (varsayılan; haritayı öne çıkaran, sade renkler) ve açık
-//! (kullanıcı isteği 2026-11-27; Görünüm → Tema, oturumluk: her açılışta
-//! koyu).
+//! Theme: dark (default; plain colours that bring the map forward) and light
+//! (user request 2026-11-27; View → Theme, for the session: dark at every
+//! launch).
 //!
-//! Harita ve harita üstü çizimler sabit renk yerine buradaki işlevleri
-//! kullanır ([`map_bg`], [`map_land`], [`box_bg`], [`box_text`],
-//! [`map_ink`], [`readable`] …); seçili tema süreç genelinde tek değerdir.
+//! The map and the drawings on it use the functions here instead of fixed
+//! colours ([`map_bg`], [`map_land`], [`box_bg`], [`box_text`], [`map_ink`],
+//! [`readable`] …); the selected theme is a single process-wide value.
 
 use eframe::egui::{self, Color32, Theme};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,8 +32,8 @@ fn light() -> bool {
     LIGHT.load(Ordering::Relaxed)
 }
 
-/// Harita zemini (okyanus). Koyu: paneller bundan biraz açık durur ki harita
-/// en koyu ve en geniş yüzey olsun. Açık: OSM benzeri açık mavi.
+/// Map background (ocean). Dark: the panels are slightly lighter so that the
+/// map is the darkest and largest surface. Light: a light blue similar to OSM.
 pub fn map_bg() -> Color32 {
     if light() {
         Color32::from_rgb(0xB8, 0xD4, 0xE3)
@@ -42,7 +42,7 @@ pub fn map_bg() -> Color32 {
     }
 }
 
-/// Harita karası (kutu kenarı kontrastı için de).
+/// Land on the map (also for the contrast of the box edge).
 pub fn map_land() -> Color32 {
     if light() {
         Color32::from_rgb(0xF2, 0xEF, 0xE9)
@@ -51,7 +51,7 @@ pub fn map_land() -> Color32 {
     }
 }
 
-/// Ülke ve il sınırları.
+/// Country and province borders.
 pub fn admin0() -> Color32 {
     if light() {
         Color32::from_rgb(0x8C, 0x86, 0x80)
@@ -68,7 +68,7 @@ pub fn admin1() -> Color32 {
     }
 }
 
-/// Harita üstü kutuların (açıklama, ipucu) zemini; `alpha` 0–1 opaklık.
+/// Background of the boxes on the map (legend, tooltip); `alpha` 0–1 opacity.
 pub fn box_bg(alpha: f32) -> Color32 {
     if light() {
         Color32::from_rgb(0xFF, 0xFF, 0xFF).gamma_multiply(alpha)
@@ -77,7 +77,7 @@ pub fn box_bg(alpha: f32) -> Color32 {
     }
 }
 
-/// [`box_bg`] üstündeki metin.
+/// Text on [`box_bg`].
 pub fn box_text() -> Color32 {
     if light() {
         Color32::from_gray(25)
@@ -86,8 +86,8 @@ pub fn box_text() -> Color32 {
     }
 }
 
-/// Haritada doğrudan çizilen nötr çizgi / nokta (fay, iz, uyarı sınırı):
-/// koyu temada beyaz, açıkta neredeyse siyah; `alpha` 0–1.
+/// Neutral line / point drawn directly on the map (fault, trace, warning
+/// limit): white in the dark theme, almost black in the light one; `alpha` 0–1.
 pub fn map_ink(alpha: f32) -> Color32 {
     if light() {
         Color32::from_gray(30).gamma_multiply(alpha)
@@ -96,9 +96,10 @@ pub fn map_ink(alpha: f32) -> Color32 {
     }
 }
 
-/// Erken uyarı kapsamındaki ilin sınırı ve yanıp sönen dolgusu (`pulse`
-/// 0–1). Koyu temada beyaz; açık temada beyaz / koyu gri açık kara üzerinde
-/// okunmadığı için (kullanıcı, 2026-11-27) mavi-mor ton, daha yoğun dolgu.
+/// Border and blinking fill of a province covered by the early warning (`pulse`
+/// 0–1). White in the dark theme; in the light theme, because white / dark grey
+/// could not be read on light land (user, 2026-11-27), a blue-violet tone and a
+/// denser fill.
 pub fn warning_edge() -> Color32 {
     if light() {
         Color32::from_rgb(0x3F, 0x3D, 0xB8)
@@ -115,7 +116,7 @@ pub fn warning_fill(pulse: f32) -> Color32 {
     }
 }
 
-/// Modelin mesafe sınırı (kesikli çizgi).
+/// Distance limit of the model (dashed line).
 pub fn model_limit() -> Color32 {
     if light() {
         Color32::from_rgba_premultiplied(70, 70, 80, 210)
@@ -124,7 +125,7 @@ pub fn model_limit() -> Color32 {
     }
 }
 
-/// Sınır çizgilerinin altındaki hâle.
+/// Halo beneath the border lines.
 pub fn halo() -> Color32 {
     if light() {
         Color32::from_rgba_premultiplied(255, 255, 255, 200)
@@ -133,8 +134,9 @@ pub fn halo() -> Color32 {
     }
 }
 
-/// Panel zemininde okunacak renkli metin (uyarı, bildirim): açık temada
-/// koyulaştırılır (açık zeminde parlak sarı / kırmızı okunmaz).
+/// Coloured text to be read on the panel background (warning, notification):
+/// darkened in the light theme (bright yellow / red cannot be read on a light
+/// background).
 pub fn readable(c: Color32) -> Color32 {
     readable_in(light(), c)
 }
@@ -148,8 +150,8 @@ fn readable_in(light: bool, c: Color32) -> Color32 {
     }
 }
 
-/// Panelde renkli metin (bildirim akışı): beyaz açık temada normal metin
-/// rengine, diğerleri [`readable`] ile koyulaşır.
+/// Coloured text in the panel (notification feed): in the light theme white
+/// becomes the normal text colour, the others are darkened with [`readable`].
 pub fn on_panel(ui: &egui::Ui, c: Color32) -> Color32 {
     if !light() {
         c
@@ -160,7 +162,7 @@ pub fn on_panel(ui: &egui::Ui, c: Color32) -> Color32 {
     }
 }
 
-/// Eğitim uyarısı gibi her zaman görünmesi gereken bilgi metni.
+/// Information text that must always be visible, such as the education notice.
 pub fn warn_text() -> Color32 {
     if light() {
         Color32::from_rgb(0x7A, 0x52, 0x00)
@@ -171,7 +173,7 @@ pub fn warn_text() -> Color32 {
 
 const ACCENT: Color32 = Color32::from_rgb(0x3B, 0xA7, 0xB8);
 
-/// Temayı uygular ve seçer.
+/// Applies and selects the theme.
 pub fn apply(ctx: &egui::Context, mode: Mode) {
     LIGHT.store(mode == Mode::Light, Ordering::Relaxed);
     match mode {
@@ -182,10 +184,10 @@ pub fn apply(ctx: &egui::Context, mode: Mode) {
             v.extreme_bg_color = map_bg();
             v.faint_bg_color = Color32::from_rgb(0x1E, 0x24, 0x2D);
             v.hyperlink_color = ACCENT;
-            // Erişilebilirlik (Faz 10 adım 6, WCAG 2.2 AA, docs/arayuz.md):
-            // egui'nin varsayılan metni (gri 140) panelde 5,2:1, soluk metni
-            // (%60 alfa) 2,7:1 veriyordu. Metin gri 175 (panelde 8,4:1),
-            // soluk metin gri 135 (panelde 4,9:1, pencerede 4,7:1).
+            // Accessibility (Phase 10 step 6, WCAG 2.2 AA, docs/arayuz.md):
+            // egui's default text (grey 140) gave 5.2:1 on the panel and its
+            // weak text (60% alpha) 2.7:1. Text grey 175 (8.4:1 on the panel),
+            // weak text grey 135 (4.9:1 on the panel, 4.7:1 in a window).
             v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(175);
             v.weak_text_color = Some(Color32::from_gray(135));
             v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
@@ -199,8 +201,8 @@ pub fn apply(ctx: &egui::Context, mode: Mode) {
             v.extreme_bg_color = Color32::WHITE;
             v.faint_bg_color = Color32::from_rgb(0xEC, 0xEE, 0xF1);
             v.hyperlink_color = Color32::from_rgb(0x0B, 0x6E, 0x7C);
-            // WCAG 2.2 AA: metin gri 30 (panelde ~14:1), soluk metin gri 90
-            // (panelde ~6,8:1, pencerede ~7,2:1).
+            // WCAG 2.2 AA: text grey 30 (~14:1 on the panel), weak text grey 90
+            // (~6.8:1 on the panel, ~7.2:1 in a window).
             v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(30);
             v.weak_text_color = Some(Color32::from_gray(90));
             v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
@@ -214,7 +216,8 @@ pub fn apply(ctx: &egui::Context, mode: Mode) {
 mod tests {
     use super::*;
 
-    /// WCAG göreli parlaklık ve kontrast (shindo_style ile aynı tanım).
+    /// WCAG relative luminance and contrast (the same definition as
+    /// shindo_style).
     fn lum(c: Color32) -> f32 {
         let f = |v: u8| {
             let v = f32::from(v) / 255.0;
@@ -232,8 +235,8 @@ mod tests {
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
     }
 
-    /// Açık temada metin ve soluk metin panel / pencerede AA (≥ 4,5:1);
-    /// koyulaştırılmış uyarı renkleri panelde ≥ 4,5:1.
+    /// In the light theme text and weak text are AA (≥ 4.5:1) on the panel /
+    /// window; the darkened warning colours are ≥ 4.5:1 on the panel.
     #[test]
     fn acik_tema_kontrast() {
         let panel = Color32::from_rgb(0xF4, 0xF5, 0xF7);

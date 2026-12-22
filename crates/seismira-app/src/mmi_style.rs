@@ -1,22 +1,22 @@
-//! MMI (Değiştirilmiş Mercalli Şiddeti) renkleri ve etiketleri, haritada
-//! "MMI" ölçeği seçildiğinde (Görünüm → Şiddet ölçeği; docs/arayuz.md).
+//! MMI (Modified Mercalli Intensity) colours and labels, when the "MMI" scale
+//! is selected on the map (View → Intensity scale; docs/arayuz.md).
 //!
-//! Renkler: USGS ShakeMap ArcGIS servisi `eq/sm_ShakeMap30DaySignificant`,
-//! katman 5 "mi" (ShakeMap MMI), `drawingInfo.renderer.classBreakInfos`
-//! (2026-11-23 okundu): I < 2 saydam; II–III (191,204,255); IV
-//! (128,255,255); V (122,255,147); VI (255,255,0); VII (255,200,0); VIII
-//! (255,145,0); IX (255,0,0); X+ (128,0,0). Sınıf sınırları tam sayılar
-//! (ör. IV: 4 ≤ MMI < 5).
+//! Colours: USGS ShakeMap ArcGIS service `eq/sm_ShakeMap30DaySignificant`,
+//! layer 5 "mi" (ShakeMap MMI), `drawingInfo.renderer.classBreakInfos` (read
+//! 2026-11-23): I < 2 transparent; II–III (191,204,255); IV (128,255,255); V
+//! (122,255,147); VI (255,255,0); VII (255,200,0); VIII (255,145,0); IX
+//! (255,0,0); X+ (128,0,0). The class boundaries are integers (e.g. IV: 4 ≤ MMI
+//! < 5).
 
 use eframe::egui::Color32;
 use seismira_core::intensity::Shindo;
 
 use crate::{i18n::Lang, shindo_style};
 
-/// Gösterilen şiddet ölçeği (Görünüm → Şiddet ölçeği): harita ızgarası,
-/// şehir kutuları, bölge renkleri, bildirimler ve kartlar bu ölçekte
-/// yazılır. Erken uyarının yayımlanması ve kapsamı ile bildirim seçimi
-/// her zaman JMA Shindo ölçütüne göredir (Bölüm 7.3).
+/// Intensity scale shown (View → Intensity scale): the map grid, city boxes,
+/// region colours, notifications and cards are written in this scale. Whether
+/// an early warning is issued, its coverage and the choice of notifications
+/// always follow the JMA Shindo criterion (Section 7.3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scale {
     #[default]
@@ -39,16 +39,16 @@ impl Scale {
     }
 }
 
-/// Seçili ölçekte gösterilen şiddet: kutu rengi, kutu etiketi, metin.
+/// Intensity shown in the selected scale: box colour, box label, text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Level {
     Shindo(Shindo),
-    /// MMI sınıfı 1–10.
+    /// MMI class 1–10.
     Mmi(u8),
 }
 
 impl Level {
-    /// Nihai değer: Shindo ölçeğinde `shindo`, MMI'da `mmi`'nin sınıfı.
+    /// Final value: `shindo` in the Shindo scale, the class of `mmi` for MMI.
     pub fn of(scale: Scale, shindo: Shindo, mmi: f64) -> Self {
         match scale {
             Scale::Shindo => Self::Shindo(shindo),
@@ -56,8 +56,8 @@ impl Level {
         }
     }
 
-    /// Kademeli yükselişte `now` anındaki değer: MMI, Shindo ile aynı anda
-    /// son değerine varır ([`class_at`]).
+    /// Value at the moment `now` during the stepped rise: MMI reaches its final
+    /// value at the same moment as Shindo ([`class_at`]).
     pub fn rising(self, now: Shindo, fin: Shindo) -> Self {
         match self {
             Self::Shindo(_) => Self::Shindo(now),
@@ -65,7 +65,7 @@ impl Level {
         }
     }
 
-    /// Kutu / sınır rengi. MMI I'in rengi yok (USGS); Shindo 0'ın grisi.
+    /// Box / border colour. MMI I has no colour (USGS); the grey of Shindo 0.
     pub fn color(self) -> Color32 {
         match self {
             Self::Shindo(s) => shindo_style::color(s),
@@ -90,8 +90,9 @@ impl Level {
     }
 }
 
-/// Kademeli gösterim: Shindo `now` / `fin` ilerlemesine göre MMI sınıfı
-/// (aynı anda tamamlanır; ızgaradaki yükselme kuralıyla aynı oran).
+/// Stepped display: MMI class according to the progress `now` / `fin` of Shindo
+/// (they finish at the same moment; the same ratio as the rise rule in the
+/// grid).
 pub fn class_at(final_class: u8, shindo_now: usize, shindo_final: usize) -> u8 {
     if shindo_now >= shindo_final || shindo_final == 0 {
         return final_class;
@@ -100,12 +101,12 @@ pub fn class_at(final_class: u8, shindo_now: usize, shindo_final: usize) -> u8 {
     (1.0 + (steps * shindo_now as f64 / shindo_final as f64).floor()) as u8
 }
 
-/// MMI sınıfı 1–10 (I–X): `floor(mmi)`, 1–10'a çekilir.
+/// MMI class 1–10 (I–X): `floor(mmi)`, clamped to 1–10.
 pub fn class(mmi: f64) -> u8 {
     mmi.floor().clamp(1.0, 10.0) as u8
 }
 
-/// Sınıfın rengi; I için `None` (gösterilmez).
+/// Colour of the class; `None` for I (not shown).
 pub fn color(class: u8) -> Option<Color32> {
     Some(match class {
         0 | 1 => return None,
@@ -120,7 +121,7 @@ pub fn color(class: u8) -> Option<Color32> {
     })
 }
 
-/// Roma rakamı.
+/// Roman numeral.
 pub fn label(class: u8) -> &'static str {
     ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
         [usize::from(class.clamp(1, 10)) - 1]
@@ -146,9 +147,9 @@ mod tests {
     fn duzey_kademeli_ve_renk() {
         let l = Level::of(Scale::Mmi, Shindo::S5Upper, 7.4);
         assert_eq!(l, Level::Mmi(7));
-        // Shindo son değere vardığında MMI de varır.
+        // When Shindo reaches its final value MMI does too.
         assert_eq!(l.rising(Shindo::S5Upper, Shindo::S5Upper), Level::Mmi(7));
-        // 1 + floor(6 · 1/6) = 2 (ızgaradaki kuralla aynı).
+        // 1 + floor(6 · 1/6) = 2 (same as the rule in the grid).
         assert_eq!(l.rising(Shindo::S1, Shindo::S5Upper), Level::Mmi(2));
         assert_eq!(Level::Mmi(1).color(), shindo_style::color(Shindo::S0));
         let s = Level::of(Scale::Shindo, Shindo::S4, 7.4);

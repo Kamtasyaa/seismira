@@ -1,13 +1,13 @@
-//! Kritik tesisler (README "Önemli"; [`seismira_core::infra`]): hastane,
-//! köprü / viyadük, baraj, trafo merkezi, doğalgaz boru hattı. Veri:
-//! OpenStreetMap (ODbL), ana veri paketinde ayrı dosya.
+//! Critical facilities (README, "Important"; [`seismira_core::infra`]):
+//! hospital, bridge / viaduct, dam, substation, natural gas pipeline. Data:
+//! OpenStreetMap (ODbL), a separate file in the main data package.
 //!
-//! Harita: sarsıntı tesise ulaşınca (ilk S), Shindo 5- / MMI VII ve üstü
-//! tesisler türüne özgü biçimde, şiddet rengiyle (biçim + renk: renk tek
-//! bilgi taşıyıcı değil). Kalabalığı önlemek için ekranda [`DECLUTTER_PX`]
-//! piksellik her hücrede yalnızca en güçlü sarsılan tesis çizilir;
-//! yakınlaştıkça daha fazlası görünür. Pencere: türe göre özet, sıralı
-//! liste, CSV.
+//! Map: when the shaking reaches the facility (first S), facilities at Shindo
+//! 5- / MMI VII and above are drawn with a shape specific to their kind and the
+//! intensity colour (shape + colour: colour is not the only carrier of
+//! information). To avoid clutter, only the most strongly shaken facility is
+//! drawn in each cell of [`DECLUTTER_PX`] pixels on screen; more appear when
+//! zooming in. Window: summary by kind, sorted list, CSV.
 
 use super::SeismiraApp;
 use crate::compute::InfraResults;
@@ -37,11 +37,12 @@ impl Default for InfraState {
     }
 }
 
-/// Seyreltme hücresi (piksel).
+/// Thinning cell (pixels).
 const DECLUTTER_PX: f32 = 24.0;
 
-/// Haritada gösterilme eşiği: Shindo 5- / MMI VII (2026-11-27: Shindo 4'te
-/// harita kutuları örtecek kadar kalabalıktı; liste ve CSV tümünü içerir).
+/// Threshold for showing on the map: Shindo 5- / MMI VII (2026-11-27: at Shindo
+/// 4 the map was so crowded that it covered the boxes; the list and the CSV
+/// contain everything).
 fn notable(scale: Scale, a: &Assessed) -> bool {
     match scale {
         Scale::Shindo => Shindo::from_instrumental(a.jma) >= Shindo::S5Lower,
@@ -106,8 +107,8 @@ impl SeismiraApp {
                     ))
                     .small(),
                 );
-                // Türe göre özet: model içinde, Shindo 5- / 6- ve üstü
-                // (MMI'da VII / VIII ve üstü).
+                // Summary by kind: within the model, Shindo 5- / 6- and above
+                // (for MMI VII / VIII and above).
                 let (hi_a, hi_b) = match scale {
                     Scale::Shindo => ("infra-col-5", "infra-col-6"),
                     Scale::Mmi => ("infra-col-7", "infra-col-8"),
@@ -237,7 +238,7 @@ impl SeismiraApp {
         }
     }
 
-    /// CSV: tüm değerlendirilen tesisler (dışa aktarma klasörüne).
+    /// CSV: all evaluated facilities (to the export folder).
     fn infra_export(&self) -> String {
         use std::fmt::Write as _;
         let lang = self.lang;
@@ -280,9 +281,10 @@ impl SeismiraApp {
         }
     }
 
-    /// Haritada işaretler (sarsıntı ulaşmış, Shindo 5- / MMI VII ve üstü).
-    /// Fare üstündeki işaretin etiketi (metin, nokta) döner; etiket en son
-    /// çizilir ([`SeismiraApp::paint_map_tip`]) ki kutuların üstünde kalsın.
+    /// Markers on the map (reached by shaking, Shindo 5- / MMI VII and above).
+    /// Returns the label (text, point) of the marker under the mouse; the label
+    /// is drawn last ([`SeismiraApp::paint_map_tip`]) so that it stays above
+    /// the boxes.
     pub(super) fn draw_infra(
         &self,
         ui: &egui::Ui,
@@ -298,7 +300,8 @@ impl SeismiraApp {
         let painter = ui.painter_at(rect);
         let hover = ui.input(|i| i.pointer.hover_pos());
         let mut hovered: Option<(&Assessed, egui::Pos2)> = None;
-        // Seyreltme: güçlüden zayıfa, her hücrede ilk (en güçlü) tesis.
+        // Thinning: from strong to weak, the first (strongest) facility in each
+        // cell.
         let mut taken = std::collections::HashSet::new();
         let mut shown: Vec<(&Assessed, egui::Pos2)> = Vec::new();
         for a in &r.assessed {
@@ -317,7 +320,7 @@ impl SeismiraApp {
                 shown.push((a, c));
             }
         }
-        // Zayıftan güçlüye çiz: güçlüler üstte kalsın.
+        // Draw from weak to strong: the strong ones stay on top.
         for &(a, c) in shown.iter().rev() {
             let f = &r.facilities[a.index];
             let color = level(self.scale, a).color();
@@ -357,15 +360,15 @@ impl SeismiraApp {
     }
 }
 
-/// Tür simgesi (pencere satırı ve açıklama için, gri dolgu).
+/// Icon of the kind (for the window row and the legend, grey fill).
 fn symbol_ui(ui: &mut egui::Ui, k: Kind) {
     let (_, rect) = ui.allocate_space(vec2(14.0, 14.0));
     paint_symbol(ui.painter(), rect.center(), k, Color32::from_gray(200), 5.0);
 }
 
-/// Türe özgü biçim: hastane kare + artı, köprü / viyadük yatay çubuk
-/// (viyadükte iki ayak), baraj üçgen, trafo eşkenar dörtgen, boru hattı
-/// daire.
+/// Shape specific to the kind: hospital square + plus, bridge / viaduct
+/// horizontal bar (two piers for a viaduct), dam triangle, substation diamond,
+/// pipeline circle.
 fn paint_symbol(p: &egui::Painter, c: egui::Pos2, k: Kind, fill: Color32, r: f32) {
     let edge = Stroke::new(1.0, Color32::BLACK);
     match k {

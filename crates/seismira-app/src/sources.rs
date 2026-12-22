@@ -1,12 +1,12 @@
-//! "Veri Kaynakları ve Lisanslar" sayfası (CLAUDE.md Bölüm 5, 12;
-//! docs/arayuz.md): `data/SOURCES.toml`'dan üretilir. Yalnızca doğrulamada
-//! kullanılan kayıtlar (`validation_only`) gösterilmez.
+//! "Data Sources and Licences" page (CLAUDE.md Sections 5, 12; docs/arayuz.md):
+//! generated from `data/SOURCES.toml`. Records used only in validation
+//! (`validation_only`) are not shown.
 
 use eframe::egui::{self, RichText};
 
 use crate::i18n::Lang;
 
-/// Bir veri seti kaydı (gösterilen alanlar).
+/// A data set record (the fields shown).
 #[derive(Clone, Debug)]
 pub struct Source {
     pub id: String,
@@ -14,9 +14,10 @@ pub struct Source {
     pub url: String,
     pub license: String,
     pub attribution: String,
-    /// Türetilmiş ("değiştirildi" notu).
+    /// Derived ("modified" note).
     pub modified: bool,
-    /// `false`: dağıtılan pakette yok (yalnızca yerel derleme; izin bekleniyor).
+    /// `false`: not in the distributed package (local builds only; waiting for
+    /// permission).
     pub distributed: bool,
 }
 
@@ -56,7 +57,7 @@ fn parse(text: &str) -> Result<Vec<Source>, String> {
     Ok(out)
 }
 
-/// Pencere içeriği.
+/// Window content.
 pub fn ui(ui: &mut egui::Ui, lang: Lang, sources: &Result<Vec<Source>, String>) {
     ui.label(lang.t("sources-intro"));
     ui.add_space(6.0);
@@ -103,8 +104,8 @@ fn entry(ui: &mut egui::Ui, lang: Lang, s: &Source) {
 mod tests {
     use super::*;
 
-    /// Depodaki SOURCES.toml okunur; kimlikler tekil, doğrulama kayıtları
-    /// süzülür, URL'ler http(s).
+    /// The SOURCES.toml in the repository is read; the ids are unique,
+    /// validation records are filtered out, the URLs are http(s).
     #[test]
     fn depodaki_kaynaklar_okunur() {
         let path = std::path::Path::new(concat!(

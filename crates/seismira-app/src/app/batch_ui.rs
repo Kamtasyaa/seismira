@@ -1,11 +1,13 @@
-//! "Toplu senaryo" penceresi ([`seismira_core::batch`]): sağ paneldeki
-//! depremin fayı üzerinde, bir büyüklük aralığında kayan kırılmalar; her
-//! hücrede ortalama ve en kötü şiddet haritası, en çok etkilenen şehirler.
+//! "Batch scenarios" window ([`seismira_core::batch`]): ruptures sliding along
+//! the fault of the earthquake in the right panel, over a range of magnitudes;
+//! map of the mean and worst intensity in each cell, and the most affected
+//! cities.
 //!
-//! Hesap arka planda (iptal edilebilir, ilerleme gösterilir); üyelerin
-//! ızgaraları artımlı birleştirilir (bellekte yalnızca toplamlar). Izgara
-//! adımı en çok 1024 hücre/kenar (üye sayısıyla çarpılan süre için).
-//! Sonuç haritada, açık simülasyon yokken sabit ızgara olarak gösterilir.
+//! The computation is in the background (cancellable, with progress); the
+//! members' grids are merged incrementally (only the totals are in memory). The
+//! grid has at most 1024 cells per side (because the time is multiplied by the
+//! number of members). The result is shown on the map as a static grid while no
+//! simulation is open.
 
 use super::SeismiraApp;
 use crate::mmi_style::{Level, Scale};
@@ -18,23 +20,23 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-/// Üye başına ızgaranın en büyük kenarı (hücre).
+/// Largest side of the grid per member (cells).
 const MAX_DIM: u32 = 1024;
-/// En çok üye (süre sınırı).
+/// Maximum number of members (time limit).
 const MAX_MEMBERS: usize = 60;
-/// Listelenen şehir sayısı.
+/// Number of cities listed.
 const TOP_CITIES: usize = 15;
 
 pub(super) struct BatchResult {
     base: Quake,
-    /// Üye ve en yüksek Shindo'su.
+    /// A member and its highest Shindo.
     members: Vec<(Member, Option<Shindo>)>,
     skipped: usize,
     mean: Arc<ShakeGrid>,
     max: Arc<ShakeGrid>,
-    /// Üyelerin ortalama Mw'si (haritada MMI dönüşümü için).
+    /// Mean Mw of the members (for the MMI conversion on the map).
     pub mw_mean: f64,
-    /// (şehir sırası, ortalama JMA, en yüksek JMA, ortalama PGV, en yüksek PGV).
+    /// (city index, mean JMA, highest JMA, mean PGV, highest PGV).
     cities: Vec<(usize, f32, f32, f32, f32)>,
 }
 
@@ -52,13 +54,13 @@ pub(super) struct BatchState {
     job: Option<BatchJob>,
     pub result: Option<BatchResult>,
     view_max: bool,
-    /// Sonuç haritada mı (açık simülasyon yokken).
+    /// Is the result on the map (while no simulation is open).
     pub on_map: bool,
     msg: Option<String>,
 }
 
 impl BatchState {
-    /// Haritada gösterilecek ızgara (seçili görünüm).
+    /// Grid to show on the map (selected view).
     fn grid(&self) -> Option<Arc<ShakeGrid>> {
         self.result.as_ref().map(|r| {
             if self.view_max {
@@ -70,7 +72,8 @@ impl BatchState {
     }
 }
 
-/// Izgarada noktanın hücre sırası (boylam ızgaranın batısına göre açılır).
+/// Cell index of a point in the grid (the longitude is unwrapped relative to
+/// the west of the grid).
 fn cell_index(g: &ShakeGrid, lon: f64, lat: f64) -> Option<usize> {
     let s = &g.spec;
     let dx = (lon - s.west).rem_euclid(360.0);
@@ -81,7 +84,8 @@ fn cell_index(g: &ShakeGrid, lon: f64, lat: f64) -> Option<usize> {
 }
 
 impl SeismiraApp {
-    /// Her kare: arka plan sonucunu alır; haritada gösterimi yönetir.
+    /// Each frame: receives the background result; manages showing it on the
+    /// map.
     pub(super) fn batch_update(&mut self, ctx: &egui::Context) {
         if let Some(job) = &self.batch.job {
             match job.rx.try_recv() {
@@ -112,7 +116,8 @@ impl SeismiraApp {
         }
     }
 
-    /// Harita karesi: toplu sonuç gösteriliyorsa ızgara zamanı ve MMI Mw'si.
+    /// Map frame: if the batch result is shown, the grid time and the Mw for
+    /// MMI.
     pub(super) fn batch_map_frame(&mut self) {
         if let (true, None, Some(r)) = (self.batch.on_map, &self.sim, &self.batch.result) {
             self.map.set_grid_time(self.show_grid.then_some(1e12));
@@ -120,12 +125,12 @@ impl SeismiraApp {
         }
     }
 
-    /// Geliştirme: `SEISMIRA_BATCH` ile başlatma.
+    /// Development: starting it with `SEISMIRA_BATCH`.
     pub(super) fn batch_start_dev(&mut self, ctx: &egui::Context) {
         self.batch_start(ctx);
     }
 
-    /// Toplu senaryo hesabı sürüyor mu? (ekran görüntüsü aracı bekler)
+    /// Is the batch computation in progress? (the screenshot tool waits)
     #[cfg_attr(not(feature = "screenshot"), allow(dead_code))]
     pub(super) fn batch_busy(&self) -> bool {
         self.batch.job.is_some()
@@ -181,7 +186,8 @@ impl SeismiraApp {
                         cell: g.cell,
                     }
                 });
-                // Ortak alan: fayın tamamı en büyük büyüklükle kırılsa.
+                // Common domain: as if the whole fault ruptured with the
+                // largest magnitude.
                 let mut whole = base;
                 whole.mw = members.iter().map(|m| m.quake.mw).fold(base.mw, f64::max);
                 whole.trace = seismira_core::quake::Trace::new(&batch::fault_line(&base));
@@ -206,7 +212,7 @@ impl SeismiraApp {
                     let Some(g) =
                         seismira_core::grid::compute(&sc, &domain, step, window.as_deref(), &flag)
                     else {
-                        return; // iptal
+                        return; // cancelled
                     };
                     acc.add(&g);
                     out_members.push((m, g.max_class()));
@@ -441,7 +447,7 @@ impl SeismiraApp {
                 if sim_open {
                     ui.label(RichText::new(t("batch-close-sim")).small().weak());
                 }
-                // Büyüklük başına: uzunluk, konum, en yüksek şiddet.
+                // Per magnitude: length, position, highest intensity.
                 egui::CollapsingHeader::new(t("batch-members"))
                     .default_open(false)
                     .show(ui, |ui| {
@@ -482,7 +488,7 @@ impl SeismiraApp {
                             });
                         ui.label(RichText::new(t("batch-whole-note")).small().weak());
                     });
-                // En çok etkilenen şehirler (ortalamaya göre).
+                // Most affected cities (by the mean).
                 ui.label(RichText::new(t("batch-cities")).strong());
                 egui::Grid::new("batch-cities-grid")
                     .num_columns(3)
@@ -526,9 +532,9 @@ impl SeismiraApp {
 
 #[cfg(test)]
 mod tests {
-    /// Hazır senaryoların fayında varsayılan toplu senaryonun hiçbir üyesi
-    /// geçerlilik denetiminde engellenmez (2026-11-27: uca yakın köşe 1 km'den
-    /// kısa parça üretip Mw 6,5 ve 6,75'i düşürüyordu).
+    /// On the faults of the built-in scenarios, no member of the default batch
+    /// is blocked by the validity check (2026-11-27: a vertex near the end
+    /// produced a segment shorter than 1 km and dropped Mw 6.5 and 6.75).
     #[test]
     fn hazir_senaryolarda_uye_engellenmez() {
         let path = std::path::Path::new(concat!(

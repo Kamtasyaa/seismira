@@ -1,19 +1,20 @@
-//! Nowicki Jessee vd. (2018) eğim girdisi: GMTED2010 md75 (7,5″ medyan
-//! yükseklik) eğimi, Vs30 ızgarasına (30″) özetlenmiş.
+//! Slope input of Nowicki Jessee et al. (2018): slope of GMTED2010 md75 (7.5″
+//! median elevation), summarized on the Vs30 grid (30″).
 //!
-//! Jessee 2018 (Bölüm 2.2, Tablo 1) eğimi 7,5″ GMTED medyan yüksekliğinden
-//! hesaplıyor; 30″'e doğrudan yeniden örneklenmiş eğim dikliği düşürür.
-//! Modelde eğim ln(PGV) ile çarpım terimi içinde de geçtiği için (logit =
-//! … + c·eğim + g·ln(PGV)·eğim) tek bir ortalama eğim olasılığı bozar:
-//! P, eğimin doğrusal olmayan işlevidir. Bu yüzden her 30″ hücredeki
-//! 4 × 4 = 16 alt hücrenin eğimi sıralanır ve dört çeyrek grubunun
-//! ortalaması saklanır (`slope_q0` en düz … `slope_q3` en dik). Uygulama
-//! olasılığı bu dört değer üzerinden ortalar (her biri 4 alt hücreyi temsil
-//! eder). Hata: grup içi eğim farkı; 16 değerin tamamı yerine 4 değer.
+//! Jessee 2018 (Section 2.2, Table 1) computes the slope from the 7.5″ GMTED
+//! median elevation; a slope resampled directly to 30″ loses steepness. Since
+//! the slope also appears in a product term with ln(PGV) in the model (logit =
+//! … + c·slope + g·ln(PGV)·slope), a single mean slope distorts the
+//! probability: P is a non-linear function of the slope. Therefore the slopes
+//! of the 4 × 4 = 16 subcells in each 30″ cell are sorted and the means of the
+//! four quarter groups are stored (`slope_q0` flattest … `slope_q3` steepest).
+//! The application averages the probability over these four values (each
+//! represents 4 subcells). Error: the slope differences within a group; 4
+//! values instead of all 16.
 //!
-//! Eğim: Horn (1981) 3 × 3 farkları, enleme göre metrik hücre boyu
-//! (ground_inputs.rs ile aynı yöntem). Jessee GMT kullanmış (yöntemi
-//! makalede yazmıyor); fark doğrulamada ölçülür.
+//! Slope: Horn (1981) 3 × 3 differences, metric cell size by latitude (the same
+//! method as ground_inputs.rs). Jessee used GMT (the paper does not state the
+//! method); the difference is measured in the validation.
 
 use crate::aig::{self, Aig};
 use crate::vs30::{CODE_LAKE, CODE_NODATA, CODE_OCEAN};
@@ -24,9 +25,9 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-/// Ortalama Dünya yarıçapı (m), IUGG R1.
+/// Mean Earth radius (m), IUGG R1.
 const R_M: f64 = 6_371_008.8;
-/// Alt hücre oranı (30″ / 7,5″).
+/// Subcell ratio (30″ / 7.5″).
 const K: usize = 4;
 
 pub fn layers() -> Vec<LayerInfo> {
@@ -63,7 +64,8 @@ pub fn run(md75: &Path, vs30: &Path, output: &Path) -> Result<()> {
     let (tx_n, ty_n) = (grid.tiles_x() as usize, grid.tiles_y() as usize);
     let mut enc: Vec<Vec<Encoded>> = (0..4).map(|_| Vec::with_capacity(tx_n * ty_n)).collect();
 
-    // Bir döşeme satırı (t kaba satır = 4t ince satır) + üst/alt birer blok kenar.
+    // A tile row (t coarse rows = 4t fine rows) + one block of margin
+    // above/below.
     let mut fine = vec![0i16; fw * (K * t + 2 * bh)];
     let mut steep = 0u64;
     for ty in 0..ty_n {
@@ -79,7 +81,7 @@ pub fn run(md75: &Path, vs30: &Path, output: &Path) -> Result<()> {
             let v = buf[(y - fa) * fw + x];
             if v == aig::NODATA { 0.0 } else { f64::from(v) }
         };
-        // Kaba satır başına 4 çeyrek kod: [satır][sütun][q].
+        // 4 quarter codes per coarse row: [row][column][q].
         let coarse: Vec<Vec<[u8; 4]>> = (0..rows)
             .into_par_iter()
             .map(|ry| {
@@ -122,7 +124,7 @@ pub fn run(md75: &Path, vs30: &Path, output: &Path) -> Result<()> {
             .filter(|q| infos[3].value(q[3]).unwrap_or(0.0) >= 30.0)
             .count() as u64;
 
-        // Döşemelere böl; su hücreleri Vs30 özel kodlarını alır.
+        // Split into tiles; water cells take the Vs30 special codes.
         let row_tiles: Vec<[Encoded; 4]> = (0..tx_n)
             .into_par_iter()
             .map(|tx| -> std::io::Result<[Encoded; 4]> {

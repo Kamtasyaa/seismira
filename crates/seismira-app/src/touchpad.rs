@@ -1,40 +1,40 @@
-//! Windows hassas dokunmatik yüzey (precision touchpad): harita üzerinde
-//! iki parmakla serbest kaydırma ve sıkıştırarak yakınlaştırma.
+//! Windows precision touchpad: free two-finger panning and pinch zooming over
+//! the map.
 //!
-//! Neden (2026-12-01 kullanıcı bildirimi): Windows dokunmatik yüzey
-//! hareketlerini eski uygulamalara fare tekerleği iletisi olarak öykünür.
-//! Bu öykünme hareketi başta tek eksene kilitler (önce yalnızca yukarı-aşağı
-//! ya da sağa-sola gider) ve sıkıştırma çoğu zaman yakınlaştırma olarak
-//! ulaşmaz. winit 0.30 Windows'ta dokunmatik yüzey hareketi iletmez.
+//! Why (user report 2026-12-01): Windows emulates touchpad motion as mouse
+//! wheel messages for older applications. This emulation first locks the motion
+//! to one axis (it moves only up-down or only left-right at first), and
+//! pinching mostly does not arrive as zooming. winit 0.30 does not deliver
+//! touchpad gestures on Windows.
 //!
-//! Çözüm: Microsoft DirectManipulation (Chromium ve Blender'ın da
-//! Windows'ta kullandığı yol). Dokunmatik yüzey teması harita üstünde
-//! başlarsa `DM_POINTERHITTEST` iletisinde temas DirectManipulation'a
-//! verilir; içerik dönüşümündeki (ölçek, öteleme) değişim haritaya
-//! uygulanır. Temas harita dışında (paneller, kartlar, menüler) başlarsa
-//! hiçbir şey yapılmaz: eski tekerlek yolu o alanı kaydırır. Dokunmatik
-//! ekran (PT_TOUCH) ve fare bu yoldan hiç geçmez.
+//! Solution: Microsoft DirectManipulation (the approach Chromium and Blender
+//! also use on Windows). If the touchpad contact starts over the map, it is
+//! handed to DirectManipulation in the `DM_POINTERHITTEST` message; changes in
+//! the content transform (scale, translation) are applied to the map. If the
+//! contact starts outside the map (panels, cards, menus) nothing is done: the
+//! old wheel path scrolls that area. The touch screen (PT_TOUCH) and the mouse
+//! never take this path.
 //!
-//! Kaynak: Microsoft Learn, "Direct Manipulation" (IDirectManipulationManager,
-//! IDirectManipulationViewport, DM_POINTERHITTEST). Sabit 1000×1000
-//! sanal görüş alanı ve hareket sonunda sıfırlama Chromium'un
-//! `DirectManipulationHelper` düzenindendir (yalnızca yöntem; kod alınmadı).
+//! Source: Microsoft Learn, "Direct Manipulation" (IDirectManipulationManager,
+//! IDirectManipulationViewport, DM_POINTERHITTEST). The fixed 1000×1000 virtual
+//! viewport and the reset at the end of a gesture follow the design of
+//! Chromium's `DirectManipulationHelper` (method only; no code was taken).
 //!
-//! Herhangi bir COM çağrısı başarısız olursa modül kendini kapatır ve log'a
-//! yazar; uygulama eski yolla çalışmayı sürdürür. `SEISMIRA_NO_DM=1` ile
-//! elle kapatılır (karşılaştırma için).
+//! If any COM call fails, the module switches itself off and logs it; the
+//! application keeps working with the old path. It can be switched off by hand
+//! with `SEISMIRA_NO_DM=1` (for comparison).
 //!
-//! Linux / Wayland: sıkıştırma touchpad_wayland.rs'de (aynı arayüz).
-//! Diğer sistemlerde tüm işlevler boştur.
+//! Linux / Wayland: pinching is in touchpad_wayland.rs (same interface). On
+//! other systems all functions are empty.
 
 use eframe::egui;
 
-/// Bir karede biriken dokunmatik yüzey hareketi.
+/// Touchpad motion accumulated in one frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Gesture {
-    /// Yakınlaştırma çarpanı (> 1 yakınlaş).
+    /// Zoom factor (> 1 zooms in).
     pub zoom: f32,
-    /// Kaydırma, nokta biriminde (harita parmaklarla birlikte gider).
+    /// Panning in points (the map moves with the fingers).
     pub pan: egui::Vec2,
 }
 
@@ -45,8 +45,8 @@ pub use imp::{init, poll, set_map_hovered};
 #[path = "touchpad_wayland.rs"]
 mod imp;
 
-/// Haritada dokunmatik yüzey sıkıştırması sürüyor mu (Wayland). Sürerken
-/// iki parmak kaydırma olayları haritayı kaydırmaz.
+/// Is a touchpad pinch over the map in progress (Wayland). While it is,
+/// two-finger scroll events do not pan the map.
 #[cfg(target_os = "linux")]
 pub use imp::pinch_active;
 #[cfg(not(target_os = "linux"))]
@@ -63,7 +63,7 @@ pub fn poll(_ctx: &egui::Context) -> Option<Gesture> {
     None
 }
 
-// Win32 / COM çağrıları doğası gereği unsafe; bu modülle sınırlı.
+// Win32 / COM calls are unsafe by nature; confined to this module.
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod imp {
@@ -84,14 +84,15 @@ mod imp {
     };
     use windows_core::{Ref, implement};
 
-    /// Sanal görüş alanı (piksel). Pencere boyutundan bağımsızdır; yalnızca
-    /// dönüşüm farkı kullanılır.
+    /// Virtual viewport (pixels). Independent of the window size; only the
+    /// transform difference is used.
     const VIEWPORT: f32 = 1000.0;
-    /// İçerik sınırı: tek harekette ötelemenin takılmaması için çok geniş.
+    /// Content limit: very wide, so that the translation does not get stuck
+    /// within a single gesture.
     const CONTENT_HALF: i32 = 1_000_000;
-    /// Kaydırma yönü. Ekran testinde ters çıkarsa -1 yapılır.
+    /// Panning direction. Set to -1 if the screen test shows it reversed.
     const PAN_SIGN: f32 = 1.0;
-    /// Alt sınıf kimliği (SetWindowSubclass).
+    /// Subclass id (SetWindowSubclass).
     const SUBCLASS_ID: usize = 0x5E15;
 
     #[derive(Default)]
@@ -99,12 +100,13 @@ mod imp {
         last: Cell<[f32; 3]>,
         zoom: Cell<f32>,
         pan: Cell<[f32; 2]>,
-        /// Hareket sürüyor (RUNNING / INERTIA). Yalnızca o sırada gelen
-        /// dönüşüm farkı haritaya uygulanır; hareket sonundaki sıfırlama
-        /// güncellemesi yalnızca kaydedilir.
+        /// A gesture is in progress (RUNNING / INERTIA). Only the transform
+        /// difference that arrives during it is applied to the map; the reset
+        /// update at the end of the gesture is only recorded.
         active: Cell<bool>,
-        /// Yeni hareketin ilk güncellemesi yalnızca taban olarak kaydedilir:
-        /// DM'nin başlangıç dönüşümü birim olmasa da harita sıçramaz.
+        /// The first update of a new gesture is only recorded as the baseline:
+        /// the map does not jump even if DM's initial transform is not the
+        /// identity.
         baseline: Cell<bool>,
     }
 
@@ -121,15 +123,15 @@ mod imp {
         shared: Rc<Shared>,
         ctx: egui::Context,
         map_hovered: Cell<bool>,
-        /// Tek seferlik teşhis satırları yazıldı mı: [ilk temas, ilk temas
-        /// hatası, dokunmatik yüzey değil, harita dışında].
+        /// Have the one-off diagnostic lines been written: [first contact,
+        /// first contact error, not a touchpad, outside the map].
         logged: Cell<[bool; 4]>,
-        // Yaşam süresi boyunca tutulur.
+        // Held for the lifetime.
         _manager: IDirectManipulationManager,
     }
 
     impl Dm {
-        /// Teşhis: her olay türü için yalnızca ilk kez log'a yazar.
+        /// Diagnostics: logs each kind of event only the first time.
         fn log_once(&self, i: usize, msg: impl FnOnce() -> String) {
             let mut l = self.logged.get();
             if !l[i] {
@@ -169,7 +171,7 @@ mod imp {
             }
             s.active.set(running);
             if current == DIRECTMANIPULATION_READY {
-                // Hareket bitti: dönüşümü birim dönüşüme döndür.
+                // The gesture ended: return the transform to the identity.
                 if let Some(v) = viewport.as_ref() {
                     unsafe { v.ZoomToRect(0.0, 0.0, VIEWPORT, VIEWPORT, false)? };
                 }
@@ -193,7 +195,7 @@ mod imp {
             let Some(content) = content.as_ref() else {
                 return Ok(());
             };
-            // 2B afin matris: [m11, m12, m21, m22, dx, dy].
+            // 2D affine matrix: [m11, m12, m21, m22, dx, dy].
             let mut m = [0f32; 6];
             unsafe { content.GetContentTransform(&mut m)? };
             let now = [m[0], m[4], m[5]];
@@ -208,8 +210,8 @@ mod imp {
             }
             let ds = now[0] / last[0];
             if (ds - 1.0).abs() > 1e-4 {
-                // Sıkıştırma: yalnızca ölçek (öteleme sıkıştırma merkezini
-                // tutmak içindir; harita imleç çevresinde yakınlaşır).
+                // Pinch: scale only (the translation is there to hold the pinch
+                // centre; the map zooms around the cursor).
                 s.zoom.set(s.zoom.get() * ds);
             } else {
                 let p = s.pan.get();
@@ -221,7 +223,7 @@ mod imp {
         }
     }
 
-    /// Pencere oluştuktan sonra bir kez çağrılır.
+    /// Called once after the window is created.
     pub fn init(cc: &eframe::CreationContext<'_>) {
         if std::env::var("SEISMIRA_NO_DM").is_ok_and(|v| v == "1") {
             log::info!("dokunmatik yüzey: DirectManipulation kapalı (SEISMIRA_NO_DM=1)");
@@ -246,8 +248,8 @@ mod imp {
     unsafe fn create(hwnd: HWND, ctx: &egui::Context) -> Result<Dm, String> {
         let step = |what: &str, e: windows_core::Error| format!("{what}: {e}");
         unsafe {
-            // winit COM'u zaten başlatmış olabilir (S_FALSE / farklı kip
-            // hatası zararsız).
+            // winit may already have initialized COM (S_FALSE / a
+            // different-mode error is harmless).
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let manager: IDirectManipulationManager = CoCreateInstance(
                 &DirectManipulationManager,
@@ -281,8 +283,8 @@ mod imp {
             viewport
                 .SetViewportRect(&rect)
                 .map_err(|e| step("SetViewportRect", e))?;
-            // Öteleme ve ölçek sınırı takılmasın diye geniş içerik ve
-            // geniş yakınlaştırma aralığı. Başarısızlık ölümcül değil.
+            // Wide content and a wide zoom range so that the translation and
+            // scale limits do not get stuck. A failure is not fatal.
             match viewport.GetPrimaryContent::<IDirectManipulationPrimaryContent>() {
                 Ok(pc) => {
                     if let Err(e) = pc.SetZoomBoundaries(1e-3, 1e3) {
@@ -321,8 +323,9 @@ mod imp {
                 .map_err(|e| step("AddEventHandler", e))?;
             manager.Activate(hwnd).map_err(|e| step("Activate", e))?;
             viewport.Enable().map_err(|e| step("Enable", e))?;
-            // İçerik sınırı değiştiyse görüşü birim dönüşüme getir (zorunlu
-            // değil: farklar taban kaydıyla hesaplanır).
+            // If the content limit changed, bring the view to the identity
+            // transform (not mandatory: the differences are computed against
+            // the recorded baseline).
             if let Err(e) = viewport.ZoomToRect(0.0, 0.0, VIEWPORT, VIEWPORT, false) {
                 log::info!("dokunmatik yüzey: ilk ZoomToRect: {e}");
             }
@@ -352,7 +355,7 @@ mod imp {
         if msg == DM_POINTERHITTEST
             && let Some(dm) = current()
         {
-            // GET_POINTERID_WPARAM: alt 16 bit.
+            // GET_POINTERID_WPARAM: the low 16 bits.
             let id = (wparam.0 & 0xFFFF) as u32;
             let mut ty = POINTER_INPUT_TYPE(0);
             let touchpad = unsafe { GetPointerType(id, &mut ty) }.is_ok() && ty == PT_TOUCHPAD;
@@ -379,14 +382,16 @@ mod imp {
         unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
     }
 
-    /// Her karede: imleç haritanın üstünde mi (ve önünde başka katman yok mu).
+    /// In each frame: is the cursor over the map (with no other layer in front
+    /// of it).
     pub fn set_map_hovered(on: bool) {
         if let Some(dm) = current() {
             dm.map_hovered.set(on);
         }
     }
 
-    /// Bekleyen hareketi alır. Hareket sürerken yeniden çizim ister.
+    /// Takes the pending gesture. Requests a redraw while a gesture is in
+    /// progress.
     pub fn poll(ctx: &egui::Context) -> Option<Gesture> {
         let dm = current()?;
         if let Err(e) = unsafe {

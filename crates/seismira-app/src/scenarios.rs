@@ -1,11 +1,12 @@
-//! Hazır senaryolar (Faz 10; CLAUDE.md Bölüm 14): doğrulama depremleri,
-//! `data/scenarios/scenarios.json` (scripts/gen_scenarios.py; USGS ComCat +
-//! ShakeMap kırılma modelinden; çok parçalı modeller `trace` olarak, diğerleri
-//! tek düzlemli eşdeğer, kaynak notu dosyada).
+//! Built-in scenarios (Phase 10; CLAUDE.md Section 14): the validation
+//! earthquakes, `data/scenarios/scenarios.json` (scripts/gen_scenarios.py; from
+//! USGS ComCat + the ShakeMap rupture model; multi-segment models as `trace`,
+//! the others as a single-plane equivalent, source note in the file).
 
 use seismira_core::quake::{FaultType, Quake, Setting, Trace};
 
-/// Bir hazır senaryo. Adı çeviri anahtarından: `scenario-<id>`.
+/// A built-in scenario. Its name comes from the translation key
+/// `scenario-<id>`.
 #[derive(Clone, Debug)]
 pub struct Preset {
     pub id: String,
@@ -50,8 +51,8 @@ fn parse(text: &str) -> Result<Vec<Preset>, String> {
             q.hypo_along = num("hypo_along")?;
             q.hypo_down = num("hypo_down")?;
             q.rupture_km = Some([num("length_km")?, num("width_km")?]);
-            // Çok parçalı iz (varsa): uzunluk ve doğrultu izden; genişlik
-            // `width_km`.
+            // Multi-segment trace (if any): length and strike from the trace;
+            // width `width_km`.
             if let Some(tr) = s["trace"].as_array() {
                 let pts = tr
                     .iter()
@@ -69,8 +70,9 @@ fn parse(text: &str) -> Result<Vec<Preset>, String> {
 mod tests {
     use super::*;
 
-    /// Depodaki dosya okunur, her senaryo geçerlilik denetiminden engelsiz
-    /// geçer ve çevirisi iki dilde de vardır.
+    /// The file in the repository is read, each scenario passes the validity
+    /// check without being blocked, and its translation exists in both
+    /// languages.
     #[test]
     fn depodaki_senaryolar_gecerli() {
         let path = std::path::Path::new(concat!(
@@ -79,7 +81,8 @@ mod tests {
         ));
         let presets = load(path).unwrap();
         assert_eq!(presets.len(), 12);
-        // Çok parçalı iz: Kahramanmaraş (USGS Wald sonlu fay izi, 15 parça).
+        // Multi-segment trace: Kahramanmaraş (USGS Wald finite fault trace, 15
+        // segments).
         let km = presets
             .iter()
             .find(|p| p.id == "kahramanmaras2023")

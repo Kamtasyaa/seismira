@@ -1,13 +1,14 @@
-//! Otomatik teknik rapor (README "Önemli"): açık simülasyonun özeti,
-//! Markdown ve tek dosyalık HTML (tarayıcıda "Yazdır → PDF" ile PDF;
-//! PDF kütüphanesi eklenmedi). Dışa aktarma klasörüne yazılır.
+//! Automatic technical report (README, "Important"): summary of the open
+//! simulation as Markdown and single-file HTML (PDF via "Print → PDF" in the
+//! browser; no PDF library was added). Written to the export folder.
 //!
-//! İçerik yalnızca uygulamanın hesapladıklarıdır; metin seçili dilde.
+//! The content is only what the application computed; the text is in the
+//! selected language.
 
 use super::SeismiraApp;
 use crate::i18n::Lang;
 
-/// Biçimden bağımsız rapor bloğu.
+/// Format-independent report block.
 enum Block {
     H1(String),
     H2(String),
@@ -104,7 +105,7 @@ th{{background:#eef0f5}}p.warn,.warn{{background:#fff4d6;padding:.5rem .7rem;bor
 }
 
 impl SeismiraApp {
-    /// (Markdown, HTML) rapor; simülasyon yoksa `None`.
+    /// (Markdown, HTML) report; `None` if there is no simulation.
     pub(super) fn build_report(&self) -> Option<(String, String)> {
         let sim = self.sim.as_ref()?;
         let results = self.results.as_ref()?;
@@ -131,7 +132,7 @@ impl SeismiraApp {
         b.push(Block::P(format!("{} {pretty}", t("report-generated"))));
         b.push(Block::P(t("report-disclaimer")));
 
-        // Deprem.
+        // Earthquake.
         b.push(Block::H2(t("report-quake")));
         let setting = t(match q.setting {
             seismira_core::quake::Setting::ShallowCrust => "setting-crust",
@@ -180,7 +181,7 @@ impl SeismiraApp {
             },
         ]));
 
-        // Şehirler: en güçlü 20.
+        // Cities: the strongest 20.
         let Ok(layer) = &self.cities else {
             return None;
         };
@@ -192,7 +193,7 @@ impl SeismiraApp {
             let jc = results.sites[c].motion.map_or(0.0, |m| m.jma);
             jc.total_cmp(&ja)
         });
-        // Shindo sınıfı başına şehir sayısı.
+        // Number of cities per Shindo class.
         let mut by_class = std::collections::BTreeMap::new();
         for &i in &idx {
             if let Some(m) = results.sites[i].motion {
@@ -274,7 +275,7 @@ impl SeismiraApp {
             rows,
         ));
 
-        // Erken uyarı.
+        // Early warning.
         if let Some(a) = &self.alert {
             b.push(Block::H2(t("report-warning")));
             b.push(Block::P(lang.t_args(
@@ -283,7 +284,8 @@ impl SeismiraApp {
             )));
         }
 
-        // Bölgeler: ağır hasara göre en çok 25 (yoksa en yüksek Shindo).
+        // Regions: at most 25 by extensive damage (otherwise by highest
+        // Shindo).
         if let Some(reg) = &self.regions
             && !self.region_results.is_empty()
         {
@@ -348,7 +350,7 @@ impl SeismiraApp {
             ));
         }
 
-        // Yollar ve hastaneye erişim.
+        // Roads and hospital access.
         if let Some(r) = &self.roads.results {
             let sm = super::roads_ui::summarize(r);
             b.push(Block::H2(t("roads-title")));
@@ -479,7 +481,7 @@ impl SeismiraApp {
             }
         }
 
-        // Kullanıcı envanteri.
+        // User inventory.
         if let (Some(inv), Some(res)) = (&self.user.inventory, &self.user.inventory_results) {
             let ([m, lo, hi], covered) = res.totals(inv);
             b.push(Block::H2(t("report-inventory")));
@@ -494,7 +496,7 @@ impl SeismiraApp {
             )));
         }
 
-        // Sınırlar ve kaynaklar.
+        // Limits and sources.
         b.push(Block::H2(t("report-limits")));
         b.push(Block::List(
             [

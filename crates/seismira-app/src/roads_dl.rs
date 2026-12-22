@@ -1,16 +1,19 @@
-//! Yol ağı dosyasının (`roads.sroad`, OSM, ODbL) uygulama içinden indirilmesi.
+//! Downloading the road network file (`roads.sroad`, OSM, ODbL) from within the
+//! application.
 //!
-//! Neden ayrı: GitHub sürüm eklerinde dosya başına sınır 2 GiB; yol ağıyla
-//! birlikte platform paketleri ~1,85 GB'a ulaştı (2026-11-30 kullanıcı
-//! kararı: yol ağı ayrı dosya, uygulama içinde tek tıkla indirilir; temel
-//! veri yine pakette, uygulama internetsiz çalışır).
+//! Why separate: GitHub release assets are limited to 2 GiB per file, and with
+//! the road network the platform packages reached ~1.85 GB (user decision
+//! 2026-11-30: the road network is a separate file, downloaded with one click
+//! in the application; the basic data is still in the package and the
+//! application works offline).
 //!
-//! Dosya, kullanıcının yazabildiği uygulama durum klasörüne iner
+//! The file goes to the application state folder, which the user can write to
 //! (`eframe::storage_dir`: Linux ~/.local/share/seismira, Windows
-//! %APPDATA%\seismira\data, macOS ~/Library/Application Support/seismira);
-//! paket klasörü salt okunur olabilir (macOS). Yarım kalan indirme `.part`
-//! dosyasından HTTP Range ile sürer; bitince SHA256 doğrulanır, sonra adı
-//! değiştirilir (yarım dosya hiçbir zaman `roads.sroad` adını taşımaz).
+//! %APPDATA%\seismira\data, macOS ~/Library/Application Support/seismira); the
+//! package folder may be read-only (macOS). An interrupted download resumes
+//! from the `.part` file with HTTP Range; at the end the SHA256 is verified and
+//! only then the file is renamed (a partial file never has the name
+//! `roads.sroad`).
 
 use std::io::{Read, Seek, Write};
 use std::path::PathBuf;
@@ -21,34 +24,34 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-/// Sürüm eki (data-v0.3.0 sürümü; OSM 2026-11-29 anlık görüntüsü).
+/// Release asset (data-v0.3.0 release; OSM snapshot of 2026-11-29).
 pub const URL: &str = "https://github.com/Kamtasyaa/seismira/releases/download/data-v0.3.0/seismira-roads-20261129.sroad";
 pub const SHA256: &str = "3e40840188a90241605046f771d3fa0f87d12297708e463bba73c845603fd1c7";
 pub const SIZE: u64 = 1_085_889_794;
 
-/// İndirilen dosyanın yeri.
+/// Location of the downloaded file.
 pub fn download_path() -> Option<PathBuf> {
     eframe::storage_dir("seismira").map(|d| d.join("roads").join("roads.sroad"))
 }
 
-/// Yol ağının arandığı yerler, sırayla: paketteki / elle konan
-/// `data/roads/roads.sroad`, sonra indirilen kopya.
+/// Where the road network is looked for, in order: `data/roads/roads.sroad` in
+/// the package / placed by hand, then the downloaded copy.
 pub fn candidates() -> Vec<PathBuf> {
     let mut v = vec![crate::paths::data_dir().join("roads").join("roads.sroad")];
     v.extend(download_path());
     v
 }
 
-/// İndirme aşaması.
+/// Download stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
-    /// Yarım dosyanın özeti hesaplanıyor (sürdürmeden önce).
+    /// The hash of the partial file is being computed (before resuming).
     Hashing,
     Downloading,
     Verifying,
 }
 
-/// Arka plandaki bir indirme.
+/// A download in the background.
 pub struct Download {
     done: Arc<AtomicU64>,
     phase: Arc<AtomicU8>,
@@ -79,7 +82,7 @@ impl Download {
         }
     }
 
-    /// İndirilen bayt (özet aşamasında özeti alınan bayt).
+    /// Bytes downloaded (in the hash stage, bytes hashed).
     pub fn done(&self) -> u64 {
         self.done.load(Ordering::Relaxed)
     }
@@ -100,7 +103,7 @@ impl Download {
         self.cancel.load(Ordering::Relaxed)
     }
 
-    /// Bittiyse sonuç (bir kez).
+    /// The result if finished (once).
     pub fn poll(&self) -> Option<Result<PathBuf, String>> {
         match self.rx.try_recv() {
             Ok(r) => Some(r),
@@ -110,7 +113,7 @@ impl Download {
     }
 }
 
-/// İptal hatası metni (arayüz bunu hata olarak göstermez).
+/// Text of the cancellation error (the interface does not show it as an error).
 pub const CANCELLED: &str = "cancelled";
 
 fn hex(bytes: &[u8]) -> String {
@@ -152,7 +155,7 @@ fn run(
         }
     };
 
-    // Sürdürme: var olan baytların özeti.
+    // Resuming: hash of the existing bytes.
     if have > 0 {
         let mut read = 0u64;
         while read < have {
@@ -183,7 +186,7 @@ fn run(
         }
         let resp = req.call().map_err(|e| e.to_string())?;
         if have > 0 && resp.status().as_u16() != 206 {
-            // Sunucu Range'i yok saydı: baştan.
+            // The server ignored Range: from the start.
             log::info!("yol ağı: sunucu sürdürmeyi desteklemedi, baştan");
             file.set_len(0).map_err(io)?;
             file.rewind().map_err(io)?;
@@ -235,7 +238,7 @@ fn run(
 mod tests {
     use super::*;
 
-    /// FIPS 180-2 örneği: SHA256("abc").
+    /// FIPS 180-2 example: SHA256("abc").
     #[test]
     fn sha256_ozeti() {
         let mut h = Sha256::new();
@@ -247,9 +250,9 @@ mod tests {
     }
 }
 
-/// Gerçek indirme (ağ ister, ~1,09 GB): yarıda iptal, sonra kaldığı yerden
-/// sürdürme ve SHA256. Elle: `cargo test -p seismira-app --release
-/// roads_dl::canli -- --ignored --nocapture`.
+/// Actual download (needs the network, ~1.09 GB): cancelled halfway, then
+/// resumed where it stopped, and the SHA256. By hand: `cargo test -p
+/// seismira-app --release roads_dl::live -- --ignored --nocapture`.
 #[cfg(test)]
 mod canli {
     use super::*;

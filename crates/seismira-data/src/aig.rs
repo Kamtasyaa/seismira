@@ -1,39 +1,40 @@
-//! ESRI ArcInfo ikili ızgara (AIG, `hdr.adf` + `w00100?.adf`) okuyucusu.
+//! Reader for the ESRI ArcInfo binary grid (AIG, `hdr.adf` + `w00100?.adf`).
 //!
-//! GMTED2010 USGS'te bu biçimde (zip) dağıtılıyor; GeoTIFF döşemeleri 7,5″
-//! için ~5 kat büyük. GDAL'ı uygulamaya ve veri aracına sokmamak için saf
-//! Rust okuyucu (CLAUDE.md Bölüm 4).
+//! GMTED2010 is distributed by USGS in this format (zip); the GeoTIFF tiles are
+//! ~5 times larger at 7.5″. A pure Rust reader, to keep GDAL out of the
+//! application and the data tool (CLAUDE.md Section 4).
 //!
-//! Biçim kaynağı: Frank Warmerdam, "Arc/Info Binary Grid Format" (GDAL
-//! belgesi, frmts/aigrid). Yalnızca tam sayı ızgaralar ve GMTED'de görülen
-//! blok türleri desteklenir; bilinmeyen tür hata verir. Doğrulama: aynı
-//! bölgenin USGS GeoTIFF döşemesiyle hücre hücre karşılaştırma (testler).
+//! Source of the format: Frank Warmerdam, "Arc/Info Binary Grid Format" (GDAL
+//! documentation, frmts/aigrid). Only integer grids and the block types seen in
+//! GMTED are supported; an unknown type gives an error. Verification: cell by
+//! cell comparison with the USGS GeoTIFF tile of the same area (tests).
 //!
-//! Düzen (tümü büyük-endian):
-//! - `hdr.adf`: 16 hücre türü (1 tam sayı), 20 sıkıştırma (0 sıkıştırılmış),
-//!   256/264 hücre boyutu x/y, 288/292 dosya başına blok sütunu/satırı,
-//!   296 blok genişliği, 304 blok yüksekliği (piksel).
-//! - `dblbnd.adf`: sol alt x/y, sağ üst x/y (f64).
-//! - Büyük ızgaralar birden çok "döşeme dosyasına" bölünür; her biri
-//!   blok_sütunu·blok_genişliği × blok_satırı·blok_yüksekliği piksel.
-//! - `wNNNNNNx.adf`: 100 bayt başlık, sonra blok başına (konum, boyut),
-//!   ikisi de 16 bitlik sözcük cinsinden.
-//! - `wNNNNNN.adf`: blok = 2 bayt boyut, 1 bayt tür, 1 bayt RMin boyutu,
-//!   RMin (işaretli), veri.
+//! Layout (all big-endian):
+//! - `hdr.adf`: 16 cell type (1 integer), 20 compression (0 compressed),
+//!   256/264 cell size x/y, 288/292 block columns/rows per file, 296 block
+//!   width, 304 block height (pixels).
+//! - `dblbnd.adf`: lower left x/y, upper right x/y (f64).
+//! - Large grids are split into several "tile files"; each has
+//!   block_columns·block_width × block_rows·block_height pixels.
+//! - `wNNNNNNx.adf`: 100-byte header, then (position, size) per block, both in
+//!   16-bit words.
+//! - `wNNNNNN.adf`: block = 2 bytes size, 1 byte type, 1 byte RMin size, RMin
+//!   (signed), data.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-/// Tam sayı nodata (ESRI_GRID_NO_DATA).
+/// Integer nodata (ESRI_GRID_NO_DATA).
 const ESRI_NODATA: i32 = -2_147_483_647;
-/// Çıktıdaki nodata.
+/// Nodata in the output.
 pub const NODATA: i16 = i16::MIN;
 
 struct TileFile {
     file: File,
-    /// Blok başına (bayt konumu, bayt boyutu); boyut 0 ise blok boş.
+    /// Per block (byte position, byte size); if the size is 0 the block is
+    /// empty.
     index: Vec<(u64, usize)>,
 }
 
@@ -48,9 +49,9 @@ pub struct Aig {
     blocks_x: u32,
     blocks_y: u32,
     tiles_x: u32,
-    /// Döşeme dosyaları, satır satır (kuzeyden güneye); eksik olan `None`.
+    /// Tile files, row by row (north to south); a missing one is `None`.
     tiles: Vec<Option<TileFile>>,
-    /// Şimdiye dek RMin ile yaklaşık doldurulan (CCITT) blok sayısı.
+    /// Number of blocks filled approximately with RMin so far (CCITT).
     pub ccitt_blocks: u32,
 }
 
@@ -63,8 +64,8 @@ fn be_f64(b: &[u8], o: usize) -> f64 {
 }
 
 impl Aig {
-    /// `dir`: kapsam klasörü (`hdr.adf`'nin bulunduğu). `name` döşeme
-    /// (sütun, satır) → dosya kök adı (ör. "w001001").
+    /// `dir`: coverage folder (the one containing `hdr.adf`). `name`: tile
+    /// (column, row) → file base name (e.g. "w001001").
     pub fn open(dir: &Path, name: impl Fn(u32, u32) -> String) -> Result<Self> {
         let hdr = std::fs::read(dir.join("hdr.adf")).context("hdr.adf okunamadı")?;
         ensure!(
@@ -148,14 +149,14 @@ impl Aig {
         })
     }
 
-    /// Satır `y`'den başlayan blok satırı yüksekliği (döşemeye hizalı okuma
-    /// için `rows` bu katlarla çağrılmalı).
+    /// Height of the block row starting at row `y` (for tile-aligned reading,
+    /// `rows` should be called with multiples of this).
     pub fn block_h(&self) -> u32 {
         self.block_h
     }
 
-    /// `y0..y0+n` satırlarını `out`'a (width × n) yazar; `y0` ve `n` blok
-    /// yüksekliğinin katı olmalı (son bant hariç). Nodata [`NODATA`].
+    /// Writes rows `y0..y0+n` to `out` (width × n); `y0` and `n` must be
+    /// multiples of the block height (except the last band). Nodata [`NODATA`].
     pub fn rows(&mut self, y0: u32, n: u32, out: &mut [i16]) -> Result<()> {
         ensure!(
             y0.is_multiple_of(self.block_h),
@@ -217,8 +218,8 @@ impl Aig {
     }
 }
 
-/// Tam sayı bloğunu çözer (`raw`: boyut alanından sonraki veri). Blok
-/// yaklaşıkla doldurulduysa (CCITT) `true`.
+/// Decodes an integer block (`raw`: the data after the size field). `true` if
+/// the block was filled approximately (CCITT).
 fn decode_block(raw: &[u8], out: &mut [i32]) -> Result<bool> {
     ensure!(raw.len() >= 2, "blok çok kısa");
     let (kind, min_size) = (raw[0], raw[1] as usize);
@@ -239,7 +240,7 @@ fn decode_block(raw: &[u8], out: &mut [i32]) -> Result<bool> {
     let short = || anyhow::anyhow!("blok verisi eksik (tür {kind:#04x})");
     match kind {
         0x00 => out.fill(rmin),
-        // Ham 1 ve 4 bit: baytın yüksek bitlerinden başlayarak.
+        // Raw 1 and 4 bit: starting from the high bits of the byte.
         0x01 => {
             ensure!(d.len() * 8 >= n, short());
             for (i, o) in out.iter_mut().enumerate() {
@@ -271,7 +272,7 @@ fn decode_block(raw: &[u8], out: &mut [i32]) -> Result<bool> {
                 *o = be_i32(b, 0).wrapping_add(rmin);
             }
         }
-        // Sabit uzunluklu çalışmalar: sayı (1 bayt) + değer (1/2/4 bayt).
+        // Fixed-length runs: count (1 byte) + value (1/2/4 bytes).
         0xE0 | 0xF0 | 0xF8 | 0xFC => {
             let vb = match kind {
                 0xE0 => 4,
@@ -293,8 +294,8 @@ fn decode_block(raw: &[u8], out: &mut [i32]) -> Result<bool> {
                 i = end;
             }
         }
-        // İşaretçi < 128: o kadar değer (0xCF 16 bit, 0xD7 8 bit, 0xDF RMin);
-        // ≥ 128: 256 − işaretçi kadar nodata.
+        // Marker < 128: that many values (0xCF 16 bit, 0xD7 8 bit, 0xDF RMin);
+        // ≥ 128: 256 − marker nodata cells.
         0xCF | 0xD7 | 0xDF => {
             let (mut i, mut p) = (0, 0);
             while i < n {
@@ -329,9 +330,10 @@ fn decode_block(raw: &[u8], out: &mut [i32]) -> Result<bool> {
                 }
             }
         }
-        // CCITT 1 bit (değerler yalnızca RMin ya da RMin + 1). Çözücü
-        // yazılmadı: blok RMin ile doldurulur, hata ≤ 1 birim. GMTED md30'da
-        // 177 450 bloğun 56'sı (%0,03); sayı `Aig::ccitt_blocks`'ta.
+        // CCITT 1 bit (the values are only RMin or RMin + 1). No decoder was
+        // written: the block is filled with RMin, error ≤ 1 unit. In GMTED
+        // md30, 56 of 177,450 blocks (0.03%); the count is in
+        // `Aig::ccitt_blocks`.
         0xFF => {
             out.fill(rmin);
             return Ok(true);
@@ -347,7 +349,7 @@ mod tests {
 
     #[test]
     fn decodes_runs_and_literals() {
-        // RMin = −10 (1 bayt), 0xD7: 2 değer (5, 7), sonra 2 nodata.
+        // RMin = −10 (1 byte), 0xD7: 2 values (5, 7), then 2 nodata.
         let raw = [0xD7, 1, 0xF6, 2, 5, 7, 254];
         let mut out = [0; 4];
         decode_block(&raw, &mut out).unwrap();
@@ -357,7 +359,7 @@ mod tests {
         let mut out = [0; 4];
         decode_block(&raw, &mut out).unwrap();
         assert_eq!(out, [102, 102, 102, 100]);
-        // Sabit blok, 2 baytlık RMin = 1000.
+        // Constant block, 2-byte RMin = 1000.
         let raw = [0x00, 2, 0x03, 0xE8];
         let mut out = [0; 3];
         decode_block(&raw, &mut out).unwrap();

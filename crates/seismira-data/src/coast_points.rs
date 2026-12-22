@@ -1,10 +1,11 @@
-//! Kıyı tahmin noktaları → `data/tsunami/coast.bin` (biçim: seismira-core
+//! Coastal forecast points → `data/tsunami/coast.bin` (format: seismira-core
 //! `tsunami::coast`).
 //!
-//! Kıyı hücresi: 8 komşusundan en az biri kara olan 1′ deniz hücresi
-//! (boylamda 180° sarmalı). Seyreltme: ~10 km'lik enlem-boylam kutuları
-//! (boylam adımı 1/cos φ ile genişler); her kutuda kutu merkezine en yakın
-//! kıyı hücresi. En yakın şehir: büyük daire uzaklığı, 1° kovalarla.
+//! Coastal cell: a 1′ sea cell with at least one land cell among its 8
+//! neighbours (wrapping at 180° in longitude). Thinning: latitude-longitude
+//! boxes of ~10 km (the longitude step widens with 1/cos φ); in each box the
+//! coastal cell nearest the box centre. Nearest city: great-circle distance,
+//! with 1° buckets.
 
 use anyhow::{Result, ensure};
 use rayon::prelude::*;
@@ -17,7 +18,8 @@ use std::path::Path;
 
 const R_KM: f64 = 6371.0088;
 
-/// Seyreltme adayı: (kutu, (kutu merkezine uzaklık², boylam, enlem, derinlik)).
+/// Thinning candidate: (box, (distance² to the box centre, longitude, latitude,
+/// depth)).
 type Candidate = ((i64, i64), (f64, f64, f64, f32));
 
 fn haversine_km(a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -45,7 +47,7 @@ pub fn run(bathy_path: &Path, cities_path: &Path, output: &Path) -> Result<()> {
         codes[y as usize * w + x] == bathy::LAND
     };
     let dlat = (coast::SPACING_KM / R_KM).to_degrees();
-    // (kutu) → (merkeze uzaklık², lon, lat, derinlik)
+    // (box) → (distance² to the centre, lon, lat, depth)
     let rows: Vec<Vec<Candidate>> = (0..h)
         .into_par_iter()
         .map(|y| {
@@ -97,8 +99,8 @@ pub fn run(bathy_path: &Path, cities_path: &Path, output: &Path) -> Result<()> {
     let mut pts: Vec<coast::CoastPoint> = best
         .into_par_iter()
         .map(|(_, (_, lon, lat, depth))| {
-            // 1° kovalarda genişleyen halkalarla en yakın şehir; bulunan
-            // uzaklık sonraki halkanın en yakın kenarından küçükse durur.
+            // Nearest city with expanding rings of 1° buckets; stops when the
+            // distance found is smaller than the nearest edge of the next ring.
             let (bx, by) = (lon.floor() as i32, lat.floor() as i32);
             let mut found: Option<(f64, usize)> = None;
             for ring in 0i32..=30 {
@@ -118,8 +120,8 @@ pub fn run(bathy_path: &Path, cities_path: &Path, output: &Path) -> Result<()> {
                         }
                     }
                 }
-                // Halka r'nin dışındaki en yakın şehir en az r° (enlemde
-                // ~111 km × r) uzakta.
+                // The nearest city outside ring r is at least r° away (~111 km
+                // × r in latitude).
                 if let Some((d, _)) = found
                     && d < f64::from(ring) * 111.0 * lat.to_radians().cos().max(0.05)
                 {

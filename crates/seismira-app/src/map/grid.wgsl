@@ -1,23 +1,25 @@
-// Sarsıntı ızgarası katmanı. Doku enlem/boylam ızgarasındadır (r: son
-// Shindo sınıfı, veri yoksa < 0; g: S varışı, s; b: bir sınıf yükselme
-// süresi, s). Parça gölgelendiricisi ekran noktasını Mercator'dan
-// enlem/boylama çevirip hücreyi okur; ince ızgarada yeniden örnekleme yok
-// (kaba ön sonuçta komşular karıştırılır, `blend_cells`). Görünen sınıf
-// zamanın saf fonksiyonu: S ulaştıktan sonra 1'den başlayıp her `b`
-// saniyede bir artar (shaking::SiteResult::shindo_at ile aynı kural).
+// Shaking grid layer. The texture is on a latitude/longitude grid (r: final
+// Shindo class, < 0 if there is no data; g: S arrival, s; b: time to rise by
+// one class, s). The fragment shader converts the screen point from Mercator to
+// latitude/longitude and reads the cell; no resampling for the fine grid (for
+// the coarse preliminary result neighbours are blended, `blend_cells`). The
+// visible class is a pure function of time: after S arrives it starts from 1
+// and rises by one every `b` seconds (the same rule as
+// shaking::SiteResult::shindo_at).
 
 struct GridUniforms {
     scale: vec2<f32>,
     center: vec2<f32>,
-    // Izgaranın Mercator sınır kutusu (x0, y0 kuzey, x1, y1 güney).
+    // Mercator bounding box of the grid (x0, y0 north, x1, y1 south).
     bbox: vec4<f32>,
     north: f32,
     cell: f32,
     first_copy: f32,
     t: f32,
     opacity: f32,
-    // 1: kaba ön sonuç, komşu hücre renkleri çift doğrusal karıştırılır
-    // (bloklu görünmesin); 0: ince ızgara, hücre olduğu gibi.
+    // 1: coarse preliminary result, the colours of neighbouring cells are
+    // blended bilinearly (so that it does not look blocky); 0: fine grid, cells
+    // as they are.
     blend_cells: f32,
     _pad1: f32,
     _pad2: f32,
@@ -34,7 +36,7 @@ struct VsOut {
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> VsOut {
-    // İki üçgenlik dörtgen.
+    // Quad of two triangles.
     var corners = array<vec2<f32>, 6>(
         vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
         vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0), vec2<f32>(0.0, 1.0),
@@ -51,7 +53,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) -> VsO
 
 const PI: f32 = 3.14159265358979;
 
-// Hücrenin bu andaki rengi (alfa 1) ya da boş / henüz sarsılmamış (alfa 0).
+// Current colour of the cell (alpha 1), or empty / not shaken yet (alpha 0).
 fn cell_color(col: i32, row: i32, dims: vec2<i32>) -> vec4<f32> {
     if (col < 0 || row < 0 || col >= dims.x || row >= dims.y) {
         return vec4<f32>(0.0);
@@ -80,8 +82,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         }
         return vec4<f32>(c.rgb * u.opacity, u.opacity);
     }
-    // Kaba ön sonuç: dört komşu hücre merkezi arasında çift doğrusal
-    // karışım (önceden çarpılmış alfa); boş komşu kenarı yumuşatır.
+    // Coarse preliminary result: bilinear blend between four neighbouring cell
+    // centres (premultiplied alpha); an empty neighbour softens the edge.
     let gx = fx - 0.5;
     let gy = fy - 0.5;
     let c0 = i32(floor(gx));

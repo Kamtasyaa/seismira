@@ -1,25 +1,30 @@
-//! `validate-damage` komutu: 2023 Kahramanmaraş depremlerinde il bazında
-//! tahmini ağır hasar / göçme oranını resmî hasar tespitiyle karşılaştırır
-//! (Faz 6, CLAUDE.md Bölüm 14).
+//! `validate-damage` command: compares the estimated fraction of extensive
+//! damage / collapse per province in the 2023 Kahramanmaraş earthquakes with
+//! the official damage assessment (Phase 6, CLAUDE.md Section 14).
 //!
-//! Uygulamanın zinciriyle aynı: bizim fay geometrimiz, Vs30 haritası, ESRM20
-//! bina stoku, `damage::regions` (adım = ince adımın iki katı). İki ana şok
-//! (USGS: Mw 7,8 Pazarcık, Mw 7,5 Elbistan) ayrı hesaplanır ve il başına
-//! ağır hasar ORANLARI bağımsızlık varsayımıyla birleştirilir:
-//! f = 1 − (1 − f₁)(1 − f₂). Artçılar (ör. 20 Şubat Mw 6,4 Hatay) yok.
+//! The same as the application's chain: our fault geometry, the Vs30 map, the
+//! ESRM20 building stock, `damage::regions` (step = twice the fine step). The
+//! two mainshocks (USGS: Mw 7.8 Pazarcık, Mw 7.5 Elbistan) are computed
+//! separately and the FRACTIONS of extensive damage per province are combined
+//! assuming independence: f = 1 − (1 − f₁)(1 − f₂). No aftershocks (e.g. 20
+//! February Mw 6.4 Hatay).
 //!
-//! Gözlem: SBB (Mart 2023) Tablo 20, ÇŞİDB hasar tespiti, KONUT sayısı
-//! (acil yıkılacak + ağır hasarlı + yıkık). Oranın paydası ESRM20 konut
-//! sayısı (aynı ilin konut stoku; resmî toplam konut sayısı raporda yok).
-//! Bina sayısı karşılaştırması: SBB Tablo 11 (MAKS) ile ESRM20 bina toplamı.
+//! Observation: SBB (March 2023) Table 20, ÇŞİDB damage assessment, number of
+//! DWELLINGS (to be demolished urgently + heavily damaged + collapsed). The
+//! denominator of the fraction is the ESRM20 number of dwellings (housing stock
+//! of the same province; the report does not give the official total number of
+//! dwellings). Comparison of building counts: SBB Table 11 (MAKS) with the
+//! ESRM20 building total.
 //!
-//! Konut ağırlıklı model (2026-11-24): gözlem KONUT (daire) sayısıdır,
-//! uygulamanın modeli BİNA sayısı (konut + ticari + sanayi). Aynı ölçek için
-//! ESRM20 Türkiye konut envanterinin (`Exposure_Model_Turkey_Res.csv`)
-//! DWELLINGS sütunu, ESRM20 tip eşlemesiyle (`esrm20_exposure_vulnerability_
-//! mapping.csv`) kırılganlık tiplerine dağıtılır ve aynı hasar zinciri bu
-//! "konut stoku"yla da çalıştırılır: oran = ağır hasarlı konut / konut.
-//! Yerleşim hücreleri (built_cells) uygulamadaki stokla aynı.
+//! Dwelling-weighted model (2026-11-24): the observation is a number of
+//! DWELLINGS (flats), the application's model a number of BUILDINGS
+//! (residential + commercial + industrial). To put both on the same scale, the
+//! DWELLINGS column of the ESRM20 residential inventory of Türkiye
+//! (`Exposure_Model_Turkey_Res.csv`) is distributed over the fragility types
+//! with the ESRM20 type mapping (`esrm20_exposure_vulnerability_mapping.csv`),
+//! and the same damage chain is also run with this "dwelling stock": fraction =
+//! heavily damaged dwellings / dwellings. The built-up cells (built_cells) are
+//! the same as for the stock in the application.
 
 use anyhow::{Context, Result};
 use seismira_core::damage::{self, RegionDamage};
@@ -34,13 +39,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 
-/// USGS olay sayfaları (us6000jllz, us6000jlqa): merkez üssü, derinlik,
-/// Mww düğüm düzlemi (fay izine uyan düzlem).
+/// USGS event pages (us6000jllz, us6000jlqa): epicentre, depth, Mww nodal plane
+/// (the one matching the fault trace).
 ///
-/// Pazarcık (2026-11-24): uygulamanın hazır senaryosu (ShakeMap kırılma
-/// modelinden 268 × 15 km, odak doğrultunun %57'sinde), çünkü otomatik boyut
-/// (TMG17 ile 234 km, odak ortada) gerçek kırılmanın güney ucunu (Hatay)
-/// kapsamıyor. Elbistan otomatik boyutla (146 km; gözlenen ~150 km).
+/// Pazarcık (2026-11-24): the application's built-in scenario (268 × 15 km from
+/// the ShakeMap rupture model, hypocentre at 57% along strike), because the
+/// automatic size (234 km with TMG17, hypocentre in the middle) does not cover
+/// the southern end of the actual rupture (Hatay). Elbistan with the automatic
+/// size (146 km; observed ~150 km).
 fn events() -> Result<Vec<(&'static str, Quake)>> {
     let mk = |lon, lat, depth, mw, strike, dip| {
         let mut q = Quake::new((lon, lat));
@@ -64,11 +70,12 @@ fn events() -> Result<Vec<(&'static str, Quake)>> {
     ])
 }
 
-/// (bölge kimliği → hasar) bir deprem için.
-/// GHSL ağırlık deneyi (`SEISMIRA_GHSL=<GHS_BUILT_S…tif>`): il stoku il
-/// içinde yerleşim hücrelerine eşit değil, hücrenin GHSL yapılaşma alanıyla
-/// orantılı dağıtılır. `quant`: ağırlık 3 bitlik logaritmik düzeylere
-/// yuvarlanır (bölge rasterının boş iki bitine sığdırma denemesi).
+/// (region id → damage) for an earthquake. GHSL weight experiment
+/// (`SEISMIRA_GHSL=<GHS_BUILT_S…tif>`): the province stock is distributed over
+/// the built-up cells of the province in proportion to the GHSL built-up area
+/// of the cell instead of equally. `quant`: the weight is rounded to 3-bit
+/// logarithmic levels (trial to fit it into the two spare bits of the region
+/// raster).
 struct Ghsl {
     tif: std::sync::Mutex<crate::geotiff::GeoTiff>,
     totals: HashMap<u16, f64>,
@@ -83,9 +90,9 @@ impl Ghsl {
         if !self.quant {
             return v;
         }
-        // Hücre alanı ~0,64 km² (30″, 37° K): pay = v / 640 000 m².
-        // Düzeyler (pay üst sınırı): 2, 4, 8, 16, 32, 64 %, üstü; düzey
-        // temsilcisi aralığın geometrik ortası.
+        // Cell area ~0.64 km² (30″, 37° N): share = v / 640,000 m². Levels
+        // (upper limit of the share): 2, 4, 8, 16, 32, 64%, above; the
+        // representative of a level is the geometric mean of the interval.
         let f = f64::from(v) / 640_000.0;
         let edges = [0.02, 0.04, 0.08, 0.16, 0.32, 0.64];
         let k = edges.iter().position(|&e| f < e).unwrap_or(edges.len());
@@ -101,7 +108,7 @@ impl Ghsl {
             totals: HashMap::new(),
             quant,
         };
-        // Türkiye ve komşuları: illerin tamamı bu kutuda.
+        // Türkiye and its neighbours: all of the provinces are in this box.
         let (w0, e0, s0, n0) = (25.0, 46.0, 35.0, 43.0);
         let col0 = ((w0 - base.west) / base.cell).floor() as i64;
         let row0 = ((base.north - n0) / base.cell).floor() as i64;
@@ -204,9 +211,10 @@ pub fn run(sbb_csv: &Path, esrm20_turkey_res: &Path) -> Result<()> {
         .map(|(i, r)| (r.iso.as_str(), (i + 1) as u16))
         .collect();
 
-    // ESRM20 konut sayısı (il; NAME_1 yazımı farklı olabildiği için
-    // koordinatla bölgeye atanır, `exposure` komutuyla aynı). Aynı geçişte
-    // konut stoku (konut ve konut binası, kırılganlık tipine dağıtılmış).
+    // ESRM20 number of dwellings (per province; since the spelling of NAME_1
+    // may differ they are assigned to the region by coordinates, as in the
+    // `exposure` command). In the same pass the housing stock (dwellings and
+    // residential buildings, distributed over fragility types).
     let mapping = read_mapping(esrm20_turkey_res, &exposure)?;
     let mut dwellings: HashMap<u16, f64> = HashMap::new();
     let mut res_dw: HashMap<u16, HashMap<u16, f64>> = HashMap::new();
@@ -254,8 +262,8 @@ pub fn run(sbb_csv: &Path, esrm20_turkey_res: &Path) -> Result<()> {
     let dw_exposure = stock_of(&res_dw);
     let bl_exposure = stock_of(&res_bl);
 
-    // Olay başına ağır hasar oranı (medyan, −1τ, +1τ), üç stokla: tüm
-    // binalar (uygulama), konut binaları, konutlar.
+    // Fraction of extensive damage per event (median, −1τ, +1τ) with three
+    // stocks: all buildings (application), residential buildings, dwellings.
     let stocks = [&exposure, &bl_exposure, &dw_exposure];
     let ghsl = match std::env::var_os("SEISMIRA_GHSL") {
         Some(p) => {
@@ -393,10 +401,10 @@ pub fn run(sbb_csv: &Path, esrm20_turkey_res: &Path) -> Result<()> {
     Ok(())
 }
 
-/// ESRM20 tip eşlemesi (GEM taksonomi dizgesi → (kırılganlık tipi sırası,
-/// ağırlık)), `exposure` komutuyla aynı dosya. Dosya, Türkiye konut
-/// envanterinin bulunduğu `data/raw/esrm20/` altındaki depo anlık
-/// görüntüsünde aranır.
+/// ESRM20 type mapping (GEM taxonomy string → (fragility type index, weight)),
+/// the same file as the `exposure` command. The file is looked for in the
+/// repository snapshot under `data/raw/esrm20/` that contains the residential
+/// inventory of Türkiye.
 fn read_mapping(
     esrm20_turkey_res: &Path,
     exposure: &Exposure,

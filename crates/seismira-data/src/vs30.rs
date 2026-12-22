@@ -1,13 +1,13 @@
-//! USGS Küresel Vs30 Mozaiği (2026, CC0) → `.sras`.
+//! USGS Global Vs30 Mosaic (2026, CC0) → `.sras`.
 //!
-//! Girdi: `vs30_mosaic_median_30c.tif` (medyan, m/s) ve
-//! `vs30_mosaic_sd_30c.tif` (log standart sapma). Kaynak ızgara olduğu
-//! gibi korunur (yeniden örnekleme YOK); yalnızca kuantalanır ve 240 × 240
-//! döşemelere bölünür (30″ ızgarada 2° × 2°).
+//! Input: `vs30_mosaic_median_30c.tif` (median, m/s) and
+//! `vs30_mosaic_sd_30c.tif` (log standard deviation). The source grid is kept
+//! as it is (NO resampling); it is only quantized and split into tiles of 240 ×
+//! 240 (2° × 2° on the 30″ grid).
 //!
-//! Medyan dosyasındaki özel değerler (USGS veri sayfası): 600 okyanus,
-//! 601 buz, 602 buzul, 603 göl. Bunlar her iki katmanda da özel kodlara
-//! çevrilir; SD dosyasındaki karşılık gelen hücreler değer sayılmaz.
+//! Special values in the median file (USGS data page): 600 ocean, 601 ice, 602
+//! glacier, 603 lake. They are converted to special codes in both layers; the
+//! corresponding cells in the SD file do not count as values.
 
 use crate::geotiff::GeoTiff;
 use anyhow::{Result, ensure};
@@ -19,7 +19,7 @@ use std::path::Path;
 
 pub const TILE: u32 = 240;
 
-/// Özel kodlar (her iki katmanda aynı).
+/// Special codes (the same in both layers).
 pub const CODE_OCEAN: u8 = 251;
 pub const CODE_ICE: u8 = 252;
 pub const CODE_GLACIER: u8 = 253;
@@ -29,7 +29,7 @@ const N_VALID: u8 = 251;
 
 pub fn layers() -> [LayerInfo; 2] {
     [
-        // 80–2500 m/s, logaritmik: en büyük göreli kuantalama hatası %0,7.
+        // 80–2500 m/s, logarithmic: largest relative quantization error 0.7%.
         LayerInfo {
             name: "vs30".into(),
             scale: Scale::Log,
@@ -37,7 +37,7 @@ pub fn layers() -> [LayerInfo; 2] {
             lo: 80.0,
             hi: 2500.0,
         },
-        // ln birimi, doğrusal 0–1,25: adım 0,005.
+        // ln units, linear 0–1.25: step 0.005.
         LayerInfo {
             name: "vs30_sd".into(),
             scale: Scale::Linear,
@@ -49,7 +49,8 @@ pub fn layers() -> [LayerInfo; 2] {
 }
 
 fn special(v: f32) -> Option<u8> {
-    // Tam eşitlik bilinçli: USGS bu sınıfları tam sayı kodla işaretliyor.
+    // The exact equality is deliberate: USGS marks these classes with integer
+    // codes.
     match v {
         600.0 => Some(CODE_OCEAN),
         601.0 => Some(CODE_ICE),

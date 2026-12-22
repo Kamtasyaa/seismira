@@ -1,18 +1,20 @@
-//! Sıvılaşma doğrulaması (Faz 7 adım 5; docs/dogrulama.md): USGS Ground
-//! Failure ürünündeki Zhu 2017 genel model haritası ile bizim hesabımız.
+//! Liquefaction validation (Phase 7 step 5; docs/dogrulama.md): the Zhu 2017
+//! general model map in the USGS Ground Failure product versus our computation.
 //!
-//! Sarsıntı girdisi olarak USGS'in kullandığı ShakeMap ızgarası (grid.xml:
-//! PGA %g, PGV cm/s; ShakeMap bileşeni = iki yatay bileşenin büyüğü) verilir;
-//! böylece fark yalnızca zemin katmanlarından (Vs30, yağış, kıyıya/nehre
-//! uzaklık, su seviyesi, eğim) ve uygulamadan gelir.
+//! The shaking input is the ShakeMap grid used by USGS (grid.xml: PGA %g, PGV
+//! cm/s; the ShakeMap component = the larger of the two horizontal components);
+//! the difference therefore comes only from the ground layers (Vs30,
+//! precipitation, distance to coast/river, water table, slope) and from the
+//! implementation.
 //!
-//! Karşılaştırma bizim 30″ hücrelerimizde: USGS haritası 15″ (her 30″
-//! hücreye 2 × 2 hücre düşer, ortalaması alınır; maskeli NaN hücreler 0).
-//! ShakeMap ızgarası daha kaba olabilir (Kahramanmaraş v17: 2′); sarsıntı
-//! hücre merkezine çift doğrusal enterpole edilir.
+//! The comparison is on our 30″ cells: the USGS map is 15″ (2 × 2 cells fall in
+//! each 30″ cell and are averaged; masked NaN cells are 0). The ShakeMap grid
+//! may be coarser (Kahramanmaraş v17: 2′); the shaking is interpolated
+//! bilinearly to the cell centre.
 //!
-//! Özet: USGS'in "aggregate hazard" ölçüsü (PGA ≥ %10 g hücrelerde Σ kaplama
-//! × hücre alanı, km²; info.json hagg0.1g), hücre korelasyonu, sınıf uyumu.
+//! Summary: the "aggregate hazard" measure of USGS (Σ coverage × cell area over
+//! cells with PGA ≥ 10% g, km²; info.json hagg0.1g), cell correlation, class
+//! agreement.
 
 use crate::geotiff::GeoTiff;
 use crate::vs30::{CODE_LAKE, CODE_OCEAN};
@@ -23,7 +25,7 @@ use std::path::Path;
 
 const R_KM: f64 = 6371.0088;
 
-/// ShakeMap grid.xml: düğüm ızgarası ve PGA (g), PGV (cm/s), SVEL (m/s).
+/// ShakeMap grid.xml: node grid and PGA (g), PGV (cm/s), SVEL (m/s).
 pub(crate) struct ShakeMapGrid {
     pub(crate) lon_min: f64,
     pub(crate) lat_max: f64,
@@ -53,7 +55,7 @@ pub(crate) fn read_grid_xml(path: &Path) -> Result<ShakeMapGrid> {
     let (lat_min, lat_max) = (attr(spec, "lat_min")?, attr(spec, "lat_max")?);
     let nlon = attr(spec, "nlon")? as usize;
     let nlat = attr(spec, "nlat")? as usize;
-    // Gerçek aralık: (max − min) / (n − 1) (nominal değer yuvarlanmış).
+    // Actual spacing: (max − min) / (n − 1) (the nominal value is rounded).
     let dlon = (lon_max - lon_min) / (nlon - 1) as f64;
     let dlat = (lat_max - lat_min) / (nlat - 1) as f64;
     let mut idx = std::collections::HashMap::new();
@@ -108,7 +110,7 @@ struct Sums {
     hagg_ours: f64,
     hagg_usgs: f64,
     n: u64,
-    // Korelasyon (en az biri > 0 olan hücreler).
+    // Correlation (cells where at least one is > 0).
     sx: f64,
     sy: f64,
     sxx: f64,
@@ -127,8 +129,8 @@ fn class(c: f64) -> i32 {
     LIMS.iter().rposition(|&l| c >= l).map_or(-1, |k| k as i32)
 }
 
-/// `ground`: data/ground (inputs30, slope75, isteğe bağlı wtd); `vs30_mode`:
-/// "map" (bizim Vs30 haritamız) ya da "svel" (ShakeMap'in Vs30'u).
+/// `ground`: data/ground (inputs30, slope75, optionally wtd); `vs30_mode`:
+/// "map" (our Vs30 map) or "svel" (the Vs30 of ShakeMap).
 pub fn run(
     grid_xml: &Path,
     usgs_tif: &Path,
@@ -158,7 +160,7 @@ pub fn run(
     let vsr = open(vs30)?;
     let g = vsr.grid;
     ensure!(inputs.grid == slope.grid, "ızgaralar farklı");
-    // Bizim hücre penceresi: ShakeMap kapsamı.
+    // Our cell window: the ShakeMap coverage.
     let col0 = ((sm.lon_min - g.west) / g.cell).floor() as i64;
     let row0 = ((g.north - sm.lat_max) / g.cell).floor() as i64;
     let w = ((sm.nlon - 1) as f64 * sm.dlon / g.cell).round() as u32;
@@ -189,7 +191,7 @@ pub fn run(
         }
     );
 
-    // USGS 15″ haritası.
+    // USGS 15″ map.
     let mut tif = GeoTiff::open(usgs_tif)?;
     let (tw, th) = tif.size();
     let mut usgs = vec![f32::NAN; (tw * th) as usize];
@@ -200,7 +202,7 @@ pub fn run(
         if c < 0.0 || r < 0.0 || c >= f64::from(tw) || r >= f64::from(th) {
             return None;
         }
-        // Maskelenen hücreler (sarsıntı eşiği, Vs30, eğim) NaN: tehlike 0.
+        // Masked cells (shaking threshold, Vs30, slope) are NaN: hazard 0.
         let v = usgs[(r as u32 * tw + c as u32) as usize];
         Some(if v.is_finite() { f64::from(v) } else { 0.0 })
     };
@@ -208,8 +210,9 @@ pub fn run(
     let val = |r: &Raster<Vec<u8>>, li: usize, codes: &[u8], i: usize| -> Option<f64> {
         r.layers[li].value(codes[i]).map(f64::from)
     };
-    // Tanı (docs/dogrulama.md): SEISMIRA_DIAG_DR_ADD=km nehre uzaklığa,
-    // SEISMIRA_DIAG_PRECIP_MUL=k yağışa uygulanır (duyarlılık denemesi).
+    // Diagnostics (docs/dogrulama.md): SEISMIRA_DIAG_DR_ADD=km is applied to
+    // the distance to the river, SEISMIRA_DIAG_PRECIP_MUL=k to the
+    // precipitation (sensitivity trial).
     let env = |k: &str, d: f64| {
         std::env::var(k)
             .ok()
@@ -230,8 +233,8 @@ pub fn run(
             if matches!(vsc[i], CODE_OCEAN | CODE_LAKE) {
                 continue;
             }
-            // Hücre merkezi; ShakeMap ızgarasından çift doğrusal enterpolasyon
-            // (USGS de sarsıntıyı model ızgarasına doğrusal yeniden örnekler).
+            // Cell centre; bilinear interpolation from the ShakeMap grid (USGS
+            // too resamples the shaking linearly to the model grid).
             let lon = g.west + (col0 as f64 + x as f64 + 0.5) * g.cell;
             let lat = g.north - (row0 as f64 + y as f64 + 0.5) * g.cell;
             let (fx, fy) = ((lon - sm.lon_min) / sm.dlon, (sm.lat_max - lat) / sm.dlat);
@@ -250,7 +253,7 @@ pub fn run(
                     + (v(k + sm.nlon) * (1.0 - tx) + v(k + sm.nlon + 1) * tx) * ty
             };
             let (pga, pgv) = (bil(&sm.pga), bil(&sm.pgv));
-            // USGS'in 2 × 2 alt hücresinin ortalaması.
+            // Mean of the 2 × 2 USGS subcells.
             let q = g.cell / 4.0;
             let sub: Vec<f64> = [(-q, q), (q, q), (-q, -q), (q, -q)]
                 .iter()
@@ -357,9 +360,9 @@ pub fn run(
     Ok(())
 }
 
-/// Uçtan uca: kendi sarsıntı modelimiz (uygulamadaki zincirin aynısı:
-/// `grid::compute` + `liquefaction_grid::compute`, adım 1) ile Kahramanmaraş
-/// Mw 7,8 senaryosu; USGS haritasıyla aynı özet.
+/// End to end: the Kahramanmaraş Mw 7.8 scenario with our own shaking model
+/// (exactly the chain in the application: `grid::compute` +
+/// `liquefaction_grid::compute`, step 1); the same summary as for the USGS map.
 pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
     use seismira_core::grid::{self, Base, Domain};
     use seismira_core::groundfailure::liquefaction_grid::{
@@ -375,8 +378,8 @@ pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
     let data = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
     let tt = TravelTimes::load(&data.join("traveltime/ak135.ttt"))?;
     let vs30 = Vs30Map::open(std::fs::read(data.join("vs30/vs30.sras"))?)?;
-    // USGS olay sayfası us6000jllz: merkez üssü, derinlik, Mww düğüm düzlemi
-    // (validate_damage.rs ile aynı).
+    // USGS event page us6000jllz: epicentre, depth, Mww nodal plane (the same
+    // as in validate_damage.rs).
     let mut q = Quake::new((37.0143, 37.2256));
     q.depth_km = 10.0;
     q.mw = 7.8;
@@ -449,8 +452,8 @@ pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
     )
     .context("iptal")?;
 
-    // Önceden hesaplanmış katman (uygulamanın kullandığı) ham yolla aynı
-    // sonucu vermeli (16 bit ve yalnızca kaba kodla).
+    // The precomputed layer (used by the application) must give the same result
+    // as the raw path (with 16 bit and with the coarse code only).
     if let Ok(st) = open(&ground.join(static_layer::FILE)) {
         let x = read(&st, "liq_x")?;
         let cls = read(&st, "liq_cls")?;
@@ -524,7 +527,7 @@ pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
                 ours += c * area;
             }
             cells_ours += u64::from(c >= 0.005);
-            // USGS: hücrenin 2 × 2 alt hücresi.
+            // USGS: the 2 × 2 subcells of the cell.
             let q4 = spec.cell / 4.0;
             let mut sum = 0.0;
             let mut n = 0;

@@ -1,16 +1,17 @@
-//! Natural Earth Admin-1 çokgenleri → bölge kimliği rasterı (`.sras`, iki
-//! bayt katmanı) + bölge bilgileri (`.sreg`).
+//! Natural Earth Admin-1 polygons → region identity raster (`.sras`, two byte
+//! layers) + region information (`.sreg`).
 //!
-//! Izgara Vs30 rasterından kopyalanır (aynı hücreler; sarsıntı ızgarası
-//! ile hizalı). Tarama çizgisi (scanline) dolgusu: her hücre, MERKEZİ
-//! çokgenin içindeyse o bölgeye atanır (çift-tek kuralı; delikler ve çok
-//! parçalı çokgenler doğru). Hiç hücre merkezi içermeyen küçük bölgeler
-//! (adacıklar) için temsil noktasının hücresi, boşsa, o bölgeye verilir.
-//! Kimlik = kayıt sırası + 1 (0: bölge yok).
+//! The grid is copied from the Vs30 raster (the same cells; aligned with the
+//! shaking grid). Scanline filling: each cell is assigned to the region whose
+//! polygon contains its CENTRE (even-odd rule; holes and multi-part polygons
+//! are correct). For small regions (islets) that contain no cell centre, the
+//! cell of a representative point is given to the region if it is empty. Id =
+//! record index + 1 (0: no region).
 //!
-//! Yerleşim biti ([`seismira_core::region::BUILT_BIT`]): GHSL yapılaşma
-//! alanı hücre alanının en az [`BUILT_FRACTION`]'ı ise. Hücreye GHSL'nin en
-//! yakın hücresi (merkezden) okunur; iki ızgara 0,15 hücre kaymalı.
+//! Built-up bit ([`seismira_core::region::BUILT_BIT`]): if the GHSL built-up
+//! area is at least [`BUILT_FRACTION`] of the cell area. The nearest GHSL cell
+//! (from the centre) is read for each cell; the two grids are shifted by 0.15
+//! cells.
 
 use crate::geotiff::GeoTiff;
 use anyhow::{Context, Result, bail};
@@ -30,25 +31,25 @@ fn text(rec: &shapefile::dbase::Record, field: &str) -> String {
     }
 }
 
-/// Yerleşim eşiği: hücrenin yapılaşmış oranı. %1 ≈ 30″ hücrede (~0,7 km²,
-/// 40° enlem) ~7 000 m²; birkaç binalık bir köy de yerleşim sayılır
-/// (seçim, docs/arayuz.md).
+/// Built-up threshold: built-up fraction of the cell. 1% ≈ ~7,000 m² in a 30″
+/// cell (~0.7 km², latitude 40°); a village of a few buildings also counts as
+/// built-up (choice, docs/arayuz.md).
 pub const BUILT_FRACTION: f64 = 0.01;
 
-/// Bir kesişim: satır, x (boylam), bölge kimliği.
+/// An intersection: row, x (longitude), region id.
 type Crossing = (u32, f64, u16);
 
-/// Bir halka: delik mi, boylam / enlem köşeleri.
+/// A ring: is it a hole, longitude / latitude vertices.
 pub type LonLatRing = (bool, Vec<(f64, f64)>);
 
-/// Bir bölge: bilgisi ve halkaları. Boş halka listesi: geometrisiz kayıt
-/// (kimliği yine ayrılır).
+/// A region: its information and rings. Empty ring list: a record without
+/// geometry (its id is still reserved).
 pub struct Feature {
     pub info: RegionInfo,
     pub rings: Vec<LonLatRing>,
 }
 
-/// Natural Earth Admin-1 shapefile'ı → bölgeler.
+/// Natural Earth Admin-1 shapefile → regions.
 pub fn run(shp: &Path, vs30: &Path, ghsl: &Path, out_raster: &Path, out_info: &Path) -> Result<()> {
     let mut reader = shapefile::Reader::from_path(shp)
         .with_context(|| format!("{} açılamadı", shp.display()))?;
@@ -92,8 +93,8 @@ pub fn run(shp: &Path, vs30: &Path, ghsl: &Path, out_raster: &Path, out_info: &P
     build(&feats, vs30, ghsl, out_raster, out_info)
 }
 
-/// Bölgeler → kimlik rasterı (`.sras`), bilgiler (`.sreg`), sınır halkaları
-/// (`.sout`). Kimlik = sıra + 1.
+/// Regions → identity raster (`.sras`), information (`.sreg`), border rings
+/// (`.sout`). Id = index + 1.
 pub fn build(
     feats: &[Feature],
     vs30: &Path,
@@ -111,7 +112,7 @@ pub fn build(
     let mut built_cells = 0u64;
     let mut infos = Vec::new();
     let mut crossings: Vec<Crossing> = Vec::new();
-    // Temsil noktaları (bölge, sütun, satır).
+    // Representative points (region, column, row).
     let mut reps: Vec<(u16, u32, u32)> = Vec::new();
     let (west, north, cell) = (grid.west, grid.north, grid.cell);
     for f in feats {
@@ -135,8 +136,8 @@ pub fn build(
         let mut largest: Option<(usize, (f64, f64))> = None;
         for (hole, pts) in &f.rings {
             if !*hole && !pts.is_empty() && largest.is_none_or(|(n, _)| pts.len() > n) {
-                // Temsil noktası: en büyük dış halkanın köşelerinin ortalaması
-                // değil (dışbükey olmayabilir), ilk köşesi.
+                // Representative point: the first vertex of the largest outer
+                // ring, not the mean of its vertices (it may not be convex).
                 largest = Some((pts.len(), pts[0]));
             }
             for e in pts.windows(2) {
@@ -144,8 +145,8 @@ pub fn build(
                 if y1 == y2 {
                     continue;
                 }
-                // Kenarın kestiği satır merkezleri: y_c = north − (r + 0.5)·cell,
-                // yarı açık kural (y1 ≤ y_c) != (y2 ≤ y_c).
+                // Row centres crossed by the edge: y_c = north − (r +
+                // 0.5)·cell, half-open rule (y1 ≤ y_c) != (y2 ≤ y_c).
                 let (ylo, yhi) = (y1.min(y2), y1.max(y2));
                 let r_first = ((north - yhi) / cell - 0.5).ceil().max(0.0) as i64;
                 let r_last = ((north - ylo) / cell - 0.5).floor() as i64;
@@ -181,7 +182,7 @@ pub fn build(
         band.fill(0);
         let r0 = (ty * t) as u32;
         let r1 = r0 + t as u32;
-        // Tarama çizgisi dolgusu: (satır, bölge) gruplarında x'leri çiftle.
+        // Scanline filling: pair the x values in (row, region) groups.
         while ci < crossings.len() && crossings[ci].0 < r1 {
             let (row, _, id) = crossings[ci];
             let mut j = ci;
@@ -210,7 +211,7 @@ pub fn build(
             }
             ri += 1;
         }
-        // Yerleşim biti: bandın GHSL satırlarını bir kez oku.
+        // Built-up bit: read the GHSL rows of the band once.
         let lat_top = north - f64::from(r0) * cell;
         let lat_bot = north - f64::from(r1) * cell;
         let gy0 = ((b_north - lat_top) / b_cell).floor().max(0.0) as u32;
@@ -220,7 +221,7 @@ pub fn build(
             built_rows.clear();
             built_rows.resize(gw as usize * n as usize, f32::NAN);
             built.rows(gy0, n, &mut built_rows)?;
-            const R: f64 = 6_371_008.8; // ortalama yer yarıçapı (m)
+            const R: f64 = 6_371_008.8; // mean Earth radius (m)
             for y in 0..t {
                 let lat_n = north - (f64::from(r0) + y as f64) * cell;
                 let lat_s = lat_n - cell;
@@ -252,7 +253,7 @@ pub fn build(
             }
         }
         filled_cells += band.iter().filter(|&&v| v != 0).count() as u64;
-        // Döşemelere böl, iki bayt katmanı olarak kodla.
+        // Split into tiles and encode as two byte layers.
         let tiles: Vec<(Vec<u8>, Vec<u8>)> = (0..tx_n)
             .map(|tx| {
                 let mut lo = vec![0u8; t * t];
