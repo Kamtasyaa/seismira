@@ -185,8 +185,6 @@ Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
 
 **Önemli öncelik**
 
-- Tepki spektrumu penceresinde TBDY-2018'in yanında Eurocode 8 tasarım
-  spektrumu.
 - Gerçek depremler penceresine AFAD deprem listesi (kullanım izni
   istendi).
 

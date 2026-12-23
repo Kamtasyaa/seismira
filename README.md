@@ -184,8 +184,6 @@ Planned features by priority; order and timing are not fixed.
 
 **High priority**
 
-- Eurocode 8 design spectrum next to TBDY-2018 in the response-spectrum
-  window.
 - AFAD earthquake list in the real-earthquakes window (permission
   requested).
 
