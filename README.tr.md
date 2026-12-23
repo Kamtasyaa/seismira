@@ -119,7 +119,7 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
 
 ### Gerçek depremler (isteğe bağlı, internet)
 
-USGS ve EMSC'den son 30 günün, Kandilli Rasathanesi'nden (KOERI) son 500
+USGS, EMSC ve AFAD'dan son 30 günün, Kandilli Rasathanesi'nden (KOERI) son 500
 depremi ve Kandilli kataloğundan 1900'den bu yana Türkiye ve çevresindeki
 depremler (yıl aralığıyla). Seçilen deprem senaryo olarak yüklenebilir (USGS'te ShakeMap
 kırılma modelinden çok parçalı iz ya da fay düzlemi, kırılmaya uyan
@@ -182,13 +182,6 @@ cargo run --release -p seismira-app
 ## Eklenecekler
 
 Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
-
-**Önemli öncelik**
-
-- Gerçek depremler penceresine AFAD deprem listesi (kullanım izni
-  istendi).
-
-**Normal öncelik**
 
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler.
 - Simülasyonu video / GIF olarak kaydetme.

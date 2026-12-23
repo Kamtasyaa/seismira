@@ -38,6 +38,8 @@ pub(super) struct RealState {
     /// observations ("Load and compare", a single button).
     compare_after: bool,
     msg: Option<String>,
+    /// The last search succeeded but found nothing.
+    none_found: bool,
     /// USGS event id → does it have ShakeMap station records (`None`: unknown,
     /// the button stays enabled).
     stations: HashMap<String, Option<bool>>,
@@ -61,6 +63,7 @@ impl Default for RealState {
             applying: None,
             compare_after: false,
             msg: None,
+            none_found: false,
             stations: HashMap::new(),
             checking: None,
         }
@@ -79,11 +82,15 @@ impl SeismiraApp {
                     self.real.loading_since = None;
                     match r {
                         Ok(f) => {
+                            self.real.none_found = f.list.is_empty();
                             self.real.list = f.list;
                             self.real.cached_at = f.cached_at;
                             self.real.error = None;
                         }
-                        Err(e) => self.real.error = Some(e),
+                        Err(e) => {
+                            self.real.none_found = false;
+                            self.real.error = Some(e);
+                        }
                     }
                     self.real.selected = None;
                 }
@@ -221,6 +228,9 @@ impl SeismiraApp {
                         crate::panel::warn_color(),
                         lang.t_args("real-error", &[("e", e.clone())]),
                     );
+                }
+                if st.none_found && st.loading.is_none() {
+                    ui.label(t("real-none-found"));
                 }
                 if !st.list.is_empty() {
                     ui.horizontal_wrapped(|ui| {

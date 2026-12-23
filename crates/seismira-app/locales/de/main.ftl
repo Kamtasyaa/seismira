@@ -412,7 +412,7 @@ synth-axis = Beschleunigung (g) – Zeit (s)
 ## Real earthquakes
 menu-real = Echte Erdbeben…
 real-title = Echte Erdbeben
-real-intro = Ruft Erdbeben aus dem Internet ab (USGS und EMSC: letzte 30 Tage; Kandilli: letzte 500 Ereignisse; „Kandilli 1900–“: historischer Katalog); das ausgewählte Beben können Sie als Szenario laden. Eine Verbindung wird nur hergestellt, wenn Sie „Liste abrufen“ drücken oder ein USGS-Erdbeben in der Liste auswählen (Prüfung auf Stationsdaten); alles andere funktioniert offline.
+real-intro = Ruft Erdbeben aus dem Internet ab (USGS, EMSC und AFAD: letzte 30 Tage; Kandilli: letzte 500 Ereignisse; „Kandilli 1900–“: historischer Katalog); das ausgewählte Beben können Sie als Szenario laden. Eine Verbindung wird nur hergestellt, wenn Sie „Liste abrufen“ drücken oder ein USGS-Erdbeben in der Liste auswählen (Prüfung auf Stationsdaten); alles andere funktioniert offline.
 real-source = Quelle
 real-minmag = Mindestmagnitude
 real-fetch = Liste abrufen
@@ -432,6 +432,8 @@ real-mt-none = Kein Momententensor: Standardwerte für Streichen und Einfallen; 
 real-rupture-used = Verwerfungsgeometrie aus dem Bruchmodell der USGS ShakeMap ({ $n } Segmente; gleiche Regel wie bei den fertigen Szenarien); Rake aus der zum Bruch passenden Ebene des Momententensors.
 real-credit-usgs = Quelle: U.S. Geological Survey (USGS), earthquake.usgs.gov (gemeinfrei).
 real-credit-emsc = Quelle: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
+real-none-found = Keine Erdbeben entsprechen diesen Kriterien. Versuchen Sie einen niedrigeren Magnituden-Schwellenwert.
+real-credit-afad = Quelle: Innenministerium der Republik Türkei, Katastrophenschutzbehörde (AFAD), Abteilung Erdbeben, https://deprem.afad.gov.tr; Türkei und Umgebung.
 real-credit-kandilli = Quelle: Boğaziçi-Universität, Kandilli-Observatorium und Erdbebenforschungsinstitut (KOERI), Regionales Zentrum für Erdbeben- und Tsunamiüberwachung; letzte 500 Erdbeben, schnelle (vorläufige) Auswertungen.
 real-credit-kandilli-cat = Quelle: Boğaziçi-Universität, Kandilli-Observatorium und Erdbebenforschungsinstitut (KOERI), Erdbebenkatalog (www.koeri.boun.edu.tr/sismo/zeqdb).
 real-years = Jahre
@@ -440,7 +442,7 @@ real-cancel = Abbrechen
 real-cached = Aus dem Zwischenspeicher (vom Server abgerufen: { $date }).
 real-refresh = Erneut abrufen
 real-catalog-note = Türkei und Umgebung (25–46° O, 34–43° N). Der Katalog wird mit 2–3 Monaten Verzögerung aktualisiert; für aktuelle Erdbeben wählen Sie „Kandilli“. Lange Zeiträume können bis zu einer halben Minute dauern; das Ergebnis bleibt auf diesem Computer gespeichert, sodass dieselbe oder eine engere Suche danach sofort erscheint. Es werden höchstens { $n } Erdbeben aufgeführt (die neuesten).
-real-disclaimer = Diese Liste dient der Information und Bildung. Echte Erdbebeninformationen erhalten Sie von offiziellen Stellen wie AFAD, Kandilli, JMA oder USGS. (AFAD-Liste nicht enthalten: Nutzungsbedingungen nicht auffindbar.)
+real-disclaimer = Diese Liste dient der Information und Bildung. Echte Erdbebeninformationen erhalten Sie von offiziellen Stellen wie AFAD, Kandilli, JMA oder USGS.
 
 ## Automatic report
 export-open-report = Bericht öffnen (Browser; als PDF druckbar)

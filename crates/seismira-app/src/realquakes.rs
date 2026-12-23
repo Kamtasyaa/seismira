@@ -27,8 +27,12 @@
 //!   `<br>`, fields by tabs: No, earthquake code, date, time (UTC; 1999 İzmit
 //!   00:01:37.6, USGS 00:01:39.8), latitude, longitude, depth, xM, MD, ML, Mw,
 //!   Ms, Mb, type, place. Wide ranges are slow (1900–2026, M ≥ 6: ~33 s).
-//! - AFAD: no terms or API documentation were found on the official site → NOT
-//!   ADDED.
+//! - AFAD (Disaster and Emergency Management Authority of Türkiye): event
+//!   service used by deprem.afad.gov.tr (`apiv2/event/filter`, JSON array, all
+//!   values are strings, times UTC; tried 2026-12-23). No API documentation or
+//!   terms were found, and no prohibition either; permission was requested
+//!   2026-11-26 without a reply. Added by user decision (2026-12-23,
+//!   docs/veri.md); to be removed if AFAD objects. No moment tensor.
 //!
 //! Requests run in a background thread; no identifying information is sent
 //! (User-Agent "seismira").
@@ -39,15 +43,17 @@ use std::time::Duration;
 pub enum Source {
     Usgs,
     Emsc,
+    Afad,
     Kandilli,
     /// Kandilli historical catalogue (1900–today, by year range).
     KandilliCatalog,
 }
 
 impl Source {
-    pub const ALL: [Source; 4] = [
+    pub const ALL: [Source; 5] = [
         Source::Usgs,
         Source::Emsc,
+        Source::Afad,
         Source::Kandilli,
         Source::KandilliCatalog,
     ];
@@ -55,6 +61,7 @@ impl Source {
         match self {
             Source::Usgs => "USGS",
             Source::Emsc => "EMSC",
+            Source::Afad => "AFAD",
             Source::Kandilli => "Kandilli",
             Source::KandilliCatalog => "Kandilli 1900–",
         }
@@ -64,6 +71,7 @@ impl Source {
         match self {
             Source::Usgs => "real-credit-usgs",
             Source::Emsc => "real-credit-emsc",
+            Source::Afad => "real-credit-afad",
             Source::Kandilli => "real-credit-kandilli",
             Source::KandilliCatalog => "real-credit-kandilli-cat",
         }
@@ -320,6 +328,14 @@ pub fn fetch(
             let start = iso_date(now_secs() - 30 * 86_400);
             parse_emsc(&get(&format!(
                 "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&starttime={start}&minmagnitude={min_mag}&limit=500&orderby=time"
+            ))?)?
+        }
+        Source::Afad => {
+            let now = now_secs();
+            // `end` is required; tomorrow, so that today is fully covered.
+            let (start, end) = (iso_date(now - 30 * 86_400), iso_date(now + 86_400));
+            parse_afad(&get(&format!(
+                "https://servisnet.afad.gov.tr/apigateway/deprem/apiv2/event/filter?start={start}T00:00:00&end={end}T00:00:00&minmag={min_mag}&orderby=timedesc&format=json"
             ))?)?
         }
         // Last 500 earthquakes (about a few days, not 30).
@@ -1000,6 +1016,34 @@ pub fn parse_emsc(text: &str) -> Result<Vec<RealQuake>, String> {
         .collect())
 }
 
+/// AFAD event service reply (JSON array; numbers are given as strings) →
+/// earthquakes. Rows with a missing or unreadable field are skipped.
+pub fn parse_afad(text: &str) -> Result<Vec<RealQuake>, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let rows = v.as_array().ok_or("AFAD: liste yok")?;
+    Ok(rows
+        .iter()
+        .filter_map(|r| {
+            let num = |k: &str| {
+                let x: f64 = r[k].as_str()?.trim().parse().ok()?;
+                x.is_finite().then_some(x)
+            };
+            Some(RealQuake {
+                source: Source::Afad,
+                id: r["eventID"].as_str()?.to_string(),
+                time_ms: parse_iso_ms(r["date"].as_str()?)?,
+                lon: num("longitude")?,
+                lat: num("latitude")?,
+                depth_km: num("depth")?,
+                mag: num("magnitude")?,
+                mag_type: r["type"].as_str().unwrap_or("").to_string(),
+                place: r["location"].as_str().unwrap_or("").to_string(),
+                detail: None,
+            })
+        })
+        .collect())
+}
+
 /// "YYYY-MM-DD" (UTC) → from the day number.
 fn iso_date(secs: i64) -> String {
     let (y, m, d) = civil(secs.div_euclid(86_400));
@@ -1178,6 +1222,25 @@ mod tests {
         // Turkish time 20:53:07 = 17:53:07 UTC.
         assert_eq!(q[0].time_ms, parse_iso_ms("2026-11-30T17:53:07Z").unwrap());
         assert_eq!(q[0].source, Source::Kandilli);
+    }
+
+    /// Actual AFAD reply rows (2026-12-23, shortened). The time is UTC: ESM
+    /// gives 12:40:38 UTC for the first earthquake.
+    #[test]
+    fn afad_rows() {
+        let text = r#"[{"rms":"0.73","eventID":"738308","location":"Muradiye (Van)","latitude":"38.97083","longitude":"43.70767","depth":"13.73","type":"MW","magnitude":"5.4","country":"Türkiye","date":"2026-12-21T12:40:36","isEventUpdate":true},{"rms":"0.93","eventID":"737999","location":"Dehloran, İlam (İran)","latitude":"32.19333","longitude":"47.58933","depth":"73.7","type":"MW","magnitude":"4","neighborhood":null,"date":"2026-12-20T03:55:01"},{"eventID":"1","location":"x","latitude":null,"longitude":"40","depth":"5","type":"ML","magnitude":"4","date":"2026-12-20T03:55:01"}]"#;
+        let q = parse_afad(text).unwrap();
+        assert_eq!(q.len(), 2, "the row without a latitude is skipped");
+        assert_eq!(
+            (q[0].lon, q[0].lat, q[0].depth_km, q[0].mag),
+            (43.70767, 38.97083, 13.73, 5.4)
+        );
+        assert_eq!(format_utc(q[0].time_ms), "2026-12-21 12:40 UTC");
+        assert_eq!(q[0].source, Source::Afad);
+        assert!(q[0].is_mw() && q[0].detail.is_none());
+        assert_eq!(q[1].place, "Dehloran, İlam (İran)");
+        assert!(parse_afad("[]").unwrap().is_empty());
+        assert!(parse_afad(r#"{"status":400}"#).is_err());
     }
 
     /// Live network trial (does not run in CI): `SEISMIRA_NET_TEST=1`.
@@ -1393,6 +1456,26 @@ mod tests {
         assert_eq!(s[0].code, "TK.0101");
         assert!((s[0].pgv_cm_s - 6.0).abs() < 1e-12);
     }
+}
+
+/// Live AFAD list (needs the network). By hand: `cargo test -p seismira-app
+/// afad_live -- --ignored --nocapture`.
+#[cfg(test)]
+#[test]
+#[ignore = "needs the network"]
+fn afad_live() {
+    let q = fetch(Source::Afad, 4.0, (0, 0), true).unwrap().list;
+    for e in q.iter().take(3) {
+        println!(
+            "{} M{} {} {}",
+            format_utc(e.time_ms),
+            e.mag,
+            e.mag_type,
+            e.place
+        );
+    }
+    println!("{} deprem", q.len());
+    assert!(!q.is_empty() && q.iter().all(|e| e.mag >= 4.0));
 }
 
 /// Live Kandilli page (needs the network). By hand: `cargo test -p seismira-app

@@ -412,7 +412,7 @@ synth-axis = 加速度（g）– 時間（s）
 ## Real earthquakes
 menu-real = 実際の地震…
 real-title = 実際の地震
-real-intro = インターネットから地震を取得します（USGS と EMSC: 過去 30 日、Kandilli: 最新 500 件、「Kandilli 1900–」: 過去の地震カタログ）。選んだ地震をシナリオとして読み込めます。接続するのは「一覧を取得」を押したときと、一覧で USGS の地震を選んだとき（観測点記録の確認）だけです。その他の機能はオフラインで動作します。
+real-intro = インターネットから地震を取得します（USGS、EMSC、AFAD: 過去 30 日、Kandilli: 最新 500 件、「Kandilli 1900–」: 過去の地震カタログ）。選んだ地震をシナリオとして読み込めます。接続するのは「一覧を取得」を押したときと、一覧で USGS の地震を選んだとき（観測点記録の確認）だけです。その他の機能はオフラインで動作します。
 real-source = 情報源
 real-minmag = 最小マグニチュード
 real-fetch = 一覧を取得
@@ -432,6 +432,8 @@ real-mt-none = モーメントテンソルがないため、走向と傾斜は�
 real-rupture-used = 断層の形状は USGS ShakeMap の破壊モデルによります（{ $n } 区間、用意されたシナリオと同じ規則）。すべり角は、破壊域に合うモーメントテンソルの面によります。
 real-credit-usgs = 出典: 米国地質調査所（USGS）、earthquake.usgs.gov（パブリックドメイン）。
 real-credit-emsc = 出典: EMSC-CSEM SeismicPortal、https://www.seismicportal.eu（CC BY 4.0）。
+real-none-found = 条件に合う地震は見つかりませんでした。マグニチュードの下限を下げてみてください。
+real-credit-afad = 出典: トルコ共和国内務省 災害緊急事態管理庁（AFAD）地震局、https://deprem.afad.gov.tr。トルコとその周辺。
 real-credit-kandilli = 出典: ボアズィチ大学カンディリ観測所・地震研究所（KOERI）、地域地震津波監視センター。最新 500 件、速報（暫定）値。
 real-credit-kandilli-cat = 出典: ボアズィチ大学カンディリ観測所・地震研究所（KOERI）、地震カタログ（www.koeri.boun.edu.tr/sismo/zeqdb）。
 real-years = 年
@@ -440,7 +442,7 @@ real-cancel = 取り消し
 real-cached = 保存済みの結果（サーバーから取得: { $date }）。
 real-refresh = もう一度取得
 real-catalog-note = トルコとその周辺（25–46° E、34–43° N）。カタログの更新は 2–3 か月遅れます。最近の地震は「Kandilli」を選んでください。期間が長いと最大 30 秒ほどかかります。結果はこのコンピューターに保存され、同じ検索やより狭い検索は次からすぐに表示されます。一覧は最大 { $n } 件（新しいもの）です。
-real-disclaimer = この一覧は情報提供と教育のためのものです。実際の地震情報は、AFAD、カンディリ観測所、気象庁（JMA）、USGS などの公的機関の発表をご確認ください。（AFAD の一覧は利用条件が確認できないため含まれていません。）
+real-disclaimer = この一覧は情報提供と教育のためのものです。実際の地震情報は、AFAD、カンディリ観測所、気象庁（JMA）、USGS などの公的機関の発表をご確認ください。
 
 ## Automatic report
 export-open-report = レポートを開く（ブラウザー、印刷で PDF）

@@ -412,7 +412,7 @@ synth-axis = aceleración (g) – tiempo (s)
 ## Real earthquakes
 menu-real = Terremotos reales…
 real-title = Terremotos reales
-real-intro = Obtiene terremotos de internet (USGS y EMSC: últimos 30 días; Kandilli: últimos 500 eventos; «Kandilli 1900–»: catálogo histórico); puede cargar como escenario el que elija. Solo se conecta cuando pulsa «Obtener lista» y cuando selecciona un terremoto del USGS en la lista (comprobación de registros de estaciones); el resto de la aplicación funciona sin conexión.
+real-intro = Obtiene terremotos de internet (USGS, EMSC y AFAD: últimos 30 días; Kandilli: últimos 500 eventos; «Kandilli 1900–»: catálogo histórico); puede cargar como escenario el que elija. Solo se conecta cuando pulsa «Obtener lista» y cuando selecciona un terremoto del USGS en la lista (comprobación de registros de estaciones); el resto de la aplicación funciona sin conexión.
 real-source = Fuente
 real-minmag = Magnitud mínima
 real-fetch = Obtener lista
@@ -432,6 +432,8 @@ real-mt-none = Sin tensor de momento: rumbo y buzamiento predeterminados; la fal
 real-rupture-used = Geometría de la falla según el modelo de ruptura de USGS ShakeMap ({ $n } segmentos; misma regla que en los escenarios preparados); deslizamiento según el plano del tensor de momento que coincide con la ruptura.
 real-credit-usgs = Fuente: U.S. Geological Survey (USGS), earthquake.usgs.gov (dominio público).
 real-credit-emsc = Fuente: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
+real-none-found = Ningún terremoto cumple estos criterios. Pruebe con un umbral de magnitud más bajo.
+real-credit-afad = Fuente: Ministerio del Interior de la República de Turquía, Autoridad de Gestión de Desastres y Emergencias (AFAD), Departamento de Terremotos, https://deprem.afad.gov.tr; Turquía y alrededores.
 real-credit-kandilli = Fuente: Universidad de Boğaziçi, Observatorio Kandilli e Instituto de Investigación Sísmica (KOERI), Centro Regional de Vigilancia de Terremotos y Tsunamis; últimos 500 terremotos, soluciones rápidas (preliminares).
 real-credit-kandilli-cat = Fuente: Universidad de Boğaziçi, Observatorio Kandilli e Instituto de Investigación Sísmica (KOERI), catálogo sísmico (www.koeri.boun.edu.tr/sismo/zeqdb).
 real-years = Años
@@ -440,7 +442,7 @@ real-cancel = Cancelar
 real-cached = De la caché (obtenido del servidor: { $date }).
 real-refresh = Volver a obtener
 real-catalog-note = Turquía y alrededores (25–46° E, 34–43° N). El catálogo se actualiza con 2–3 meses de retraso; para terremotos recientes elija «Kandilli». Los intervalos largos pueden tardar hasta medio minuto; el resultado se guarda en este equipo, de modo que la misma búsqueda u otra más restringida es después instantánea. Se muestran como máximo { $n } terremotos (los más recientes).
-real-disclaimer = Esta lista es informativa y educativa. Para información sísmica real, consulte a organismos oficiales como AFAD, Kandilli, JMA o USGS. (La lista de AFAD no se incluye: no se encontraron sus condiciones de uso.)
+real-disclaimer = Esta lista es informativa y educativa. Para información sísmica real, consulte a organismos oficiales como AFAD, Kandilli, JMA o USGS.
 
 ## Automatic report
 export-open-report = Abrir el informe (navegador; imprimir para PDF)

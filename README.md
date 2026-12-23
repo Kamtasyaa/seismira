@@ -120,7 +120,7 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 
 ### Real earthquakes (optional, online)
 
-The last 30 days from USGS and EMSC, the latest 500 events from
+The last 30 days from USGS, EMSC and AFAD, the latest 500 events from
 Kandilli Observatory (KOERI), and Kandilli's catalogue of earthquakes in and
 around Turkey since 1900 (by year range). Any event can be loaded as a scenario (for
 USGS: a multi-segment trace or fault plane from the ShakeMap rupture
@@ -181,13 +181,6 @@ Optional data:
 ## Roadmap
 
 Planned features by priority; order and timing are not fixed.
-
-**High priority**
-
-- AFAD earthquake list in the real-earthquakes window (permission
-  requested).
-
-**Normal priority**
 
 - Visual polish: map style, panel layout, smooth transitions.
 - Video / GIF capture of a simulation.

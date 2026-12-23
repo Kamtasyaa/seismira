@@ -435,8 +435,8 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
     izne tabi (biz yalnızca küçük sorgu yapıyoruz). Uç nokta
     `fdsnws/event/1/query?format=json` 2026-11-26 denendi.
   - AFAD: deprem.afad.gov.tr JavaScript ile oluşuyor; API belgesi ve
-    kullanım koşulları bulunamadı (apiv2 parametresiz 400) → EKLENMEDİ;
-    kullanıcıya izin e-postası önerildi.
+    kullanım koşulları bulunamadı (apiv2 parametresiz 400) → o gün EKLENMEDİ;
+    2026-12-23'te eklendi (en sondaki bölüm).
 - İstek yalnızca "Listeyi getir" ile; User-Agent "seismira"; kişisel bilgi
   gönderilmez. Canlı test `SEISMIRA_NET_TEST=1` (CI'da çalışmaz): USGS 162,
   EMSC 164 olay (M ≥ 5, 30 gün).
@@ -714,3 +714,18 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
 - Kullanılan yol: ESM v3.0 (INGV / ORFEUS), CC BY 4.0 (DOI kaydı), girişsiz
   web servisi; 6 Şubat 2023 depremlerinde 233'er AFAD (TK) istasyonu. 2015
   sonrası taranan öteki Türkiye depremlerinde TK kaydı yok.
+
+## Gerçek depremler: AFAD kaynağı (2026-12-23, kullanıcı kararı)
+
+- Uç nokta: `https://servisnet.afad.gov.tr/apigateway/deprem/apiv2/event/
+  filter?start=…&end=…&minmag=…&orderby=timedesc&format=json` (AFAD'ın
+  deprem.afad.gov.tr adresindeki aynı servis buraya yönleniyor). Yanıt JSON
+  dizi, sayılar metin olarak, saatler UTC (Van Muradiye 21.12.2026: AFAD
+  12:40:36, ESM 12:40:38). Son 30 gün; Türkiye ve yakın çevresi.
+- Koşul: API belgesi, kullanım koşulu ve açık bir yasak bulunamadı; izin
+  e-postası (2026-11-26) yanıtsız. Kullanıcı riski üstlenerek yanıt
+  beklenmeden eklenmesine karar verdi. AFAD itiraz ederse KALDIRILIR.
+- Yalnızca "Listeyi getir" ile tek istek; veri diske yazılmaz, yeniden
+  dağıtılmaz. Atıf pencerede (real-credit-afad).
+- Moment tensörü yok: fay düzlemi varsayılan (EMSC ve Kandilli gibi).
+- Testler: `afad_rows` (gerçek satırlar), `afad_live` (ağ, elle).
