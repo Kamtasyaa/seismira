@@ -1208,8 +1208,8 @@ bölge kategorisi 9/14 aynı (önce 34,3 m, 9/14); Maule 15,9 m, 5/8 (önce
   (Pazarcık kırılması ağırlıkla KD ve GB'ya; batıdaki istasyonlar faya
   dik), istasyon zemini (KO istasyonlarının ölçülmüş Vs30'u yok, KOERI
   yanıtı). Aynı depremde ShakeMap'in 192 istasyonu ΔI −0,02 veriyor;
-  KOERI alt kümesi küçük ve uzak. Model DEĞİŞTİRİLMEDİ; bölgesel sönüm
-  ancak daha çok kayıtla (AFAD, izin bekleniyor) incelenebilir.
+  KOERI alt kümesi küçük ve uzak. Model DEĞİŞTİRİLMEDİ. Bölgesel sönüm
+  AFAD kayıtlarıyla incelendi ve elendi (2026-12-23, en sondaki bölüm).
 
 ## Yeni hazır senaryolar: Elazığ 2020, Sisam 2020, Düzce 1999, Kobe 1995 (2026-11-30)
 
@@ -1321,3 +1321,46 @@ kuantalama, yön) tutarlılık denetimi.
   0,43, Santiago 0,42, Mexico City 0,22 g; Grönland ve okyanus boş.
 - Birim testi `gem_global_map` bu değerlerin bir kısmını (±%10)
   sabitler.
+
+## AFAD istasyonlarıyla (ESM) Kahramanmaraş 2023: batı sapması dalga yolu değil (2026-12-23)
+
+Soru: Kandilli kayıtlarında (2026-11-30 bölümü) Pazarcık depreminin batı
+ve güneybatısında model 2–5 kat fazla tahmin ediyordu. Bölgesel sönüm mü?
+
+- Veri: ESM v3.0 (CC BY 4.0), elle işlenmiş kayıtlar; iki depremde de 233
+  AFAD (TK) istasyonu. `scripts/fetch_esm_validation.py <id>` →
+  `data/validation/<id>/esm_stationlist.json`. Birim denetimi: ortak KO
+  istasyonlarında ESM PGV, Sisam'da bizim işlemden −%3 ile +%14 farklı (22 istasyon);
+  Kahramanmaraş'ta ESM %7–64 yüksek (11 istasyon; uzun periyot süzgeci farkı olabilir,
+  incelenmedi). Kandilli sonucundaki eksi sapmanın bir kısmı bundan.
+- Komut: `seismira-data validate-shakemap <esm_stationlist.json> --scenario
+  <id> --vs30 data/vs30/vs30.sras --csv <dosya>`; Elbistan hazır senaryo
+  değil: `37.196 38.011 7.4 7.5 276 82 SS` (USGS us6000jlqa merkez üssü,
+  yaklaşık düzlem; tek düz fay, 146 km).
+
+| Deprem | istasyon | ort. ln(göz/mod) | std | ort. ΔI | ΔI < 1 |
+|---|---|---|---|---|---|
+| Pazarcık Mw 7,8 | 176 | +0,06 | 0,52 | +0,05 | %98 |
+| Elbistan Mw 7,5 | 181 | +0,39 | 0,41 | +0,31 | %100 |
+| Sisam 2020 Mw 7,0 | 41 | −0,47 | 0,53 | −0,37 | %88 |
+
+Pazarcık'ta mesafeye bağlı sapma da yok (0–25 km ΔI +0,14, 200–300 km
+−0,02). Pazarcık merkez üssünden 240–300° azimutta ve ≥ 100 km'deki, iki
+depremde de kaydı olan 23 istasyon (olay ortalaması çıkarılmış ln kalıntı):
+
+| İstasyon grubu | Pazarcık | Elbistan |
+|---|---|---|
+| Batı (240–300°, 23 istasyon) | −0,48 ± 0,09 | +0,13 ± 0,07 |
+| Doğu-kuzeydoğu (30–90°, 31 istasyon) | +0,28 ± 0,08 | −0,25 ± 0,06 |
+
+SONUÇ: sapma gerçek ama istasyona ya da bölgeye bağlı kalıcı bir etki
+değil; aynı istasyonlar öteki depremde ters davranıyor. Toroslar / Orta
+Anadolu sönümü ve istasyon zemini açıklamaları elendi; geriye depreme özgü
+kaynak etkisi (kırılmanın yönü, yayılım deseni) kalıyor, hangisi olduğu
+ayrıca sınanmadı. Bölgesel sönüm düzeltmesi EKLENMEDİ: Pazarcık'ı
+düzeltirken Elbistan'ı bozardı. Model DEĞİŞTİRİLMEDİ.
+
+SAPMA (kullanıcıya bildirildi): Elbistan (+0,31) 0,3 ölçütünün çok az
+üstünde, Sisam (−0,37) dışında. İşaretleri ters, yani ortak bir düzeltme
+yok. ESM'de Elazığ 2020 için AFAD kaydı yok (yalnızca 4 KO istasyonu);
+Elazığ hâlâ doğrulanamadı.

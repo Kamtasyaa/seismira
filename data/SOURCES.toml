@@ -498,3 +498,15 @@ license_checked = "2026-11-27"
 snapshot = "EFEHR API v1, model 81, 2026-11-27; ham yanıtlar data/raw/eshm20/ (scripts/fetch_eshm20.py)"
 files = "data/hazard/eshm20.shaz"
 
+
+[[dataset]]
+id = "esm-validation-turkiye"
+validation_only = true     # not shipped with the application; not shown on the Data Sources page
+name = "Engineering Strong Motion Database (ESM) v3.0: Pazarcık ve Elbistan 2023, Sisam 2020 istasyon tepe değerleri (yalnızca doğrulama; AFAD TK ağı dahil)"
+url = "https://doi.org/10.13127/esm.3"
+license = "CC-BY-4.0"
+attribution = "Mascandola C., Felicetta C., Russo E., Luzi L., Lanzano G., Sgobba S., Brunelli G., Ramadan F., Pacor F., ORFEUS Strong-Motion SMC (2026). Engineering Strong Motion Database (ESM), version 3.0. Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/esm.3"
+modified = true            # only horizontal PGV and PGA kept, converted to the ShakeMap stationlist format (scripts/fetch_esm_validation.py)
+license_checked = "2026-12-23"
+snapshot = "ESM ShakeMap web service, 2026-12-23: INT-20230206_0000008, INT-20230206_0000222, EMSC-20201030_0000082"
+files = "data/validation/*/esm_stationlist.json"

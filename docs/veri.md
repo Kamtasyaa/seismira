@@ -701,3 +701,16 @@ adı / şifreleri bu public depoya YAZILMAZ, kullanıcıda):
   alındı)" + "Yeniden getir"; beklerken geçen saniye + "İptal" (istek
   kesilmez, yanıt yok sayılır). Canlı deneme: sunucu 36,9 s, önbellek
   < 1 ms (`kandilli_catalog_live`); kurallar `catalog_cache_*`.
+
+## AFAD kayıtları ve ESM (2026-12-23)
+
+- AFAD-TDVMS Yönetmeliği (Resmî Gazete 28.08.2015, 29459) Md. 5(1)f: veri
+  havuzunun paylaşımı "hiçbir ön şarta bağlı olmadan, doğrudan AFAD-TDVMS
+  web portalı üzerinden". Son kullanıcı portala üye olan araştırıcı olarak
+  tanımlı (Md. 3(1)ı). Yeniden dağıtım ve atıf için ayrı hüküm bulunamadı;
+  açık bir yasak da bulunamadı.
+- tadas / tdvms.afad.gov.tr betikten gelen isteği yanıtsız kapatıyor;
+  aşılmaya çalışılmadı.
+- Kullanılan yol: ESM v3.0 (INGV / ORFEUS), CC BY 4.0 (DOI kaydı), girişsiz
+  web servisi; 6 Şubat 2023 depremlerinde 233'er AFAD (TK) istasyonu. 2015
+  sonrası taranan öteki Türkiye depremlerinde TK kaydı yok.
