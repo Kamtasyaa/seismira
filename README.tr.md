@@ -136,6 +136,7 @@ internete bağlanır.
   izleyen tema; çok yazı sistemli metin
   (gömülü Noto yazı tipleri), WCAG AA kontrastı, "hareketi azalt" ayarı,
   kalite ayarı.
+- Yakınlaşınca ayrıntılı kıyı çizgisi (OpenStreetMap, dünya geneli).
 - Türkiye harita altlığı: yakınlaşınca demiryolları (OpenStreetMap);
   bölge kartında tıklanan noktanın ilçesi.
 - Simülasyonu hareketli GIF ya da `ffmpeg` kuruluysa MP4 olarak kaydetme

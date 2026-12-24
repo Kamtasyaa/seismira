@@ -133,9 +133,10 @@ only when you ask it to.
 ### Interface
 
 - Turkish, English, German, Spanish and Japanese UI (the last three not yet
-  checked by native speakers); dark and light themes or follow the system; text in many writing
-  systems (embedded Noto fonts), WCAG AA contrast, a "reduce motion"
-  setting and quality presets.
+  checked by native speakers); dark and light themes or follow the system;
+  text in many writing systems (embedded Noto fonts), WCAG AA contrast, a
+  "reduce motion" setting and quality presets.
+- Detailed coastline when zoomed in (OpenStreetMap, worldwide).
 - Türkiye base map: railways when zoomed in (OpenStreetMap); the region
   card shows the district of the clicked point.
 - Recording of a simulation as an animated GIF, or as MP4 if `ffmpeg` is
