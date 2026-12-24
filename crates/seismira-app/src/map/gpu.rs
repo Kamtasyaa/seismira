@@ -234,22 +234,6 @@ fn strips_to_list(strips: &[u32]) -> Vec<u32> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use seismira_core::mapfile::RESTART;
-
-    #[test]
-    fn strip_to_list() {
-        assert_eq!(
-            strips_to_list(&[0, 1, 2, RESTART, 3, 4, RESTART, 5, RESTART]),
-            vec![0, 1, 1, 2, 3, 4]
-        );
-        assert!(strips_to_list(&[7]).is_empty());
-        assert!(strips_to_list(&[]).is_empty());
-    }
-}
-
 /// A single layer draw.
 #[derive(Clone, Debug)]
 pub struct Draw {
@@ -377,4 +361,20 @@ impl CallbackTrait for MapPaint {
 /// Shortcut for `egui_wgpu::Callback`.
 pub fn paint_callback(rect: egui::Rect, paint: MapPaint) -> egui::PaintCallback {
     egui_wgpu::Callback::new_paint_callback(rect, paint)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use seismira_core::mapfile::RESTART;
+
+    #[test]
+    fn strip_to_list() {
+        assert_eq!(
+            strips_to_list(&[0, 1, 2, RESTART, 3, 4, RESTART, 5, RESTART]),
+            vec![0, 1, 1, 2, 3, 4]
+        );
+        assert!(strips_to_list(&[7]).is_empty());
+        assert!(strips_to_list(&[]).is_empty());
+    }
 }
