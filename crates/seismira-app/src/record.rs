@@ -296,7 +296,7 @@ fn quantize(counts: &HashMap<[u8; 3], u32>) -> (Vec<u8>, HashMap<[u8; 3], u8>) {
     }
     let mut palette = Vec::with_capacity(768);
     let mut index = HashMap::with_capacity(counts.len());
-    for (k, g) in (0u8..).zip(&groups) {
+    for (k, g) in (0..=u8::MAX).zip(&groups) {
         palette.extend(g.mean.map(|v| v.round() as u8));
         index.extend(g.colors.iter().map(|(c, _)| (*c, k)));
     }

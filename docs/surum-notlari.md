@@ -3,6 +3,55 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## Sonraki sürüm (taslak; numara yayımlarken belirlenir)
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.2.0'dan bu yana)**
+
+Yeni özellikler
+- Tsunami dalgaları: dalganın denizde yayılışı haritada görünür (Görünüm →
+  Tsunami dalgaları). Doğrusal uzun dalga denklemleri (IOC Kılavuzu 35) ekran
+  kartında çözülür. Kaba bir modeldir, kıyıdaki yükseklik için geçerli
+  değildir; Tōhoku ve Maule'de DART şamandıralarıyla karşılaştırması
+  docs/dogrulama.md'dedir.
+- Simülasyonu hareketli GIF olarak kaydetme (Görünüm → Simülasyonu kaydet).
+  Bilgisayarda ffmpeg kuruluysa MP4 de seçilebilir.
+- Gerçek depremler listesine AFAD kaynağı (son 30 gün).
+
+İyileştirmeler
+- Büyük depremlerde yol katmanı haritayı yavaşlatmaz (Tōhoku'da bir karenin
+  hazırlanması 45 ms'den 11–15 ms'ye indi).
+- Harita düğme, klavye ve bildirim tıklamasında sıçramadan, yumuşak hareket
+  eder ("Hareketi azalt" açıksa doğrudan geçer).
+- Düğme ve kutuların görünümü yenilendi; "Başlat" belirgin.
+
+Bilinen durum
+- Windows dokunmatik ekran düzeltmesi (v0.1.9) henüz denenmedi.
+
+**Changes since v0.2.0**
+
+New features
+- Tsunami waves: the wave spreading across the sea is shown on the map
+  (View → Tsunami waves). The linear long-wave equations (IOC Manual 35) are
+  solved on the graphics card. This is a rough model and not valid for heights
+  at the coast; the comparison with DART buoys for Tōhoku and Maule is in
+  docs/dogrulama.md (in Turkish).
+- Record a simulation as an animated GIF (View → Record simulation). MP4 is
+  available if ffmpeg is installed.
+- AFAD (Türkiye) as a source in the list of real earthquakes (last 30 days).
+
+Improvements
+- The road layer no longer slows the map down for large earthquakes
+  (preparing a frame for Tōhoku went from 45 ms to 11–15 ms).
+- The map moves smoothly instead of jumping when using the buttons, the
+  keyboard or a notification ("Reduce motion" switches this off).
+- Refreshed look of buttons and boxes; "Start" stands out.
+
+Known state
+- The Windows touch-screen fix (v0.1.9) has not been tested yet.
+
 ## v0.2.0
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
