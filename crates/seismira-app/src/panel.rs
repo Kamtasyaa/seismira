@@ -680,10 +680,16 @@ pub fn ui(
     }
 
     ui.add_space(8.0);
-    let start = egui::Button::new(RichText::new(t("button-start")).strong())
+    let start = egui::Button::new(RichText::new(t("button-start")).size(15.0))
         .min_size(egui::vec2(140.0, 34.0));
     ui.horizontal(|ui| {
-        if ui.add_enabled(can_run, start).clicked() {
+        let clicked = ui
+            .scope(|ui| {
+                crate::theme::primary_button(ui);
+                ui.add_enabled(can_run, start).clicked()
+            })
+            .inner;
+        if clicked {
             action = Action::Start;
         }
         if running && ui.button(t("button-stop")).clicked() {

@@ -1169,6 +1169,7 @@ impl SeismiraApp {
         let mw = self.sim.as_ref().map_or(0.0, |s| s.quake.mw);
         self.map.set_intensity_scale(self.scale, mw);
         self.batch_map_frame();
+        self.map.reduce_motion = self.reduce_motion;
         let out = self.map.ui(ui, frame, crate::MSAA);
         if let Some(pts) = &mut self.draft.drawing {
             // Drawing the fault trace: a click adds a point, double-click /

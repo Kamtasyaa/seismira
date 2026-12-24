@@ -203,6 +203,54 @@ pub fn warn_text() -> Color32 {
 
 const ACCENT: Color32 = Color32::from_rgb(0x3B, 0xA7, 0xB8);
 
+/// Main button ("Start"): filled, white text (≥ 4.5:1 in every state).
+pub fn primary_button(ui: &mut egui::Ui) {
+    let w = &mut ui.visuals_mut().widgets;
+    for (state, fill) in [&mut w.inactive, &mut w.hovered, &mut w.active]
+        .into_iter()
+        .zip(PRIMARY)
+    {
+        state.weak_bg_fill = fill;
+        state.fg_stroke.color = Color32::WHITE;
+    }
+}
+
+/// Normal, under the pointer, pressed.
+const PRIMARY: [Color32; 3] = [
+    Color32::from_rgb(0x1C, 0x72, 0x80),
+    Color32::from_rgb(0x1F, 0x7E, 0x8D),
+    Color32::from_rgb(0x18, 0x60, 0x6C),
+];
+
+/// Buttons, sliders and lists in the tone of the panels instead of neutral
+/// grey; `fills`: normal, under the pointer, pressed / open; `line`: separators,
+/// `edge`: outline of the controls (an empty check box must be seen).
+fn soften(v: &mut egui::Visuals, fills: [Color32; 3], [line, edge]: [Color32; 2]) {
+    use egui::{CornerRadius, Stroke};
+    let w = &mut v.widgets;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, line);
+    w.noninteractive.corner_radius = CornerRadius::same(6);
+    for (state, fill) in [&mut w.inactive, &mut w.hovered, &mut w.active]
+        .into_iter()
+        .zip(fills)
+    {
+        state.bg_fill = fill;
+        state.weak_bg_fill = fill;
+        state.corner_radius = CornerRadius::same(6);
+    }
+    w.inactive.bg_stroke = Stroke::new(1.0, edge);
+    w.hovered.bg_stroke = Stroke::new(1.0, ACCENT.gamma_multiply(0.7));
+    w.active.bg_stroke = Stroke::new(1.0, ACCENT);
+    w.open.bg_fill = fills[1];
+    w.open.weak_bg_fill = fills[1];
+    w.open.corner_radius = CornerRadius::same(6);
+    v.window_corner_radius = CornerRadius::same(10);
+    v.menu_corner_radius = CornerRadius::same(8);
+    v.window_stroke = Stroke::new(1.0, line);
+    // The part of the timeline that has been played.
+    v.slider_trailing_fill = true;
+}
+
 fn dark_visuals() -> egui::Visuals {
     let mut v = egui::Visuals::dark();
     v.panel_fill = Color32::from_rgb(0x15, 0x19, 0x1F);
@@ -217,6 +265,18 @@ fn dark_visuals() -> egui::Visuals {
     v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(175);
     v.weak_text_color = Some(Color32::from_gray(135));
     v.selection.bg_fill = ACCENT.gamma_multiply(0.45);
+    soften(
+        &mut v,
+        [
+            Color32::from_rgb(0x29, 0x31, 0x3D),
+            Color32::from_rgb(0x33, 0x3D, 0x4B),
+            Color32::from_rgb(0x3C, 0x48, 0x59),
+        ],
+        [
+            Color32::from_rgb(0x2C, 0x34, 0x40),
+            Color32::from_rgb(0x4A, 0x58, 0x6A),
+        ],
+    );
     v
 }
 
@@ -232,6 +292,18 @@ fn light_visuals() -> egui::Visuals {
     v.widgets.noninteractive.fg_stroke.color = Color32::from_gray(30);
     v.weak_text_color = Some(Color32::from_gray(90));
     v.selection.bg_fill = ACCENT.gamma_multiply(0.35);
+    soften(
+        &mut v,
+        [
+            Color32::from_rgb(0xDF, 0xE4, 0xEA),
+            Color32::from_rgb(0xD2, 0xDA, 0xE3),
+            Color32::from_rgb(0xC3, 0xCE, 0xDA),
+        ],
+        [
+            Color32::from_rgb(0xD3, 0xD8, 0xDF),
+            Color32::from_rgb(0xA9, 0xB5, 0xC3),
+        ],
+    );
     v
 }
 
@@ -287,6 +359,21 @@ mod tests {
     fn contrast(a: Color32, b: Color32) -> f32 {
         let (x, y) = (lum(a), lum(b));
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// Text on the buttons of both themes, in every state.
+    #[test]
+    fn button_contrast() {
+        for c in PRIMARY {
+            assert!(contrast(Color32::WHITE, c) >= 4.5, "{c:?}");
+        }
+        for v in [dark_visuals(), light_visuals()] {
+            let w = &v.widgets;
+            for s in [&w.inactive, &w.hovered, &w.active, &w.open] {
+                let k = contrast(s.fg_stroke.color, s.weak_bg_fill);
+                assert!(k >= 4.5, "{k}: {s:?}");
+            }
+        }
     }
 
     /// In the light theme text and weak text are AA (≥ 4.5:1) on the panel /

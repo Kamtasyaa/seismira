@@ -932,6 +932,18 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 - Geliştirme: `SEISMIRA_RECORD_TEST=gif|mp4,<baş>,<son>,<uzunluk>`
   (`screenshot` özelliği).
 
+## Görsel cila (2026-12-24)
+
+- Düğme, liste ve kutular egui'nin nötr grisi yerine panel tonunda (mavi-gri),
+  yuvarlak köşeli, ince kenarlıklı; "Başlat" tek dolu renkli düğmedir. Zaman
+  çizgisinin oynatılan kısmı dolu görünür. Kontrast testi her düğme durumu
+  için ≥ 4,5:1 (`theme.rs` `button_contrast`).
+- Harita düğmeyle, klavyeyle ve "oraya git" ile artık sıçramaz: 0,25–1 s'lik
+  yumuşak hareket (`map/view.rs` `Flight`). 1,5 ekrandan uzak hedefte yol
+  boyunca uzaklaşıp yaklaşır. Art arda basışlar hedefte birikir; fare /
+  dokunmatik yüzey hareketi anında keser. "Hareketi azalt" açıksa eskisi gibi
+  doğrudan geçer.
+
 ## Arayüz dilleri (2026-12-22)
 
 - Türkçe, İngilizce, Almanca, İspanyolca, Japonca (`Lang::ALL`, `i18n.rs`);

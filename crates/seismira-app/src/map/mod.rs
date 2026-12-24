@@ -124,6 +124,12 @@ pub struct MapWidget {
     waves_pending: bool,
     /// Simulation time if the waves are to be shown in this frame.
     waves_time: Option<f64>,
+    /// Smooth movement in progress (buttons, keys, "go to").
+    flight: Option<view::Flight>,
+    /// "Reduce motion": the map jumps instead.
+    pub reduce_motion: bool,
+    /// View width of the last frame (points).
+    width: f32,
 }
 
 /// Appearance of a region in this frame: border (with a dark outline, high
@@ -197,6 +203,9 @@ impl MapWidget {
             waves: None,
             waves_pending: false,
             waves_time: None,
+            flight: None,
+            reduce_motion: false,
+            width: 0.0,
         }
     }
 
@@ -378,7 +387,10 @@ impl MapWidget {
 
         let rect = ui.max_rect();
         let response = ui.allocate_rect(rect, Sense::click_and_drag());
+        self.width = rect.width();
+        self.fly(ui.ctx());
         self.view.normalize(rect);
+        let before_input = self.view;
         crate::clip::set_map_rect(ui.ctx(), rect);
 
         // Input (laptop / touchpad support, user request 2026-11-26): drag =
@@ -499,6 +511,11 @@ impl MapWidget {
             if (factor - 1.0).abs() > 1e-6 {
                 self.view.zoom_at(rect, p, factor);
             }
+        }
+
+        // The hand has priority over a movement in progress.
+        if self.view != before_input || response.dragged() {
+            self.flight = None;
         }
 
         let painter = ui.painter_at(rect);
@@ -855,8 +872,11 @@ impl MapWidget {
                 factor /= step;
             }
         }
+        // Repeated presses add up on the target, not on the moving view.
+        let mut target = self.flight.map_or(self.view, |f| f.to);
+        let start = target;
         if factor != 1.0 {
-            self.view.zoom_at(rect, rect.center(), factor);
+            target.zoom_at(rect, rect.center(), factor);
         }
         // Ctrl + arrow keys: pan the map by 1/8 of the view (navigation without
         // a mouse / touchpad; accessibility).
@@ -876,14 +896,47 @@ impl MapWidget {
                 }
             });
             if d != egui::Vec2::ZERO {
-                self.view.pan(rect, d);
+                target.pan(rect, d);
             }
+        }
+        if target != start {
+            self.move_to(target);
+            ui.ctx().request_repaint();
         }
     }
 
     pub fn center_on(&mut self, lonlat: (f64, f64)) {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
-        self.view.center = [x, y];
+        let scale = self.flight.map_or(self.view, |f| f.to).scale;
+        self.move_to(MapView::new([x, y], scale));
+    }
+
+    fn move_to(&mut self, to: MapView) {
+        if self.reduce_motion || self.width <= 0.0 {
+            self.view = to;
+            self.flight = None;
+        } else {
+            self.flight = Some(view::Flight::new(self.view, to, self.width));
+        }
+    }
+
+    /// One frame of the smooth movement.
+    fn fly(&mut self, ctx: &egui::Context) {
+        let Some(f) = &mut self.flight else {
+            return;
+        };
+        // A frozen window must not skip the movement.
+        let dt = ctx.input(|i| i.unstable_dt).min(0.05);
+        match f.advance(f64::from(dt)) {
+            Some(v) => {
+                self.view = v;
+                ctx.request_repaint();
+            }
+            None => {
+                self.view = f.to;
+                self.flight = None;
+            }
+        }
     }
 
     /// Draws a (longitude, latitude) line. The 180° jump between consecutive

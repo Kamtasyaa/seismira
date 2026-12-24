@@ -85,9 +85,114 @@ impl MapView {
     }
 }
 
+/// Smooth movement from one view to another (buttons, keys, "go to"): starts
+/// and ends softly; a distant target is reached by zooming out on the way, so
+/// that the direction can be followed.
+#[derive(Clone, Copy, Debug)]
+pub struct Flight {
+    from: MapView,
+    /// Target; its x is not wrapped (the short way around the world).
+    pub to: MapView,
+    /// Distance in view widths.
+    screens: f64,
+    /// Elapsed and total time (s).
+    t: f64,
+    duration: f64,
+}
+
+/// Distance (view widths) from which a flight zooms out.
+const FAR_SCREENS: f64 = 1.5;
+
+impl Flight {
+    pub fn new(from: MapView, mut to: MapView, width: f32) -> Self {
+        let d = to.center[0] - from.center[0];
+        to.center[0] = from.center[0] + d - d.round();
+        let dist = (to.center[0] - from.center[0]).hypot(to.center[1] - from.center[1]);
+        let screens = dist * from.scale.min(to.scale) / f64::from(width.max(1.0));
+        Self {
+            from,
+            to,
+            screens,
+            t: 0.0,
+            duration: 0.25 + 0.2 * (1.0 + 4.0 * screens).ln().min(3.5),
+        }
+    }
+
+    /// Advances by `dt` (s) and gives the view; `None`: arrived.
+    pub fn advance(&mut self, dt: f64) -> Option<MapView> {
+        self.t += dt;
+        (self.t < self.duration).then(|| self.at(self.t / self.duration))
+    }
+
+    fn at(&self, k: f64) -> MapView {
+        let e = k * k * (3.0 - 2.0 * k);
+        let (a, b) = (&self.from, &self.to);
+        let ratio = b.scale / a.scale;
+        // Zooming about a fixed point: the centre moves with 1/scale.
+        let c = if (ratio - 1.0).abs() < 1e-9 {
+            e
+        } else {
+            (1.0 - ratio.powf(-e)) / (1.0 - 1.0 / ratio)
+        };
+        let out = (self.screens / FAR_SCREENS).max(1.0).ln();
+        MapView {
+            center: std::array::from_fn(|i| a.center[i] + (b.center[i] - a.center[i]) * c),
+            scale: a.scale * ratio.powf(e) * (-out * (std::f64::consts::PI * e).sin()).exp(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flight_ends_and_takes_the_short_way() {
+        let a = MapView::new([0.95, 0.4], 2000.0);
+        let b = MapView::new([0.05, 0.45], 8000.0);
+        let mut f = Flight::new(a, b, 800.0);
+        assert!((f.to.center[0] - 1.05).abs() < 1e-12);
+        let (s, e) = (f.at(0.0), f.at(1.0));
+        assert!((s.scale - a.scale).abs() < 1e-6 && (e.scale - b.scale).abs() < 1e-6);
+        assert!((e.center[0] - 1.05).abs() < 1e-12 && (e.center[1] - 0.45).abs() < 1e-12);
+        assert!(f.duration < 1.0);
+        let mut n = 0;
+        while f.advance(1.0 / 60.0).is_some() {
+            n += 1;
+        }
+        assert!(n < 60);
+    }
+
+    /// While zooming with the buttons the map does not drift: the point under
+    /// a fixed position stays there at every moment.
+    #[test]
+    fn flight_keeps_the_zoom_anchor() {
+        let (r, p) = (rect(), pos2(700.0, 200.0));
+        let a = MapView::new([0.6, 0.35], 3000.0);
+        let mut b = a;
+        b.zoom_at(r, p, 2.0);
+        let f = Flight::new(a, b, r.width());
+        let w = a.screen_to_world(r, p);
+        for k in [0.2, 0.5, 0.8] {
+            assert!((f.at(k).world_to_screen(r, w) - p).length() < 0.05);
+        }
+    }
+
+    #[test]
+    fn distant_flight_zooms_out() {
+        let f = Flight::new(
+            MapView::new([0.1, 0.4], 20_000.0),
+            MapView::new([0.4, 0.4], 20_000.0),
+            800.0,
+        );
+        assert!(f.at(0.5).scale < 5000.0);
+        let near = Flight::new(
+            MapView::new([0.1, 0.4], 20_000.0),
+            MapView::new([0.11, 0.4], 20_000.0),
+            800.0,
+        );
+        assert!((near.at(0.5).scale - 20_000.0).abs() < 1e-6);
+    }
 
     fn rect() -> Rect {
         Rect::from_min_size(pos2(100.0, 50.0), Vec2::new(800.0, 600.0))
