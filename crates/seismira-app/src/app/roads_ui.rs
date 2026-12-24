@@ -3,8 +3,8 @@
 //!
 //! Map: when the shaking reaches the road (first S at the middle of the edge;
 //! the region states are a pure function of time), edges with a closure
-//! probability of [`MAP_MIN_P`] or above. Shape + colour (colour is not the
-//! only carrier of information): P ≥ 50% thick solid, 20–50% thin dashed; both
+//! probability of [`ROAD_MAP_MIN_P`](crate::compute::ROAD_MAP_MIN_P) or above.
+//! Shape + colour (colour is not the only carrier of information): P ≥ 50% thick solid, 20–50% thin dashed; both
 //! cyan with a black edge (to stand out from the warm tones of the Shindo
 //! colours; the blues of Shindo 1–3 do not occur at these intensities); a small
 //! square at the middle of a bridge / tunnel edge. Window: summary, most
@@ -39,8 +39,8 @@ impl Default for RoadsState {
     }
 }
 
-/// Smallest closure probability drawn on the map.
-const MAP_MIN_P: f32 = 0.2;
+/// Edges smaller than this on the screen are thinned (points).
+const TINY_PX: f32 = 4.0;
 const CLOSED: Color32 = Color32::from_rgb(0, 229, 255);
 const LIKELY: Color32 = Color32::from_rgb(140, 240, 255);
 /// The "cut off" text in the window.
@@ -464,65 +464,75 @@ impl SeismiraApp {
         let painter = ui.painter_at(rect);
         let hover = ui.input(|i| i.pointer.hover_pos());
         let mut best: Option<(f32, usize, egui::Pos2)> = None;
-        // The possible ones (thin) are drawn first, then the closed ones
-        // (thick): the closed ones are on top.
-        for pass in 0..2 {
-            for (i, (e, st)) in r.edges.iter().zip(&r.states).enumerate() {
-                if st.p_closed < MAP_MIN_P || now < st.t_s {
+        let mut cells = std::collections::HashSet::new();
+        // The possible ones (thin) come first, then the closed ones (thick).
+        for i in r.drawn.iter().map(|&i| i as usize) {
+            let (e, st) = (&r.edges[i], &r.states[i]);
+            if now < st.t_s {
+                continue;
+            }
+            let closed = st.p_closed >= CLOSED_P;
+            let pts: Vec<egui::Pos2> = e
+                .pts
+                .iter()
+                .map(|&p| self.map.to_screen(rect, Edge::lonlat(p)))
+                .collect();
+            let bb = egui::Rect::from_points(&pts);
+            if !rect.expand(4.0).intersects(bb) {
+                continue;
+            }
+            // Far out, thousands of edges are smaller than the line is thick:
+            // one per cell, without the dashes.
+            let tiny = bb.width().max(bb.height()) < TINY_PX;
+            if tiny {
+                let cell = |v: f32| (v / TINY_PX).floor() as i32;
+                let c = bb.center();
+                if !cells.insert((cell(c.x), cell(c.y), closed)) {
                     continue;
                 }
-                let closed = st.p_closed >= CLOSED_P;
-                if closed != (pass == 1) {
-                    continue;
-                }
-                let pts: Vec<egui::Pos2> = e
-                    .pts
-                    .iter()
-                    .map(|&p| self.map.to_screen(rect, Edge::lonlat(p)))
-                    .collect();
-                let bb = egui::Rect::from_points(&pts);
-                if !rect.expand(4.0).intersects(bb) {
-                    continue;
-                }
-                if closed {
-                    painter.add(egui::Shape::line(
-                        pts.clone(),
-                        Stroke::new(6.0, Color32::BLACK),
-                    ));
-                    painter.add(egui::Shape::line(pts.clone(), Stroke::new(3.5, CLOSED)));
-                } else {
-                    painter.extend(egui::Shape::dashed_line(
-                        &pts,
-                        Stroke::new(4.0, Color32::BLACK),
-                        6.0,
-                        4.0,
-                    ));
-                    painter.extend(egui::Shape::dashed_line(
-                        &pts,
-                        Stroke::new(2.0, LIKELY),
-                        6.0,
-                        4.0,
-                    ));
-                }
-                if (e.is_bridge() && e.length_m >= MIN_BRIDGE_M) || e.is_tunnel() {
-                    let c = self.map.to_screen(rect, e.midpoint());
-                    let sq = egui::Rect::from_center_size(c, vec2(7.0, 7.0));
-                    painter.rect(
-                        sq,
-                        0.0,
-                        if closed { CLOSED } else { LIKELY },
-                        Stroke::new(1.0, Color32::BLACK),
-                        egui::StrokeKind::Middle,
-                    );
-                }
-                if let Some(h) = hover {
-                    let d = pts
-                        .windows(2)
-                        .map(|w| seg_dist(h, w[0], w[1]))
-                        .fold(f32::INFINITY, f32::min);
-                    if d < 6.0 && best.is_none_or(|b| d < b.0) {
-                        best = Some((d, i, h));
-                    }
+            }
+            if tiny && !closed {
+                let ends = [pts[0], pts[pts.len() - 1]];
+                painter.line_segment(ends, Stroke::new(4.0, Color32::BLACK));
+                painter.line_segment(ends, Stroke::new(2.0, LIKELY));
+            } else if closed {
+                painter.add(egui::Shape::line(
+                    pts.clone(),
+                    Stroke::new(6.0, Color32::BLACK),
+                ));
+                painter.add(egui::Shape::line(pts.clone(), Stroke::new(3.5, CLOSED)));
+            } else {
+                painter.extend(egui::Shape::dashed_line(
+                    &pts,
+                    Stroke::new(4.0, Color32::BLACK),
+                    6.0,
+                    4.0,
+                ));
+                painter.extend(egui::Shape::dashed_line(
+                    &pts,
+                    Stroke::new(2.0, LIKELY),
+                    6.0,
+                    4.0,
+                ));
+            }
+            if (e.is_bridge() && e.length_m >= MIN_BRIDGE_M) || e.is_tunnel() {
+                let c = self.map.to_screen(rect, e.midpoint());
+                let sq = egui::Rect::from_center_size(c, vec2(7.0, 7.0));
+                painter.rect(
+                    sq,
+                    0.0,
+                    if closed { CLOSED } else { LIKELY },
+                    Stroke::new(1.0, Color32::BLACK),
+                    egui::StrokeKind::Middle,
+                );
+            }
+            if let Some(h) = hover {
+                let d = pts
+                    .windows(2)
+                    .map(|w| seg_dist(h, w[0], w[1]))
+                    .fold(f32::INFINITY, f32::min);
+                if d < 6.0 && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, i, h));
                 }
             }
         }

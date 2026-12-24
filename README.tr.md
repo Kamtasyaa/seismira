@@ -138,6 +138,8 @@ internete bağlanır.
   kalite ayarı.
 - Türkiye harita altlığı: yakınlaşınca demiryolları (OpenStreetMap);
   bölge kartında tıklanan noktanın ilçesi.
+- Simülasyonu hareketli GIF ya da `ffmpeg` kuruluysa MP4 olarak kaydetme
+  (Görünüm → Simülasyonu kaydet).
 - Ekran görüntüsü (F12, ~/Seismira), klavye kısayolları (F1) ve ilk
   açılışta kısa tanıtım turu.
 
@@ -186,7 +188,6 @@ cargo run --release -p seismira-app
 Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
 
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler.
-- Simülasyonu video / GIF olarak kaydetme.
 
 ## Veriler ve lisanslar
 

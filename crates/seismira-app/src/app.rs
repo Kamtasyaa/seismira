@@ -22,6 +22,7 @@ mod infra_ui;
 mod lines_ui;
 mod observed_ui;
 mod real_ui;
+mod record_ui;
 mod report;
 mod roads_ui;
 mod shot_ui;
@@ -495,6 +496,10 @@ pub struct SeismiraApp {
     show_lines: bool,
     /// Screenshot (shot_ui.rs).
     shot: shot_ui::ShotState,
+    /// Recording as GIF / MP4 (record_ui.rs) and the map area of the last
+    /// frame.
+    record: record_ui::RecordState,
+    map_rect: egui::Rect,
     map: MapWidget,
     /// Draft earthquake in the right panel.
     draft: panel::Draft,
@@ -792,6 +797,8 @@ impl SeismiraApp {
                 .ok()
                 .map(Arc::new),
             shot: Default::default(),
+            record: Default::default(),
+            map_rect: egui::Rect::NOTHING,
             show_lines: cc
                 .storage
                 .and_then(|s| s.get_string(STORAGE_LINES))
@@ -915,6 +922,7 @@ impl SeismiraApp {
                 }
                 self.infra.show |= std::env::var("SEISMIRA_SHOW_INFRA").is_ok_and(|v| v == "1");
                 self.roads.show |= std::env::var("SEISMIRA_SHOW_ROADS").is_ok_and(|v| v == "1");
+                self.record.show |= std::env::var("SEISMIRA_SHOW_RECORD").is_ok_and(|v| v == "1");
             }
             // `SEISMIRA_BATCH=1`: starts batch scenarios on the built-in
             // scenario's fault and opens the window (screenshot / trial).
@@ -1059,6 +1067,10 @@ impl SeismiraApp {
                     self.take_screenshot(&ctx);
                     ui.close();
                 }
+                if ui.button(t("menu-record")).clicked() {
+                    self.record.show = true;
+                    ui.close();
+                }
                 ui.checkbox(&mut self.reduce_motion, t("menu-reduce-motion"));
                 ui.menu_button(t("menu-scale"), |ui| {
                     use crate::mmi_style::Scale;
@@ -1111,7 +1123,7 @@ impl SeismiraApp {
         let lang = self.lang;
         let rect = ui.max_rect();
         if self.sim.is_some() {
-            let wall = ui.input(|i| i.time);
+            let wall = self.wall_time(ui);
             let (styles, blinking) = region_styles(
                 &self.region_results,
                 self.alert.as_ref(),
@@ -1315,7 +1327,10 @@ impl SeismiraApp {
         self.draw_spectrum_marker(ui, rect);
         self.draw_hazard_legend(ui, rect);
         let labels = (lang.t("map-zoom-in"), lang.t("map-zoom-out"));
-        self.map.zoom_buttons(ui, rect, (&labels.0, &labels.1));
+        if !self.recording() {
+            self.map.zoom_buttons(ui, rect, (&labels.0, &labels.1));
+        }
+        self.record_caption(ui, rect);
         if let Some((id, at)) = self.region_card {
             self.draw_region_card(ui, rect, id, at, self.map.to_screen(rect, at));
         }
@@ -1962,7 +1977,7 @@ impl SeismiraApp {
         }
         let lang = self.lang;
         let (alpha, next_toggle) =
-            crate::ground_style::blink(ui.input(|i| i.time), self.reduce_motion);
+            crate::ground_style::blink(self.wall_time(ui), self.reduce_motion);
         let painter = ui.painter_at(rect);
         let hover = ui
             .input(|i| i.pointer.hover_pos())
@@ -2216,7 +2231,7 @@ impl SeismiraApp {
     /// Red squares that have appeared, and their legend (Section 2.6).
     fn draw_ground_failure(&self, ui: &egui::Ui, rect: egui::Rect) {
         let now = self.clock.t;
-        let alpha = crate::ground_style::pulse(ui.input(|i| i.time), self.reduce_motion);
+        let alpha = crate::ground_style::pulse(self.wall_time(ui), self.reduce_motion);
         let mut legend = Vec::new();
         let labels: Vec<(String, String)> = compute::GroundKind::ALL
             .iter()
@@ -2258,6 +2273,7 @@ impl SeismiraApp {
     }
 
     fn cancel_sim(&mut self) {
+        self.record_reset();
         self.region_card = None;
         self.job = None; // Drop → background computation cancelled
         self.map.set_grid(None);
@@ -2762,8 +2778,22 @@ impl SeismiraApp {
 }
 
 impl eframe::App for SeismiraApp {
-    #[cfg(feature = "screenshot")]
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if self.recording() {
+            // The map must not move or show cards under the pointer while it is
+            // being recorded; the bottom panel (cancel) works.
+            let area = self.map_rect;
+            for e in &mut raw.events {
+                if let egui::Event::PointerMoved(p) | egui::Event::PointerButton { pos: p, .. } = e
+                    && area.contains(*p)
+                {
+                    *e = egui::Event::PointerGone;
+                }
+            }
+            raw.events
+                .retain(|e| !matches!(e, egui::Event::MouseWheel { .. } | egui::Event::Zoom(_)));
+        }
+        #[cfg(feature = "screenshot")]
         if crate::devshot::active() {
             raw.events.retain(|e| {
                 !matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_))
@@ -2795,9 +2825,13 @@ impl eframe::App for SeismiraApp {
             .resizable(false)
             .show(ui, |ui| {
                 ui.add_space(4.0);
-                let next = self.next_event_after(self.clock.t);
-                let end = self.sim_end();
-                timeline::ui(ui, lang, &mut self.clock, end, next);
+                if self.recording() {
+                    self.record_bar(ui);
+                } else {
+                    let next = self.next_event_after(self.clock.t);
+                    let end = self.sim_end();
+                    timeline::ui(ui, lang, &mut self.clock, end, next);
+                }
                 if self.show_disclaimer {
                     ui.separator();
                     egui::Sides::new().shrink_left().show(
@@ -3005,6 +3039,8 @@ impl eframe::App for SeismiraApp {
             });
         self.show_text_test = open;
 
+        self.map_rect = rects.map;
+        self.record_window(ui.ctx());
         self.user_windows(ui.ctx());
         self.spectrum_window(ui.ctx());
         self.real_window(ui.ctx());
@@ -3038,6 +3074,10 @@ impl eframe::App for SeismiraApp {
         self.show_shortcuts = open;
 
         self.tour_ui(ui.ctx(), &rects);
+
+        self.record_tick(ui.ctx(), rects.map);
+        #[cfg(feature = "screenshot")]
+        self.record_dev(ui.ctx());
 
         crate::clip::frame(ui.ctx(), lang);
         crate::clip::self_test(ui.ctx());

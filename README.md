@@ -138,6 +138,8 @@ only when you ask it to.
   setting and quality presets.
 - Türkiye base map: railways when zoomed in (OpenStreetMap); the region
   card shows the district of the clicked point.
+- Recording of a simulation as an animated GIF, or as MP4 if `ffmpeg` is
+  installed (View → Record simulation).
 - Screenshots (F12, saved to ~/Seismira), keyboard shortcuts (F1) and a
   short tour on first launch.
 
@@ -185,7 +187,6 @@ Optional data:
 Planned features by priority; order and timing are not fixed.
 
 - Visual polish: map style, panel layout, smooth transitions.
-- Video / GIF capture of a simulation.
 
 ## Data and licences
 

@@ -19,6 +19,13 @@ pub(super) struct ShotState {
     shown: Option<(String, f64)>,
 }
 
+impl ShotState {
+    /// Shows a message above the map for a few seconds.
+    pub(super) fn message(&mut self, text: String, now: f64) {
+        self.shown = Some((text, now));
+    }
+}
+
 impl SeismiraApp {
     /// Requests an image of the next frame.
     pub(super) fn take_screenshot(&mut self, ctx: &egui::Context) {

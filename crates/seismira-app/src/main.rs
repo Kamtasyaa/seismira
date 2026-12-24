@@ -20,6 +20,7 @@ mod mmi_style;
 mod panel;
 mod paths;
 mod realquakes;
+mod record;
 mod roads_dl;
 mod scenarios;
 mod shindo_style;

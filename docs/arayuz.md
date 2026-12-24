@@ -751,6 +751,11 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   köprü / tünel ortasında küçük kare. Fare üstünde: olasılık, neden, uzunluk.
 - Geliştirme: `SEISMIRA_SHOW_ROADS=1` (pencere), SEISMIRA_PRESET_START ile.
 
+- Performans (2026-12-24): Tōhoku'da ~5 milyon kenar her karede taranıyordu
+  (kare başına ~45 ms). Çizilecek kenarlar hesapta bir kez seçilir
+  (`drawn_edges`); ekranda 4 pikselden küçük kenarlar hücre başına bire
+  seyreltilir ve kesiksiz çizilir. Sonuç 11–15 ms.
+
 ## Toplu senaryo (2026-11-27)
 
 - Veri → "Toplu senaryo…": sağ paneldeki depremin fayında Mw aralığı,
@@ -890,7 +895,7 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   `request_screenshot`). PNG kodlama ve yazma arka plan iş parçacığında;
   sonuç haritanın üstünde 5 s görünür. `image` bağımlılığı artık isteğe
   bağlı değil (yalnızca png özelliği); `screenshot` özelliği yalnızca
-  geliştirme aracını (devshot) açar. Video / GIF yok (sonraki iş).
+  geliştirme aracını (devshot) açar. Video / GIF: aşağıda.
 
 - 2026-11-30 (aynı gün) kullanıcı kararı: yollar ve numara levhaları
   KALDIRILDI ("fazla harita uygulamasına benzemeye başladı"; önce
@@ -902,6 +907,30 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   çizgileri kapalı (`map::SHOW_DISTRICTS = false`). İlçe hesabı sürer;
   yalnızca bölge kartında tıklanan noktanın ilçesi ("Gölcük ilçesi: en
   yüksek Shindo 6+"). Veri ve kod duruyor.
+
+## Simülasyonu kaydetme: GIF / MP4 (2026-12-24)
+
+- Görünüm → "Simülasyonu kaydet": biçim, başlangıç, bitiş, kayıt uzunluğu.
+  Yalnızca HARİTA alanı kaydedilir (paneller yok). Dosya:
+  `~/Seismira/seismira-kayit-<UTC>.gif|mp4`.
+- Kayıt gerçek zamanlı DEĞİL: simülasyon saati sabit adımla ilerletilir, her
+  adımda bir görüntü alınır. Bu yüzden bilgisayar yavaş olsa da sonuç akıcıdır;
+  yanıp sönme de videodaki zamana göre işler (~1 Hz kuralı korunur).
+- Görüntünün üstünde deprem adı, geçen süre ve "eğitim simülasyonu (gerçek veri
+  değildir)" yazısı ZORUNLUDUR: alt çubuktaki uyarı kayıtta görünmez, dosya
+  uygulamadan bağımsız paylaşılabilir.
+- GIF: 12,5 görüntü/s, en çok 960 piksel genişlik, saf Rust (`gif`, MIT/Apache).
+  Yalnızca değişen pikseller yazılır; 255 renkten çoksa en hatalı renk
+  grubu ortalamasından bölünür, ağırlık piksel sayısının karekökü (hazır
+  NeuQuant ince mor çizgiyi maviye kaydırıyordu; birim testi var).
+- MP4: 30 görüntü/s, H.264. Yalnızca bilgisayarda `ffmpeg` programı varsa açık;
+  uygulamayla ffmpeg DAĞITILMAZ.
+- Kayıt sırasında harita fareyle oynatılamaz; alt çubukta ilerleme ve iptal
+  (Esc). Pencere görünür kalmalı: simge durumunda ya da ekran kilitliyken
+  işletim sistemi çizim yaptırmaz, kayıt bekler.
+- Hesap sürerken başlatılamaz (katmanlar eksik kaydedilmesin).
+- Geliştirme: `SEISMIRA_RECORD_TEST=gif|mp4,<baş>,<son>,<uzunluk>`
+  (`screenshot` özelliği).
 
 ## Arayüz dilleri (2026-12-22)
 

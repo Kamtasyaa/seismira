@@ -65,11 +65,29 @@ pub struct CityAccess {
     pub access: seismira_core::roads::Access,
 }
 
+/// Smallest road closure probability drawn on the map.
+pub const ROAD_MAP_MIN_P: f32 = 0.2;
+
+/// Indices of the edges to draw, in drawing order: the possible ones first,
+/// the closed ones on top. Chosen once: a large earthquake has millions of
+/// edges and the map is drawn 60 times a second.
+pub fn drawn_edges(states: &[seismira_core::roads::EdgeState]) -> Vec<u32> {
+    let mut v: Vec<u32> = (0u32..)
+        .zip(states)
+        .filter(|(_, s)| s.p_closed >= ROAD_MAP_MIN_P)
+        .map(|(i, _)| i)
+        .collect();
+    v.sort_by_key(|&i| states[i as usize].p_closed >= seismira_core::roads::CLOSED_P);
+    v
+}
+
 /// Road closure and hospital access ([`seismira_core::roads`]).
 pub struct RoadResults {
     /// Road edges around the earthquake and their evaluations (same order).
     pub edges: Vec<seismira_core::roads::Edge>,
     pub states: Vec<seismira_core::roads::EdgeState>,
+    /// Edges drawn on the map ([`drawn_edges`]).
+    pub drawn: Vec<u32>,
     /// Cities within the model limit that can be snapped to a road.
     pub cities: Vec<CityAccess>,
     /// Number of hospitals in the computation (those that can be snapped to a
@@ -1455,6 +1473,7 @@ fn road_results(
         t.elapsed().as_millis()
     );
     Some(RoadResults {
+        drawn: drawn_edges(&states),
         edges,
         states,
         cities: city_access,
@@ -1573,6 +1592,16 @@ mod tests {
     use super::*;
     use seismira_core::grid::{Base, Domain, GridSpec, ShakeGrid};
     use seismira_core::region::BUILT_BIT;
+
+    #[test]
+    fn closed_roads_are_drawn_last() {
+        let st = |p_closed| seismira_core::roads::EdgeState {
+            p_closed,
+            ..Default::default()
+        };
+        let v = drawn_edges(&[st(0.9), st(0.1), st(0.3), st(0.5), st(0.2)]);
+        assert_eq!(v, [2, 4, 0, 3]);
+    }
 
     /// User data enters the computation (end to end, without opening a window):
     /// the actual Kahramanmaraş scenario, a user Vs30 map of 180 m/s covering
