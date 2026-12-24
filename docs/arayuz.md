@@ -575,6 +575,14 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 - Görünüm menüsü → "Tsunami uyarıları" (veri varsa; varsayılan açık,
   kaydedilir): kapalıyken kıyı noktaları, açıklama, bildirimler ve bölge
   kartı satırı gizlenir (hesap yine yapılır, zaman çizgisi yine uzar).
+- Görünüm menüsü → "Tsunami dalgaları (denizde)" (2026-12-24; varsayılan açık,
+  kaydedilir): dalganın denizde yayılışı, deprem anından başlayarak, karanın
+  ALTINDA çizilir (kıyı keskin kalır). Tepe ve çukur hem renk hem parlaklıkça
+  ayrılır (koyu tema: açık camgöbeği / mavi, açık tema: koyu mavi / beyaz),
+  JMA uyarı renklerinden uzak. Kapalıyken HESAPLANMAZ; açınca bir sonraki
+  Başlat'ta görünür (ipucunda yazar). Tehdit yoksa (küçük, derin, karada) yok.
+  Hesap bitene dek sol alttaki açıklamada yüzde yazar; henüz hesaplanmamış
+  ana gidilirse dalga o an hazır olunca belirir.
 
 ## Kendi verin ve dışa aktarma (2026-11-26, README kritik listesi)
 

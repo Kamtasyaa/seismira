@@ -42,7 +42,20 @@ const STORAGE_REDUCE_MOTION: &str = "reduce_motion";
 const STORAGE_FAULT_TRACE: &str = "fault_trace";
 const STORAGE_GROUND_FAILURE: &str = "ground_failure";
 const STORAGE_LANDSLIDE: &str = "landslide";
+/// Width of the tsunami coast band by category (so that colour is not the only
+/// carrier of information; Phase 10 step 6), and of its dark edge (points).
+fn tsunami_width(c: crate::tsunami::Category) -> f32 {
+    use crate::tsunami::Category;
+    match c {
+        Category::Advisory => 3.0,
+        Category::Warning => 4.5,
+        Category::Major => 6.0,
+    }
+}
+const TSUNAMI_OUTER: f32 = 9.0;
+
 const STORAGE_TSUNAMI: &str = "tsunami";
+const STORAGE_WAVES: &str = "tsunami_waves";
 const STORAGE_LINES: &str = "base_lines";
 const STORAGE_QUALITY: &str = "quality";
 const STORAGE_SCALE: &str = "intensity_scale";
@@ -476,6 +489,7 @@ pub struct SeismiraApp {
     /// Tsunami layer and notifications (Section 2.7; on by default, View menu,
     /// saved).
     show_tsunami: bool,
+    show_waves: bool,
     /// Base map: main roads and railways (Türkiye; lines_ui.rs).
     base_lines: Option<Arc<Vec<seismira_core::lines::Line>>>,
     show_lines: bool,
@@ -527,6 +541,10 @@ pub struct SeismiraApp {
     /// Ground failure inputs (`data/ground/`); without them the layer is not
     /// shown.
     ground: Option<Arc<compute::Ground>>,
+    /// Device for the wave propagation (`None`: CPU) and the waves of the
+    /// scenario.
+    gpu: Option<crate::waves::Gpu>,
+    waves: Option<Arc<crate::waves::Waves>>,
     /// Tsunami data (`data/tsunami/`); without it no tsunami is computed.
     tsunami_data: Option<Arc<crate::tsunami::TsunamiData>>,
     /// Tsunami forecast of the last computation.
@@ -765,6 +783,10 @@ impl SeismiraApp {
                 .storage
                 .and_then(|s| s.get_string(STORAGE_TSUNAMI))
                 .is_none_or(|v| v == "1"),
+            show_waves: cc
+                .storage
+                .and_then(|s| s.get_string(STORAGE_WAVES))
+                .is_none_or(|v| v == "1"),
             base_lines: lines_ui::load(&paths::data_dir().join("lines").join("tr.slin"))
                 .inspect_err(|e| log::info!("altlık çizgileri yok: {e}"))
                 .ok()
@@ -806,6 +828,11 @@ impl SeismiraApp {
             ground,
             ground_failure: Default::default(),
             tsunami_data,
+            gpu: cc
+                .wgpu_render_state
+                .as_ref()
+                .and_then(crate::waves::Gpu::new),
+            waves: None,
             tsunami: None,
             tsunami_regions: Default::default(),
             regions,
@@ -1017,6 +1044,8 @@ impl SeismiraApp {
                 }
                 if self.tsunami_data.is_some() {
                     ui.checkbox(&mut self.show_tsunami, t("menu-tsunami"));
+                    ui.checkbox(&mut self.show_waves, t("menu-waves"))
+                        .on_hover_text(t("menu-waves-tip"));
                 }
                 if self.base_lines.is_some() {
                     ui.checkbox(&mut self.show_lines, t("menu-lines"));
@@ -1113,6 +1142,12 @@ impl SeismiraApp {
                 ui.ctx().request_repaint();
             }
         }
+        self.map.set_waves_time(
+            self.sim
+                .as_ref()
+                .filter(|_| self.show_waves)
+                .map(|_| self.clock.t),
+        );
         self.map.set_grid_time(
             self.sim
                 .as_ref()
@@ -1258,6 +1293,7 @@ impl SeismiraApp {
             }
             self.draw_ground_failure(ui, rect);
             self.draw_tsunami(ui, rect);
+            self.tsunami_legend(ui, rect);
         } else if self.draft.has_epicenter {
             self.map
                 .draw_epicenter(ui, rect, self.draft.quake.epicenter);
@@ -1905,12 +1941,12 @@ impl SeismiraApp {
         let tsu = self
             .tsunami
             .as_ref()
-            .and_then(crate::tsunami::TsunamiResult::last_eta)
-            .map_or(0.0, |t| t + 600.0);
+            .and_then(crate::tsunami::TsunamiResult::end_time)
+            .unwrap_or(0.0);
         Some(sim.end_time().max(tsu))
     }
 
-    /// Tsunami coastline, tooltip and legend (Section 2.7): from the moment of
+    /// Tsunami coastline and tooltip (Section 2.7): from the moment of
     /// the warning (~3 min after the earthquake), in JMA colours, blinking
     /// FULLY at 1 Hz (on/off, [`crate::ground_style::blink`]; steady with
     /// "Reduce motion"). Neighbouring coastal points are joined by a thick band
@@ -1932,15 +1968,9 @@ impl SeismiraApp {
             .input(|i| i.pointer.hover_pos())
             .filter(|p| rect.contains(*p));
         let mut best: Option<(f32, &crate::tsunami::CoastNote)> = None;
-        // Width by category (so that colour is not the only carrier of
-        // information; Phase 10 step 6): advisory 3, warning 4.5, major warning
-        // 6 points.
-        let inner = |c: Category| match c {
-            Category::Advisory => 3.0,
-            Category::Warning => 4.5,
-            Category::Major => 6.0,
-        };
-        const OUTER: f32 = 9.0;
+        let inner = tsunami_width;
+        const OUTER: f32 = TSUNAMI_OUTER;
+        let font = FontId::proportional(12.0);
         let shadow = Color32::from_black_alpha((150.0 * alpha) as u8);
         let ll = |i: u32| {
             let c = &ts.coast[i as usize];
@@ -1998,53 +2028,6 @@ impl SeismiraApp {
                 }
             }
         }
-        // Legend: bottom left. The long note wraps when the map is narrow.
-        const LEGENDS_RIGHT: f32 = 320.0;
-        let font = FontId::proportional(12.0);
-        let max_w = (rect.width() - LEGENDS_RIGHT - 30.0).clamp(240.0, 560.0);
-        let rows: Vec<(Option<Category>, String)> = vec![
-            (None, lang.t("tsunami-legend-title")),
-            (Some(Category::Major), lang.t("tsunami-legend-major")),
-            (Some(Category::Warning), lang.t("tsunami-legend-warning")),
-            (Some(Category::Advisory), lang.t("tsunami-legend-advisory")),
-            (None, lang.t("tsunami-legend-note")),
-        ];
-        let galleys: Vec<_> = rows
-            .iter()
-            .enumerate()
-            .map(|(k, (_, t))| {
-                let c = if k == rows.len() - 1 {
-                    ui.visuals().weak_text_color()
-                } else {
-                    ui.visuals().text_color()
-                };
-                painter.layout(t.clone(), font.clone(), c, max_w)
-            })
-            .collect();
-        let w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + 26.0;
-        let row_h = |g: &egui::Galley| g.size().y + 1.0;
-        let h = galleys.iter().map(|g| row_h(g)).sum::<f32>() + 10.0;
-        // On a narrow map there is no room next to the legends at the bottom
-        // right: this one goes to the top left.
-        let top = if w + LEGENDS_RIGHT > rect.width() {
-            rect.top() + 12.0
-        } else {
-            rect.bottom() - 48.0 - h
-        };
-        let bg = egui::Rect::from_min_size(egui::pos2(rect.left() + 12.0, top), egui::vec2(w, h));
-        painter.rect_filled(bg, 4.0, theme::box_bg(0.85));
-        let mut y = bg.top() + 5.0;
-        for ((color, _), g) in rows.iter().zip(galleys) {
-            let x = bg.left() + 6.0;
-            if let Some(c) = color {
-                let (a, b) = (egui::pos2(x, y + 8.0), egui::pos2(x + 12.0, y + 8.0));
-                painter.line_segment([a, b], Stroke::new(OUTER, Color32::from_black_alpha(150)));
-                painter.line_segment([a, b], Stroke::new(inner(*c), c.color()));
-            }
-            let dy = row_h(&g);
-            painter.galley(egui::pos2(x + 18.0, y), g, theme::box_text());
-            y += dy;
-        }
         // Tooltip: the nearest point.
         if let Some((_, c)) = best
             && let Some(hp) = hover
@@ -2080,6 +2063,130 @@ impl SeismiraApp {
         if next_toggle.is_finite() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_secs_f64(next_toggle));
+        }
+    }
+
+    /// Tsunami legend at the bottom left: the warning categories from the
+    /// moment of the warning, and the colours of the waves at sea with the
+    /// progress of their computation. The long note wraps when the map is
+    /// narrow.
+    fn tsunami_legend(&self, ui: &egui::Ui, rect: egui::Rect) {
+        use crate::tsunami::{Category, ISSUE_S};
+        enum Mark {
+            None,
+            Coast(Category),
+            Waves,
+        }
+        if self.tsunami.as_ref().is_none_or(|t| t.coast.is_empty()) {
+            return;
+        }
+        let lang = self.lang;
+        let mut rows: Vec<(Mark, String, bool)> = Vec::new();
+        if self.show_tsunami && self.clock.t >= ISSUE_S {
+            rows.push((Mark::None, lang.t("tsunami-legend-title"), false));
+            for (c, k) in [
+                (Category::Major, "tsunami-legend-major"),
+                (Category::Warning, "tsunami-legend-warning"),
+                (Category::Advisory, "tsunami-legend-advisory"),
+            ] {
+                rows.push((Mark::Coast(c), lang.t(k), false));
+            }
+            rows.push((Mark::None, lang.t("tsunami-legend-note"), true));
+        }
+        if let Some(w) = self.waves.as_ref().filter(|_| self.show_waves) {
+            let m = |v: f32| lang.num(f64::from(v), if v < 0.1 { 2 } else { 0 });
+            rows.push((
+                Mark::Waves,
+                lang.t_args(
+                    "waves-legend",
+                    &[
+                        ("low", m(crate::map::WAVE_LOW_M)),
+                        ("high", m(crate::map::WAVE_HIGH_M)),
+                    ],
+                ),
+                false,
+            ));
+            let done = w.len();
+            if done < w.total {
+                let pct = lang.num((100 * done / w.total) as f64, 0);
+                rows.push((Mark::None, lang.t_args("waves-busy", &[("p", pct)]), true));
+            }
+        }
+        if rows.is_empty() {
+            return;
+        }
+        let painter = ui.painter_at(rect);
+        const LEGENDS_RIGHT: f32 = 320.0;
+        // Width of the mark column (the wave bar is the widest).
+        let mark_w = if rows.iter().any(|r| matches!(r.0, Mark::Waves)) {
+            46.0
+        } else {
+            12.0
+        };
+        let font = FontId::proportional(12.0);
+        let max_w = (rect.width() - LEGENDS_RIGHT - 30.0).clamp(240.0, 560.0);
+        let galleys: Vec<_> = rows
+            .iter()
+            .map(|(_, t, weak)| {
+                let c = if *weak {
+                    ui.visuals().weak_text_color()
+                } else {
+                    ui.visuals().text_color()
+                };
+                painter.layout(t.clone(), font.clone(), c, max_w)
+            })
+            .collect();
+        let w = galleys.iter().map(|g| g.size().x).fold(0.0, f32::max) + mark_w + 14.0;
+        let row_h = |g: &egui::Galley| g.size().y + 1.0;
+        let h = galleys.iter().map(|g| row_h(g)).sum::<f32>() + 10.0;
+        // On a narrow map there is no room next to the legends at the bottom
+        // right: this one goes to the top left.
+        let top = if w + LEGENDS_RIGHT > rect.width() {
+            rect.top() + 12.0
+        } else {
+            rect.bottom() - 48.0 - h
+        };
+        let bg = egui::Rect::from_min_size(egui::pos2(rect.left() + 12.0, top), egui::vec2(w, h));
+        painter.rect_filled(bg, 4.0, theme::box_bg(0.85));
+        let mut y = bg.top() + 5.0;
+        for ((mark, _, _), g) in rows.iter().zip(galleys) {
+            let x = bg.left() + 6.0;
+            match mark {
+                Mark::None => {}
+                Mark::Coast(c) => {
+                    let (a, b) = (egui::pos2(x, y + 8.0), egui::pos2(x + 12.0, y + 8.0));
+                    painter.line_segment(
+                        [a, b],
+                        Stroke::new(TSUNAMI_OUTER, Color32::from_black_alpha(150)),
+                    );
+                    painter.line_segment([a, b], Stroke::new(tsunami_width(*c), c.color()));
+                }
+                // Trough on the left, crest on the right, over the sea colour.
+                Mark::Waves => {
+                    let bar =
+                        egui::Rect::from_min_size(egui::pos2(x, y + 3.0), egui::vec2(mark_w, 9.0));
+                    painter.rect_filled(bar, 0.0, theme::map_bg());
+                    let [crest, trough] = theme::wave_colors();
+                    let mut mesh = egui::Mesh::default();
+                    let mid = bar.center().x;
+                    for (x, c) in [
+                        (bar.left(), trough),
+                        (mid, Color32::TRANSPARENT),
+                        (bar.right(), crest),
+                    ] {
+                        mesh.colored_vertex(egui::pos2(x, bar.top()), c);
+                        mesh.colored_vertex(egui::pos2(x, bar.bottom()), c);
+                    }
+                    for k in [0, 2] {
+                        mesh.add_triangle(k, k + 1, k + 2);
+                        mesh.add_triangle(k + 1, k + 2, k + 3);
+                    }
+                    painter.add(mesh);
+                }
+            }
+            let dy = row_h(&g);
+            painter.galley(egui::pos2(x + mark_w + 6.0, y), g, theme::box_text());
+            y += dy;
         }
     }
 
@@ -2156,6 +2263,8 @@ impl SeismiraApp {
         self.map.set_grid(None);
         self.ground_failure = Default::default();
         self.tsunami = None;
+        self.waves = None;
+        self.map.set_waves(None);
         self.tsunami_regions.clear();
         self.map.set_region_lines(None);
         self.map.set_region_styles(Vec::new());
@@ -2227,6 +2336,8 @@ impl SeismiraApp {
                 roads: self.roads_data.clone(),
                 ground: self.ground.clone(),
                 tsunami: self.tsunami_data.clone(),
+                gpu: self.gpu.clone(),
+                waves: self.show_waves,
                 quality: self.quality,
                 user_vs30: self.user.vs30.clone(),
                 inventory: self.user.inventory.clone(),
@@ -2828,6 +2939,10 @@ impl eframe::App for SeismiraApp {
                         regions,
                         boxes,
                     } => self.ground_failure[kind as usize] = (regions, boxes),
+                    compute::JobMsg::Waves(w) => {
+                        self.map.set_waves(Some(w.clone()));
+                        self.waves = Some(w);
+                    }
                     compute::JobMsg::Tsunami(r) => {
                         self.tsunami_regions = self
                             .regions
@@ -2970,6 +3085,10 @@ impl eframe::App for SeismiraApp {
         storage.set_string(
             STORAGE_TSUNAMI,
             if self.show_tsunami { "1" } else { "0" }.to_owned(),
+        );
+        storage.set_string(
+            STORAGE_WAVES,
+            if self.show_waves { "1" } else { "0" }.to_owned(),
         );
         storage.set_string(
             STORAGE_LINES,

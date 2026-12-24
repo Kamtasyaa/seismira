@@ -550,7 +550,41 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
   2 dk Japonya yakınında erken uyarı tekniğiyle hızlı çözülen depremler
   için; uygulamada tek değer 3 dk, `ISSUE_S`). Bildirim ve kıyı vurgusu o anda başlar.
 - Yalnızca okyanusa bağlı kıyılar; göller ve iç sular maskelenir.
-- Aşama 3 (isteğe bağlı): sığ su denklemleri, wgpu compute shader.
+- AŞAMA 3, DALGA YAYILIMI (YAPILDI 2026-12-24): dalganın denizde yayılışı
+  haritada görünür. seismira-core `swe` (denklemler, planlama, işlemci
+  çözücüsü), seismira-app `waves.rs` + `waves.wgsl` (GPU).
+  - KAYNAK: IUGG/IOC TIME Project, "Numerical method of tsunami simulation
+    with the leap-frog scheme", IOC Manuals and Guides 35 (UNESCO 1997),
+    Bölüm 2 (TUNAMI-F1), Eş. (1)–(3) küresel koordinatta doğrusal uzun dalga,
+    Eş. (4)–(11) kaydırılmış leap-frog, karada tam yansıma, açık sınırda
+    serbest geçiş Eş. (13)–(14). https://www.jodc.go.jp/info/ioc_doc/Manual/
+    122367eb.pdf (sayfalar tarama; 2026-12-24 okundu). Baskı hataları: Eş.
+    (6)'da paydadaki "sin θ" ve Eş. (10)'da sağdaki M; Eş. (3) ve R4 tanımıyla
+    tutarlı olan biçim (R, N) uygulandı.
+  - Bırakılanlar: Coriolis (birkaç saat, dakikalar–onlarca dakika periyot),
+    taban sürtünmesi, doğrusal olmayan terimler, karaya taşma, dağılım
+    (dispersiyon). Kılavuz s. 4: ızgara aralığı uygun seçilirse sayısal
+    dağılım fiziksel dağılımın yerini tutar (Imamura sayısı ≈ 1); burada
+    bunun için ayar YAPILMADI. Sonuç denizdeki dalga yüksekliğidir, KIYI
+    YÜKSEKLİĞİ DEĞİL: uyarı rengi ve yükseklikler eskisi gibi Riquelme / PTWC
+    yolundan gelir, bu katman onları değiştirmez.
+  - Başlangıç: Okada düşey yer değiştirmesi (uygulamanın kırılması, fay çevresi
+    ± 200 km), bütün fay aynı anda (kılavuz 2.3). Yatay yer değiştirmenin
+    katkısı ve su sütununun süzmesi (Kajiura) yok.
+  - Pencere: simülasyon sonuna (son varış + 10 dk) dek dalganın ulaştığı alan
+    (10′ fast marching), ±75° enlemle sınırlı. Çözünürlük 1′–8′: hücre
+    güncelleme sayısı kalite ayarının sınırını aşmayan en ince ızgara (GPU:
+    1 / 3 / 6 / 20 milyar; işlemcide üçte biri). Δt = 0,9 × CFL sınırı.
+  - Gösterim: en çok ~240 görüntü (en sık 15 s), karekök ölçekli i8;
+    harita iki görüntü arasını doldurur, yani görünen, zamanın saf
+    fonksiyonudur. Renk 0,01 m'de başlar, 2 m'de doyar (logaritmik).
+  - Referans makine (Iris Xe, "Yüksek", Tōhoku 1545 × 1420, 2′, 232 görüntü):
+    GPU 12–14 s, arka planda. Aynı iş işlemcide (dört çekirdeğin tamamı)
+    ~9 s: ortak bellek ikisini de sınırlıyor; GPU işlemciyi sarsıntı hesabına
+    bırakır. GPU ve işlemci görüntüleri ±1 kod içinde aynı (birim testi).
+  - Birim testleri: √(g h) hız (< %1) ve yarıya bölünme, Green yasası (< %3),
+    açık sınırda < %1 yansıma, kapalı havzada hacim korunumu (< %0,1).
+    Gözlemle karşılaştırma: docs/dogrulama.md "Tsunami dalgaları: DART".
 - KAYNAK (Faz 8 adım 2, 2026-11-23): IOC Technical Series 135 (2017),
   PTWC Enhanced Products User's Guide for CARIBE-EWS (weather.gov PDF;
   data/raw/papers/PTWC_CARIBE_Users_guide_2017.pdf).

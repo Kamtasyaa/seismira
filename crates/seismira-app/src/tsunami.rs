@@ -85,12 +85,16 @@ impl TsunamiData {
         }))
     }
 
-    /// Depth (m; NaN land) by merging the 1′ window k × k. Reading wraps in
-    /// longitude (the window may cross 180°).
     fn window(&self, west: f64, north: f64, w1: u32, h1: u32, k: u32) -> Vec<f32> {
         let g = self.bathy.grid;
         let col0 = ((west - g.west) / g.cell).round() as i64;
         let row0 = ((g.north - north) / g.cell).round() as i64;
+        self.depth(col0, row0, w1, h1, k)
+    }
+
+    /// Depth (m; NaN land) by merging the 1′ window k × k. Reading wraps in
+    /// longitude (the window may cross 180°).
+    pub fn depth(&self, col0: i64, row0: i64, w1: u32, h1: u32, k: u32) -> Vec<f32> {
         let info = &self.bathy.layers[self.layer];
         let codes = match self
             .bathy
@@ -148,6 +152,12 @@ impl TsunamiResult {
             .map(|c| c.eta_s)
             .filter(|t| t.is_finite())
             .max_by(f64::total_cmp)
+    }
+
+    /// End of the tsunami part of the simulation: 10 min after the last
+    /// arrival.
+    pub fn end_time(&self) -> Option<f64> {
+        self.last_eta().map(|t| t + 600.0)
     }
 
     /// First arrival per province (sorted by time). Points without a name are

@@ -5,6 +5,7 @@ mod gpu;
 mod grid_gpu;
 mod region_lines;
 pub mod view;
+mod waves_gpu;
 
 pub use region_lines::RegionLines;
 
@@ -22,6 +23,7 @@ pub const SHOW_DISTRICTS: bool = false;
 /// avoid clutter).
 pub const DISTRICT_MAX_VIEW_DEG: f64 = 8.0;
 
+use crate::waves::Waves;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use seismira_core::grid::{GridSpec, ShakeGrid};
 
@@ -117,6 +119,11 @@ pub struct MapWidget {
     region_styles: Vec<RegionStyle>,
     /// High-resolution land tiles (`None` if the file is absent).
     coast: Option<coast::CoastTiles>,
+    /// Tsunami waves; `waves_pending`: to be handed to the GPU.
+    waves: Option<Arc<Waves>>,
+    waves_pending: bool,
+    /// Simulation time if the waves are to be shown in this frame.
+    waves_time: Option<f64>,
 }
 
 /// Appearance of a region in this frame: border (with a dark outline, high
@@ -141,6 +148,12 @@ pub const HALO_EXTRA: f32 = 2.5;
 /// Opacity of the shaking grid layer (visual setting): borders and city boxes
 /// must stay readable.
 const GRID_OPACITY: f32 = 0.7;
+
+/// Tsunami waves: opacity, and the levels (m) at which the colour starts and is
+/// full (logarithmic in between; also written in the legend).
+const WAVE_OPACITY: f32 = 0.85;
+pub const WAVE_LOW_M: f32 = 0.01;
+pub const WAVE_HIGH_M: f32 = 2.0;
 
 impl MapWidget {
     pub fn new(data_dir: PathBuf, view: MapView) -> Self {
@@ -181,7 +194,21 @@ impl MapWidget {
             fill_ranges: Default::default(),
             region_styles: Vec::new(),
             coast,
+            waves: None,
+            waves_pending: false,
+            waves_time: None,
         }
+    }
+
+    /// Tsunami waves of the scenario (or `None`: remove).
+    pub fn set_waves(&mut self, waves: Option<Arc<Waves>>) {
+        self.waves_pending |= waves.is_some() || self.waves.is_some();
+        self.waves = waves;
+    }
+
+    /// Simulation time if the waves are to be shown in this frame.
+    pub fn set_waves_time(&mut self, t: Option<f64>) {
+        self.waves_time = t;
     }
 
     /// Borders of the affected regions (or `None`: remove).
@@ -282,6 +309,21 @@ impl MapWidget {
                 None => g.loaded = None,
             }
             self.grid_spec = g.loaded.as_ref().map(|(_, s)| *s);
+        }
+        if std::mem::take(&mut self.waves_pending) {
+            if resources.get::<waves_gpu::WavesGpu>().is_none() {
+                resources.insert(waves_gpu::WavesGpu::new(&rs.device, rs.target_format, msaa));
+            }
+            let g = resources
+                .get_mut::<waves_gpu::WavesGpu>()
+                .expect("az önce eklendi");
+            g.set(&rs.device, self.waves.clone());
+        }
+        if let (Some(w), Some(t)) = (&self.waves, self.waves_time)
+            && let Some((a, b, _)) = w.at(t)
+            && let Some(g) = resources.get_mut::<waves_gpu::WavesGpu>()
+        {
+            g.show(&rs.queue, a, b);
         }
         if let Some(c) = &mut self.coast {
             if resources.get::<coast::CoastGpu>().is_none() {
@@ -518,6 +560,7 @@ impl MapWidget {
         let (regions, fills) = self.region_draws(rect);
         MapPaint {
             lod,
+            waves: self.wave_uniforms(rect),
             coast,
             regions,
             fills,
@@ -655,6 +698,43 @@ impl MapWidget {
             _pad: [0.0; 2],
             colors,
         }
+    }
+
+    fn wave_uniforms(&self, rect: Rect) -> Option<waves_gpu::WaveUniforms> {
+        let (w, t) = (self.waves.as_ref()?, self.waves_time?);
+        let (_, _, mix) = w.at(t)?;
+        let v = &self.view;
+        let s = &w.spec;
+        let (size_lon, size_lat) = (s.cell * s.width as f64, s.cell * s.height as f64);
+        let (x0, y0) = mercator::to_unit(s.west, s.north);
+        let (_, y1) = mercator::to_unit(s.west, s.north - size_lat);
+        let [crest, trough] = crate::theme::wave_colors()
+            .map(|c| c.gamma_multiply(WAVE_OPACITY).to_normalized_gamma_f32());
+        // The shader multiplies by the opacity itself.
+        let straight = |[r, g, b, a]: [f32; 4]| [r / a, g / a, b / a, a];
+        Some(waves_gpu::WaveUniforms {
+            scale: [
+                (2.0 * v.scale / f64::from(rect.width())) as f32,
+                (-2.0 * v.scale / f64::from(rect.height())) as f32,
+            ],
+            center: [v.center[0] as f32, v.center[1] as f32],
+            bbox: [
+                x0 as f32,
+                y0 as f32,
+                (x0 + size_lon / 360.0) as f32,
+                y1 as f32,
+            ],
+            north: s.north as f32,
+            size_lon: size_lon as f32,
+            size_lat: size_lat as f32,
+            first_copy: (v.copies(rect).0 - 1) as f32,
+            mix,
+            level: s.scale,
+            low: WAVE_LOW_M,
+            high: WAVE_HIGH_M,
+            crest: straight(crest),
+            trough: straight(trough),
+        })
     }
 
     /// Epicentre marker (×), in all visible copies of the world.
@@ -932,6 +1012,8 @@ mod shader_tests {
             ("map.wgsl", include_str!("map.wgsl")),
             ("grid.wgsl", include_str!("grid.wgsl")),
             ("region_lines.wgsl", include_str!("region_lines.wgsl")),
+            ("map/waves.wgsl", include_str!("waves.wgsl")),
+            ("waves.wgsl", include_str!("../waves.wgsl")),
         ] {
             let module = naga::front::wgsl::parse_str(src)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(src)));

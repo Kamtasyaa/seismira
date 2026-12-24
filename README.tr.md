@@ -27,7 +27,7 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
 
 ![2023 Kahramanmaraş Mw 7,8: Shindo kutuları, il vurgusu, heyelan karesi ve bildirimler](docs/images/kahramanmaras.png)
 
-![2011 Tōhoku Mw 9,1: JMA kategorileriyle tsunami kıyı şeridi ve varış bildirimleri](docs/images/tohoku-tsunami.png)
+![2011 Tōhoku Mw 9,1: denizde yayılan tsunami dalgası, JMA kategorileriyle kıyı şeridi ve varış bildirimleri](docs/images/tohoku-tsunami.png)
 
 > **Bu bir eğitim simülasyonudur.** Gerçek deprem bilgisi için AFAD,
 > Kandilli, JMA veya USGS gibi resmi kurumları takip edin.
@@ -89,7 +89,9 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
   Jessee vd. 2018), USGS sarı uyarı eşiğiyle ~25 km'lik kareler.
 - **Tsunami:** Okada (1985) taban deformasyonu, fast marching varış
   süreleri, yakın alan tırmanması (Riquelme vd. 2015), JMA
-  kategorileriyle kıyı şeridi.
+  kategorileriyle kıyı şeridi. Dalganın kendisi de haritada denizde
+  yayılır (GPU'da doğrusal uzun dalga denklemleri; DART şamandıra
+  kayıtlarıyla karşılaştırıldı).
 
 ### Mühendis ve araştırmacılar için
 
@@ -185,8 +187,6 @@ Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
 
 - Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler.
 - Simülasyonu video / GIF olarak kaydetme.
-- Ayrıntı paketleri, GPU tsunami
-  simülasyonu.
 
 ## Veriler ve lisanslar
 

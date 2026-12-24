@@ -32,6 +32,7 @@ mod timeline;
 mod touchpad;
 mod tsunami;
 mod userdata;
+mod waves;
 
 /// Multisampling (MSAA): anti-aliasing for map lines and coasts. The map
 /// pipeline has to use the same sample count.

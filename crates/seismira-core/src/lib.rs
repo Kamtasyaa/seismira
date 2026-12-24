@@ -34,6 +34,7 @@ pub mod sim;
 pub mod site;
 pub mod slab;
 pub mod source;
+pub mod swe;
 pub mod synthetic;
 pub mod tbdy;
 pub mod tectonic;

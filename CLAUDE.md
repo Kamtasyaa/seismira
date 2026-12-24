@@ -156,7 +156,8 @@ açılışta yeniden görünür ve Görünüm menüsünden geri açılır.
   Akkar vd. 2014'ü ekleyebilir, 2026-11-27), dalma-batmada Parker vd. (2020), PGV →
   JMA Shindo, analitik belirsizlik (Monte Carlo yok), ESRM20/GEM
   kırılganlık, Zhu vd. (2017) sıvılaşma, Nowicki Jessee vd. (2018)
-  heyelan, Okada (1985) + fast marching tsunami.
+  heyelan, Okada (1985) + fast marching tsunami; denizde dalga yayılımı
+  doğrusal uzun dalga denklemleriyle GPU'da (IOC Kılavuzu 35, 2026-12-24).
 
 ## 11. Performans kuralları
 

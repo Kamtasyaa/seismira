@@ -1364,3 +1364,33 @@ SAPMA (kullanıcıya bildirildi): Elbistan (+0,31) 0,3 ölçütünün çok az
 üstünde, Sisam (−0,37) dışında. İşaretleri ters, yani ortak bir düzeltme
 yok. ESM'de Elazığ 2020 için AFAD kaydı yok (yalnızca 4 KO istasyonu);
 Elazığ hâlâ doğrulanamadı.
+
+## Tsunami dalgaları: DART derin deniz kayıtları (2026-12-24)
+
+Dalga yayılımı katmanının (docs/bilim.md 7.10, aşama 3) gözlemle ilk
+karşılaştırması. Gözlem: NOAA NDBC tarihsel DART dosyaları (ABD kamu malı;
+depoda değil), `https://www.ndbc.noaa.gov/view_text_file.php?filename=
+<no>t<yıl>.txt.gz&dir=data/historical/dart/`. Gelgit: M2, S2, N2, K1, O1 +
+ortalama + eğilim, dalgadan önceki 7 gün ve 1 gün sonrasından itibaren
+uydurulur (bileşen hızları NOAA CO-OPS). İlk tepe: düzeyin en büyüğün yarısını
+ilk aştığı andan sonraki 20 dk'nın en yükseği. Sismik yüzey dalgaları geçene
+kadarki kayıt atlanır.
+
+Komut: `seismira-data validate-dart <senaryo> <oluş zamanı> <saat> <hücre
+güncellemesi> <boylam,enlem,dosya> …`; uygulamadaki hazır senaryo, 2′ ızgara.
+
+| Şamandıra | Gözlem (dk, m) | Model (dk, m) | Fark (dk) | Oran |
+|---|---|---|---|---|
+| Tōhoku 21418 (148,75°D 38,84°K) | 32,6 / 1,91 | 31,2 / 1,78 | −1,4 | 0,93 |
+| Tōhoku 21401 (152,58°D 42,62°K) | 66,6 / 0,70 | 58,3 / 0,51 | −8,3 | 0,73 |
+| Tōhoku 21419 (155,65°D 44,40°K) | 89,6 / 0,58 | 91,3 / 0,39 | +1,7 | 0,68 |
+| Tōhoku 21413 (152,12°D 30,49°K) | 80,6 / 0,80 | 76,6 / 0,92 | −4,0 | 1,15 |
+| Maule 32412 (86,37°B 17,98°G) | 196,1 / 0,22 | 191,0 / 0,13 | −5,1 | 0,59 |
+
+- Varış 3500 km'de bile −5 dk; yükseklik gözlemin 0,59–1,15 katı. Ayar
+  YAPILMADI. Tek düzlemde düzgün kayma varsayımı gerçek kaymanın toplandığı
+  yeri (Tōhoku'da hendeğe yakın) göremez; sapmanın bununla ilgisi sınanmadı.
+- Çözünürlük: Tōhoku'da daha kaba ızgarayla (2 milyar güncelleme) oranlar
+  en çok 0,03 değişti.
+- İlk denemede gelgit için kübik eğri kullanılmıştı; Maule'de 0,11 m sahte
+  yükseklik veriyordu (0,34 yerine 0,22 m), bu yüzden bileşenlere geçildi.

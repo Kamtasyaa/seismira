@@ -55,6 +55,23 @@ pub fn map_land() -> Color32 {
     }
 }
 
+/// Tsunami wave at sea: crest and trough (also different in brightness, so
+/// that the hue is not the only carrier of information). Kept away from the JMA
+/// warning colours and the Shindo scale.
+pub fn wave_colors() -> [Color32; 2] {
+    if light() {
+        [
+            Color32::from_rgb(0x0B, 0x4F, 0x8C),
+            Color32::from_rgb(0xFF, 0xFF, 0xFF),
+        ]
+    } else {
+        [
+            Color32::from_rgb(0x9A, 0xF0, 0xFF),
+            Color32::from_rgb(0x1E, 0x4F, 0xC8),
+        ]
+    }
+}
+
 /// Country and province borders.
 pub fn admin0() -> Color32 {
     if light() {

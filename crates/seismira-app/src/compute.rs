@@ -449,6 +449,8 @@ pub enum JobMsg {
     },
     /// Tsunami forecast (from a separate thread).
     Tsunami(crate::tsunami::TsunamiResult),
+    /// Tsunami waves at sea (filled further while the computation runs).
+    Waves(Arc<crate::waves::Waves>),
     /// The user's building inventory (after the damage).
     Inventory(InventoryResults),
     /// Critical facilities (right after the cities).
@@ -676,6 +678,10 @@ pub struct Datasets {
     pub roads: Option<Arc<RoadMap>>,
     pub ground: Option<Arc<Ground>>,
     pub tsunami: Option<Arc<crate::tsunami::TsunamiData>>,
+    /// Device for the wave propagation; `None`: on the CPU.
+    pub gpu: Option<crate::waves::Gpu>,
+    /// Are the waves shown (otherwise they are not computed).
+    pub waves: bool,
     pub quality: Quality,
     /// The user's Vs30 map: replaces the application's Vs30 in the land cells
     /// and cities it covers.
@@ -792,6 +798,8 @@ impl Job {
             vuln,
             ground,
             tsunami,
+            gpu,
+            waves,
             quality,
             user_vs30,
             inventory,
@@ -807,10 +815,27 @@ impl Job {
             let _ = std::thread::Builder::new()
                 .name("tsunami-hesabı".into())
                 .spawn(move || {
-                    if let Some(r) = crate::tsunami::run(&quake, &td, &cities, &flag)
-                        && tx.send(JobMsg::Tsunami(r)).is_ok()
-                    {
-                        ctx.request_repaint();
+                    let Some(r) = crate::tsunami::run(&quake, &td, &cities, &flag) else {
+                        return;
+                    };
+                    let t_end = r.end_time();
+                    if tx.send(JobMsg::Tsunami(r)).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                    if let Some(t_end) = t_end.filter(|_| waves) {
+                        crate::waves::run(
+                            &quake,
+                            t_end,
+                            quality,
+                            gpu.as_ref(),
+                            |col, row, w, h, k| td.depth(col, row, w, h, k),
+                            &flag,
+                            |w| {
+                                let _ = tx.send(JobMsg::Waves(w));
+                            },
+                            || ctx.request_repaint(),
+                        );
                     }
                 });
         }
@@ -1611,6 +1636,8 @@ mod tests {
                 roads: None,
                 ground: None,
                 tsunami: None,
+                gpu: None,
+                waves: false,
                 quality: Quality::Low,
                 user_vs30,
                 inventory: Some(inv.clone()),

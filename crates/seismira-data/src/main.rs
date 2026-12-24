@@ -14,6 +14,7 @@
 //! seismira-data wtd <wtd_vs30grid.i16> <vs30.sras> <output.sras>
 //! seismira-data liq-static <data/ground> <vs30.sras> <output.sras> [--coastal]
 //! seismira-data roads <region.edges> [...] <output.sroad>
+//! seismira-data validate-dart <scenario id> <origin time> <hours> <cell updates> <lon,lat,NDBC file> [...]
 //! seismira-data ground-inputs <gmted md30_grd> <vs30.sras> <chelsa bio12.tif> <ne_10m_rivers.shp> <output.sras>
 //! ```
 
@@ -46,6 +47,7 @@ mod stable;
 mod tsunami_eta;
 mod tsunami_scenario;
 mod validate_damage;
+mod validate_dart;
 mod validate_directivity;
 mod validate_gem;
 mod validate_landslide;
@@ -182,6 +184,9 @@ fn main() -> Result<()> {
                 radius.parse()?,
                 k.parse()?,
             )
+        }
+        [cmd, scenario, origin, hours, work, buoys @ ..] if cmd == "validate-dart" => {
+            validate_dart::run(scenario, origin, hours.parse()?, work.parse()?, buoys)
         }
         [cmd, bathy, src, k, pts @ ..] if cmd == "tsunami-eta" => {
             let pair = |s: &str| -> Result<(f64, f64)> {

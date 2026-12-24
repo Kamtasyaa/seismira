@@ -274,6 +274,8 @@ pub struct MapPaint {
     /// Before which map layer the fill is drawn.
     pub fills_before: usize,
     pub region_copies: Range<u32>,
+    /// Tsunami waves: drawn first, below the land.
+    pub waves: Option<super::waves_gpu::WaveUniforms>,
     /// Land is drawn from these high-resolution tiles instead of Natural Earth.
     pub coast: Option<Vec<super::coast::Key>>,
 }
@@ -301,6 +303,10 @@ impl CallbackTrait for MapPaint {
         {
             queue.write_buffer(&grid.uniforms, 0, bytemuck::bytes_of(u));
         }
+        if let (Some(u), Some(waves)) = (&self.waves, resources.get::<super::waves_gpu::WavesGpu>())
+        {
+            queue.write_buffer(&waves.uniforms, 0, bytemuck::bytes_of(u));
+        }
         if let Some(lines) = resources.get::<super::region_lines::RegionLinesGpu>() {
             lines.write_uniforms(queue, &self.regions);
             lines.write_fill_uniforms(queue, &self.fills);
@@ -319,6 +325,12 @@ impl CallbackTrait for MapPaint {
         };
         let layers = &gpu.lods[self.lod];
         let grid = resources.get::<super::grid_gpu::GridGpu>();
+        if self.waves.is_some()
+            && let Some(waves) = resources.get::<super::waves_gpu::WavesGpu>()
+        {
+            // The window can extend outside [0, 1) like the grid.
+            waves.draw(pass, self.region_copies.clone());
+        }
         for (i, draw) in self.draws.iter().take(MAX_DRAWS).enumerate() {
             if let (Some((_, before)), Some(g)) = (&self.grid, grid)
                 && *before == i

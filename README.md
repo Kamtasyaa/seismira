@@ -27,7 +27,7 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 
 ![2023 Kahramanmaraş Mw 7.8: Shindo boxes, province highlights, a landslide square and notifications](docs/images/kahramanmaras.png)
 
-![2011 Tōhoku Mw 9.1: tsunami coastline with JMA categories and arrival notifications](docs/images/tohoku-tsunami.png)
+![2011 Tōhoku Mw 9.1: the tsunami wave at sea, coastline with JMA categories and arrival notifications](docs/images/tohoku-tsunami.png)
 
 > **This is an educational simulation.** For real earthquake information,
 > follow official agencies such as AFAD, Kandilli, JMA or USGS.
@@ -90,7 +90,9 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
   yellow-alert threshold.
 - **Tsunami:** Okada (1985) seafloor deformation, fast-marching arrival
   times, near-field run-up (Riquelme et al. 2015), coastline coloured by
-  JMA warning category.
+  JMA warning category. The wave itself spreads across the sea on the map
+  (linear long-wave equations on the GPU; compared with DART buoy
+  records).
 
 ### Tools for engineers and researchers
 
@@ -184,7 +186,6 @@ Planned features by priority; order and timing are not fixed.
 
 - Visual polish: map style, panel layout, smooth transitions.
 - Video / GIF capture of a simulation.
-- Detail packs, GPU tsunami simulation.
 
 ## Data and licences
 
