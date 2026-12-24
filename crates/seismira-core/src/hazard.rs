@@ -175,7 +175,7 @@ impl<B: AsRef<[u8]>> HazardMap<B> {
                 wsum += w;
             }
         }
-        (wsum > 1e-9).then(|| sum / wsum)
+        (wsum > 1e-9).then_some(sum / wsum)
     }
 
     /// Uniform hazard spectrum (UHS) for one probability: (period, g), in
