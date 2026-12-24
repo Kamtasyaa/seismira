@@ -6,14 +6,31 @@ use eframe::egui::{self, RichText};
 
 use crate::i18n::Lang;
 
+/// A text of the file: Turkish, and English for the other languages
+/// (`<field>_en`; absent if the two are the same).
+#[derive(Clone, Debug)]
+pub struct Text {
+    tr: String,
+    en: Option<String>,
+}
+
+impl Text {
+    pub fn get(&self, lang: Lang) -> &str {
+        match (&self.en, lang) {
+            (Some(en), l) if l != Lang::Tr => en,
+            _ => &self.tr,
+        }
+    }
+}
+
 /// A data set record (the fields shown).
 #[derive(Clone, Debug)]
 pub struct Source {
     pub id: String,
-    pub name: String,
+    pub name: Text,
     pub url: String,
-    pub license: String,
-    pub attribution: String,
+    pub license: Text,
+    pub attribution: Text,
     /// Derived ("modified" note).
     pub modified: bool,
     /// `false`: not in the distributed package (local builds only; waiting for
@@ -40,16 +57,22 @@ fn parse(text: &str) -> Result<Vec<Source>, String> {
                 .map(str::to_owned)
                 .ok_or_else(|| format!("'{k}' yok: {:?}", d.get("id")))
         };
+        let text = |k: &str| -> Result<Text, String> {
+            Ok(Text {
+                tr: s(k)?,
+                en: s(&format!("{k}_en")).ok(),
+            })
+        };
         let b = |k: &str| d.get(k).and_then(toml::Value::as_bool);
         if b("validation_only") == Some(true) {
             continue;
         }
         out.push(Source {
             id: s("id")?,
-            name: s("name")?,
+            name: text("name")?,
             url: s("url")?,
-            license: s("license")?,
-            attribution: s("attribution")?,
+            license: text("license")?,
+            attribution: text("attribution")?,
             modified: b("modified").ok_or("'modified' yok")?,
             distributed: b("distributed").unwrap_or(true),
         });
@@ -80,10 +103,10 @@ fn entry(ui: &mut egui::Ui, lang: Lang, s: &Source) {
     {
         {
             ui.separator();
-            ui.label(RichText::new(&s.name).strong());
+            ui.label(RichText::new(s.name.get(lang)).strong());
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(lang.t("sources-license")).weak());
-                ui.label(&s.license);
+                ui.label(s.license.get(lang));
                 if s.modified {
                     ui.label(RichText::new(lang.t("sources-modified")).weak());
                 }
@@ -94,7 +117,9 @@ fn entry(ui: &mut egui::Ui, lang: Lang, s: &Source) {
                     );
                 }
             });
-            ui.add(egui::Label::new(RichText::new(&s.attribution).small()).selectable(true));
+            ui.add(
+                egui::Label::new(RichText::new(s.attribution.get(lang)).small()).selectable(true),
+            );
             ui.hyperlink(&s.url);
         }
     }
@@ -122,5 +147,29 @@ mod tests {
         assert!(!list.iter().any(|s| s.id.starts_with("usgs-shakemap-")));
         assert!(list.iter().all(|s| s.url.starts_with("http")));
         assert!(list.iter().any(|s| s.id == "noto-fonts"));
+        // No Turkish leftovers on the page of the other languages.
+        const TURKISH: [&str; 12] = [
+            " ve ",
+            " vd.",
+            "Veri",
+            "veri ",
+            "Yöntem",
+            "Hesap",
+            "Makale",
+            "atsayı",
+            "harita",
+            "kamu malı",
+            "bölge",
+            "deprem ",
+        ];
+        for s in &list {
+            for t in [&s.name, &s.license, &s.attribution] {
+                let en = t.get(Lang::En);
+                for w in TURKISH {
+                    assert!(!en.contains(w), "{}: '{w}' → {en}", s.id);
+                }
+                assert_eq!(t.get(Lang::Tr), t.tr);
+            }
+        }
     }
 }

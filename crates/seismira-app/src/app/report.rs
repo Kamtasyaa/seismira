@@ -511,7 +511,10 @@ impl SeismiraApp {
             b.push(Block::List(
                 src.iter()
                     .filter(|s| s.distributed)
-                    .map(|s| format!("{}: {} ({})", s.name, s.attribution, s.license))
+                    .map(|s| {
+                        let [n, a, l] = [&s.name, &s.attribution, &s.license].map(|x| x.get(lang));
+                        format!("{n}: {a} ({l})")
+                    })
                     .collect(),
             ));
         }

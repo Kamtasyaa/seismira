@@ -6,6 +6,7 @@
 # [[dataset]]
 # id = "natural-earth-110m"
 # name = "Natural Earth 1:110m"
+# name_en = "..."           # English text if different; likewise license_en, attribution_en
 # url = "https://www.naturalearthdata.com/"
 # license = "Public Domain"
 # attribution = "Made with Natural Earth."
@@ -15,6 +16,7 @@
 [[dataset]]
 id = "noto-fonts"
 name = "Noto Sans yazı tipleri (Latin/Kiril/Yunan ve diğer yazı sistemleri)"
+name_en = "Noto Sans fonts (Latin / Cyrillic / Greek and other scripts)"
 url = "https://github.com/notofonts/notofonts.github.io"
 license = "OFL-1.1"
 license_file = "assets/fonts/OFL.txt"
@@ -26,6 +28,7 @@ files = "assets/fonts/*.ttf (sürüm ve SHA256: scripts/fetch_fonts.py)"
 [[dataset]]
 id = "noto-cjk"
 name = "Noto Sans CJK (JP, KR, SC, TC; bölgesel alt küme OTF)"
+name_en = "Noto Sans CJK (JP, KR, SC, TC; region-specific subset OTF)"
 url = "https://github.com/notofonts/noto-cjk"
 license = "OFL-1.1"
 license_file = "assets/fonts/cjk/OFL.txt"
@@ -37,6 +40,7 @@ files = "assets/fonts/cjk/*.otf (depoda değil; scripts/fetch_fonts.py ile indir
 [[dataset]]
 id = "natural-earth"
 name = "Natural Earth v5.1.2 (kara, göller, ülke ve Admin-1 sınırları; 1:110m, 1:50m, 1:10m)"
+name_en = "Natural Earth v5.1.2 (land, lakes, country and Admin-1 borders; 1:110m, 1:50m, 1:10m)"
 url = "https://www.naturalearthdata.com/"
 license = "Public Domain"
 license_url = "https://www.naturalearthdata.com/about/terms-of-use/"
@@ -49,9 +53,12 @@ files = "data/map/ne_*.smap (scripts/prepare_data.py ile üretilir); data/region
 [[dataset]]
 id = "ak135-traveltimes"
 name = "ak135 ilk P / ilk S seyahat süresi tablosu (kendi üretimimiz)"
+name_en = "ak135 first-P / first-S travel time table (our own production)"
 url = "https://docs.obspy.org/packages/obspy.taup.html"
 license = "GPL-3.0-or-later (tablo bizim üretimimiz; model yayımlanmış)"
+license_en = "GPL-3.0-or-later (the table is our own production; the model is published)"
 attribution = "Kennett, B.L.N., Engdahl, E.R. & Buland, R. (1995). Constraints on seismic velocities in the Earth from traveltimes. GJI 122, 108-124. Hesap: ObsPy TauP (Krischer vd. 2015; Crotwell vd. 1999)."
+attribution_en = "Kennett, B.L.N., Engdahl, E.R. & Buland, R. (1995). Constraints on seismic velocities in the Earth from traveltimes. GJI 122, 108-124. Computation: ObsPy TauP (Krischer et al. 2015; Crotwell et al. 1999)."
 modified = false
 license_checked = "2026-11-14"
 files = "data/traveltime/ak135.ttt, data/traveltime/ak135_check.csv (scripts/gen_traveltime.py)"
@@ -59,6 +66,7 @@ files = "data/traveltime/ak135.ttt, data/traveltime/ak135_check.csv (scripts/gen
 [[dataset]]
 id = "geonames-cities15000"
 name = "GeoNames cities15000 + admin1CodesASCII (şehirler, nüfus, il/eyalet adları)"
+name_en = "GeoNames cities15000 + admin1CodesASCII (cities, population, province / state names)"
 url = "https://download.geonames.org/export/dump/"
 license = "CC-BY-4.0"
 attribution = "GeoNames (www.geonames.org), CC BY 4.0."
@@ -70,9 +78,12 @@ files = "data/cities/cities15000.scty (seismira-data geonames)"
 [[dataset]]
 id = "cy14-coefficients"
 name = "Chiou & Youngs (2014) GMPE katsayıları"
+name_en = "Chiou & Youngs (2014) GMPE coefficients"
 url = "https://code.usgs.gov/ghsc/nshmp/nshmp-lib"
 license = "CC0-1.0 / ABD kamu malı"
+license_en = "CC0-1.0 / US public domain"
 attribution = "Chiou & Youngs (2014), Earthquake Spectra 30(3). Katsayı dosyası: USGS nshmp-lib."
+attribution_en = "Chiou & Youngs (2014), Earthquake Spectra 30(3). Coefficient file: USGS nshmp-lib."
 modified = false
 license_checked = "2026-11-14"
 files = "crates/seismira-core/src/gmpe/cy14.csv"
@@ -80,9 +91,12 @@ files = "crates/seismira-core/src/gmpe/cy14.csv"
 [[dataset]]
 id = "bssa14-coefficients"
 name = "Boore, Stewart, Seyhan & Atkinson (2014) GMPE katsayıları"
+name_en = "Boore, Stewart, Seyhan & Atkinson (2014) GMPE coefficients"
 url = "https://code.usgs.gov/ghsc/nshmp/nshmp-lib"
 license = "CC0-1.0 / ABD kamu malı"
+license_en = "CC0-1.0 / US public domain"
 attribution = "Boore, Stewart, Seyhan & Atkinson (2014), Earthquake Spectra 30(3), 1057–1085. Katsayı dosyası: USGS nshmp-lib."
+attribution_en = "Boore, Stewart, Seyhan & Atkinson (2014), Earthquake Spectra 30(3), 1057–1085. Coefficient file: USGS nshmp-lib."
 modified = true            # f4 coefficient at 7 periods with the authors' correction of 2014-07-15 (same as pygmm and OpenQuake)
 license_checked = "2026-11-24"
 snapshot = "nshmp-lib main, 2026-11-24; BSSA14.csv sha256 710d717e9629bfa938585e4dee52ac9ce06ed693f1db44fa2ff9b0e440c7159f"
@@ -91,9 +105,12 @@ files = "crates/seismira-core/src/gmpe/bssa14.csv"
 [[dataset]]
 id = "asb14-coefficients"
 name = "Akkar, Sandıkkaya & Bommer (2014) GMPE katsayıları (Rjb modeli)"
+name_en = "Akkar, Sandıkkaya & Bommer (2014) GMPE coefficients (Rjb model)"
 url = "https://github.com/arkottke/pygmm"
 license = "MIT (pygmm veri dosyası; katsayılar yazarların elektronik ekinden)"
+license_en = "MIT (pygmm data file; coefficients from the authors' electronic supplement)"
 attribution = "Akkar, Sandıkkaya & Bommer (2014), Bulletin of Earthquake Engineering 12(1), 359–387. Katsayı dosyası: pygmm (A. Kottke)."
+attribution_en = "Akkar, Sandıkkaya & Bommer (2014), Bulletin of Earthquake Engineering 12(1), 359–387. Coefficient file: pygmm (A. Kottke)."
 modified = true            # Boore & Kishida (2017) RotD50/GM_AR columns added, duplicate PGV row dropped; values unchanged
 license_checked = "2026-11-27"
 snapshot = "pygmm 0.9.1 akkar-sandikkaya-bommer-2014-dist_jb.csv sha256 891b53add977e75c…; scripts/gen_asb14.py"
@@ -102,9 +119,12 @@ files = "crates/seismira-core/src/gmpe/asb14.csv"
 [[dataset]]
 id = "boore-kishida-2017-d50gmar"
 name = "Boore & Kishida (2017) RotD50 / GM_AR bileşen oranı katsayıları"
+name_en = "Boore & Kishida (2017) RotD50 / GM_AR component ratio coefficients"
 url = "https://code.usgs.gov/ghsc/esi/esi-shakelib"
 license = "ABD kamu malı (USGS)"
+license_en = "US public domain (USGS)"
 attribution = "Boore & Kishida (2017), BSSA 107(1), 334–343. Katsayı dosyası: USGS ShakeMap (esi-shakelib)."
+attribution_en = "Boore & Kishida (2017), BSSA 107(1), 334–343. Coefficient file: USGS ShakeMap (esi-shakelib)."
 modified = true            # only the smooth columns, ASB14 periods; added to asb14.csv
 license_checked = "2026-11-27"
 snapshot = "esi-shakelib main, 2026-11-27; nga-w2.lmR1M2_D50GMAR.4paper…csv sha256 cc3c38c5800ec026…"
@@ -113,9 +133,12 @@ files = "crates/seismira-core/src/gmpe/asb14.csv (bk_* sütunları)"
 [[dataset]]
 id = "ask14-coefficients"
 name = "Abrahamson, Silva & Kamai (2014) GMPE katsayıları"
+name_en = "Abrahamson, Silva & Kamai (2014) GMPE coefficients"
 url = "https://code.usgs.gov/ghsc/nshmp/nshmp-lib"
 license = "CC0-1.0 / ABD kamu malı"
+license_en = "CC0-1.0 / US public domain"
 attribution = "Abrahamson, Silva & Kamai (2014), Earthquake Spectra 30(3), 1025–1055. Katsayı dosyası: USGS nshmp-lib."
+attribution_en = "Abrahamson, Silva & Kamai (2014), Earthquake Spectra 30(3), 1025–1055. Coefficient file: USGS nshmp-lib."
 modified = false
 license_checked = "2026-11-24"
 snapshot = "nshmp-lib main, 2026-11-24; ASK14.csv sha256 01fae02a733b33b5ed138618d6f2409b9d4e9995dc4a073f58f416425811faeff"
@@ -124,9 +147,12 @@ files = "crates/seismira-core/src/gmpe/ask14.csv"
 [[dataset]]
 id = "cb14-coefficients"
 name = "Campbell & Bozorgnia (2014) GMPE katsayıları"
+name_en = "Campbell & Bozorgnia (2014) GMPE coefficients"
 url = "https://code.usgs.gov/ghsc/nshmp/nshmp-lib"
 license = "CC0-1.0 / ABD kamu malı"
+license_en = "CC0-1.0 / US public domain"
 attribution = "Campbell & Bozorgnia (2014), Earthquake Spectra 30(3), 1087–1115. Katsayı dosyası: USGS nshmp-lib."
+attribution_en = "Campbell & Bozorgnia (2014), Earthquake Spectra 30(3), 1087–1115. Coefficient file: USGS nshmp-lib."
 modified = false
 license_checked = "2026-11-24"
 snapshot = "nshmp-lib main, 2026-11-24; CB14.csv sha256 4d7ee5c1d892bf2a52e5334cf651d38639441c1666c646302aa05c037480c9fb"
@@ -135,9 +161,12 @@ files = "crates/seismira-core/src/gmpe/cb14.csv"
 [[dataset]]
 id = "psbah20-coefficients"
 name = "Parker vd. (2020) NGA-Subduction GMPE katsayıları (küresel arayüz ve levha içi)"
+name_en = "Parker et al. (2020) NGA-Subduction GMPE coefficients (global interface and intraslab)"
 url = "https://code.usgs.gov/ghsc/nshmp/nshmp-lib"
 license = "CC0-1.0 / ABD kamu malı"
+license_en = "CC0-1.0 / US public domain"
 attribution = "Parker, Stewart, Boore, Atkinson & Hassani (2020), PEER Report 2020/03; Earthquake Spectra 38(1), 2022. Katsayı dosyaları: USGS nshmp-lib."
+attribution_en = "Parker, Stewart, Boore, Atkinson & Hassani (2020), PEER Report 2020/03; Earthquake Spectra 38(1), 2022. Coefficient files: USGS nshmp-lib."
 modified = false
 license_checked = "2026-11-20"
 snapshot = "nshmp-lib main b808438b; PSBAH20_interface.csv sha256 8d9d03c42806d0cf6bb4add115e09961de91d233f636baedb506205642c63ccf; PSBAH20_slab.csv sha256 a7079cd5db7282ab8bc34948fdd949ff0830f95c309d320d1410434525ee43a1"
@@ -146,8 +175,10 @@ files = "crates/seismira-core/src/gmpe/psbah20_interface.csv, crates/seismira-co
 [[dataset]]
 id = "psbah20-regional-coefficients"
 name = "Parker vd. (2020) bölgesel katsayıları (c0, a0, s1, s2), PEER 2020/03 elektronik eki Tablo E1–E2"
+name_en = "Parker et al. (2020) regional coefficients (c0, a0, s1, s2), PEER 2020/03 electronic supplement, Tables E1–E2"
 url = "https://apps.peer.berkeley.edu/publications/peer_reports/reports_2020/PSHAB_Electronic_Supplement.zip"
 license = "Yayımlanmış katsayılar (bilimsel olgu); ek dosyası depoya alınmaz, yalnızca gereken sayılar"
+license_en = "Published coefficients (scientific facts); the supplement file is not included, only the numbers needed"
 attribution = "Parker, Stewart, Boore, Atkinson & Hassani (2020), PEER Report 2020/03, Pacific Earthquake Engineering Research Center."
 modified = true            # only the regional columns were selected, region mapping (scripts/gen_psbah20_regional.py)
 license_checked = "2026-11-20"
@@ -203,6 +234,7 @@ files = "data/validation/kahramanmaras2023/sbb_hasar_2023-03-06.csv"
 [[dataset]]
 id = "esrm20"
 name = "ESRM20, European Seismic Risk Model 2020: bina stoku (44 ülke, idari birim) ve kırılganlık eğrileri (çeşitli şiddet ölçüleri)"
+name_en = "ESRM20, European Seismic Risk Model 2020: building stock (44 countries, administrative units) and fragility curves (various intensity measures)"
 url = "https://gitlab.seismo.ethz.ch/efehr/esrm20"
 license = "CC-BY-4.0"
 attribution = "Crowley, H., Dabbeek, J., Despotaki, V., Rodrigues, D., Martins, L., Silva, V., Romão, X., Pereira, N., Weatherill, G., Danciu, L. (2021). European Seismic Risk Model (ESRM20). EFEHR Technical Report 002, V1.0.1, 84 pp, doi:10.7414/EUC-EFEHR-TR002-ESRM20."
@@ -214,9 +246,11 @@ files = "data/exposure/esrm20.sexp (seismira-data exposure)"
 [[dataset]]
 id = "gem-exposure"
 name = "GEM Global Exposure Model v2026.0.0: Adm1 × bina sınıfı özetleri (bina sayısı, yeniden yapım değeri; 215 ülke)"
+name_en = "GEM Global Exposure Model v2026.0.0: Adm1 × building class summaries (number of buildings, replacement cost; 215 countries)"
 url = "https://github.com/gem/global_exposure_model"
 license = "CC-BY-NC-SA-4.0"
 attribution = "Yepes-Estrada, C., Calderon, A., Costa, C., Crowley, H., Dabbeek, J., Hoyos, M., Martins, L., Paul, N., Rao, A., Silva, V. (2023). Global Building Exposure Model for Earthquake Risk Assessment. Earthquake Spectra, doi:10.1177/87552930231194048. Veri: Yepes-Estrada, C., Baiguera, M., Calderon, A., Caruso, M., Costa, C., Gonzalez, D., Nafeh, A.M.B., Rao, A., Silva, V. (2026). Global Exposure Model (2026.0.0), doi:10.5281/zenodo.8117363."
+attribution_en = "Yepes-Estrada, C., Calderon, A., Costa, C., Crowley, H., Dabbeek, J., Hoyos, M., Martins, L., Paul, N., Rao, A., Silva, V. (2023). Global Building Exposure Model for Earthquake Risk Assessment. Earthquake Spectra, doi:10.1177/87552930231194048. Data: Yepes-Estrada, C., Baiguera, M., Calderon, A., Caruso, M., Costa, C., Gonzalez, D., Nafeh, A.M.B., Rao, A., Silva, V. (2026). Global Exposure Model (2026.0.0), doi:10.5281/zenodo.8117363."
 modified = true            # mapped to Natural Earth Admin-1 regions (ISO code, name; unmatched units distributed within the country in proportion to built-up cells), settlement types summed, classes mapped to vulnerability functions
 license_checked = "2026-11-23"
 snapshot = "gem/global_exposure_model commit e2a74b9ff5c85ee8f1ab8bfd571f3662c28dea30; dosya özetleri data/raw/gem/MANIFEST.sha256 (scripts/fetch_gem.py)"
@@ -225,6 +259,7 @@ files = "data/gem/gem.svul (seismira-data gem; veri paketinde AYRI klasör + LIS
 [[dataset]]
 id = "gem-vulnerability"
 name = "GEM Global Vulnerability Model: yapısal zafiyet fonksiyonları (ülke başına, NRML 0.5)"
+name_en = "GEM Global Vulnerability Model: structural vulnerability functions (per country, NRML 0.5)"
 url = "https://github.com/gem/global_vulnerability_model"
 license = "CC-BY-NC-SA-4.0"
 attribution = "Nafeh, A.M.B., Aljawhari, K., Silva, V. (2025). The 2025 Global Vulnerability Model of the GEM Foundation, doi:10.5281/zenodo.8391742. Aljawhari, K., Nafeh, A.M.B., Silva, V. (2026). A new global vulnerability model for regional seismic risk assessments: Part 1 – structural vulnerability. Bulletin of Earthquake Engineering, doi:10.1007/s10518-026-02443-7."
@@ -236,6 +271,7 @@ files = "data/gem/gem.svul (seismira-data gem; veri paketinde AYRI klasör)"
 [[dataset]]
 id = "gem-hazard-gshm2023"
 name = "GEM Küresel Sismik Tehlike Haritası 2023.1: PGA, 50 yılda %10 aşılma (475 yıl), referans kaya (Vs30 760–800 m/s)"
+name_en = "GEM Global Seismic Hazard Map 2023.1: PGA, 10% probability of exceedance in 50 years (475 years), reference rock (Vs30 760–800 m/s)"
 url = "https://doi.org/10.5281/zenodo.8409647"
 license = "CC-BY-NC-SA-4.0"
 attribution = "Johnson, K., Villani, M., Bayliss, K., Brooks, C., Chandrasekhar, S., Chartier, T., Chen, Y.-S., Garcia-Pelaez, J., Gee, R., Styron, R., Rood, A., Simionato, M., Pagani, M. (2023). Global Seismic Hazard Map (v2023.1.0). GEM Foundation, Zenodo, doi:10.5281/zenodo.8409647."
@@ -247,9 +283,11 @@ files = "data/gem/gshm2023.shaz (seismira-data hazard-gem; veri paketinde GEM kl
 [[dataset]]
 id = "usgs-slab2"
 name = "USGS Slab2: dalma-batma levha geometrisi (27 zon, levha yüzeyi derinliği)"
+name_en = "USGS Slab2: subduction slab geometry (27 zones, depth of the slab surface)"
 url = "https://doi.org/10.5066/F7PV6JNV"
 license = "Public Domain (USGS)"
 attribution = "Hayes, G., 2018, Slab2 - A Comprehensive Subduction Zone Geometry Model: U.S. Geological Survey data release, doi:10.5066/F7PV6JNV. Yöntem: Hayes, G.P., Moore, G.L., Portner, D.E., Hearne, M., Flamme, H., Furtney, M., Smoczyk, G.M. (2018). Slab2, a comprehensive subduction zone geometry model. Science 362, 58-61."
+attribution_en = "Hayes, G., 2018, Slab2 - A Comprehensive Subduction Zone Geometry Model: U.S. Geological Survey data release, doi:10.5066/F7PV6JNV. Method: Hayes, G.P., Moore, G.L., Portner, D.E., Hearne, M., Flamme, H., Furtney, M., Smoczyk, G.M. (2018). Slab2, a comprehensive subduction zone geometry model. Science 362, 58-61."
 modified = true            # depth only; u16 0.05 km quantization, extended by 3°, filled with the nearest value outside the slab, zstd
 license_checked = "2026-11-20"
 snapshot = "Slab2Distribute_Mar2018.tar.gz sha256 3f53a835bfff6196eb89912deed131855fc525dc5e1332f2c5459b1e3b9f7b1d"
@@ -259,9 +297,11 @@ files = "data/slab2/slab2.sslb, data/test/slab2_ref.csv (scripts/gen_slab2.py)"
 [[dataset]]
 id = "usgs-global-vs30-2026"
 name = "The U.S. Geological Survey Global Vs30 Mosaic (medyan + log standart sapma, 30″)"
+name_en = "The U.S. Geological Survey Global Vs30 Mosaic (median + log standard deviation, 30″)"
 url = "https://doi.org/10.5066/P1NV6UNM"
 license = "CC0-1.0"
 attribution = "U.S. Geological Survey, 2026, The U.S. Geological Survey Global Vs30 Mosaic: U.S. Geological Survey data release, doi:10.5066/P1NV6UNM. Yöntem: Heath, D.C., Wald, D.J., Worden, C.B., Thompson, E.M., Smoczyk, G.M. (2020). A Global Hybrid VS30 Map with a Topographic Slope-Based Default and Regional Map Insets. Earthquake Spectra 36(3), 1570-1584. Japonya bölgesi: J-SHIS 表層地盤データ (NIED, 地震ハザードステーション, https://www.j-shis.bosai.go.jp/); 松岡昌志・若松加寿江 (2008) 地形・地盤分類250mメッシュマップ全国版に基づく地盤のゆれやすさデータ, 産業技術総合研究所; 若松加寿江・松岡昌志 (2013) 全国統一基準による地形・地盤分類250mメッシュマップの構築とその利用, 地震工学会誌 18, 35-38."
+attribution_en = "U.S. Geological Survey, 2026, The U.S. Geological Survey Global Vs30 Mosaic: U.S. Geological Survey data release, doi:10.5066/P1NV6UNM. Method: Heath, D.C., Wald, D.J., Worden, C.B., Thompson, E.M., Smoczyk, G.M. (2020). A Global Hybrid VS30 Map with a Topographic Slope-Based Default and Regional Map Insets. Earthquake Spectra 36(3), 1570-1584. Japan region: J-SHIS 表層地盤データ (NIED, 地震ハザードステーション, https://www.j-shis.bosai.go.jp/); 松岡昌志・若松加寿江 (2008) 地形・地盤分類250mメッシュマップ全国版に基づく地盤のゆれやすさデータ, 産業技術総合研究所; 若松加寿江・松岡昌志 (2013) 全国統一基準による地形・地盤分類250mメッシュマップの構築とその利用, 地震工学会誌 18, 35-38."
 modified = true            # u8 quantization (log/linear), 2°×2° tiles, zstd compression, special value codes
 license_checked = "2026-11-14"
 snapshot = "version.json map_version 1.0, generated 2025-08-20; vs30_mosaic_median_30c.tif sha256 00bd29b764f91cd085433e0c2ac07fd0c3607fe5ba5e3ebe98ae3afc08ee8cb3; vs30_mosaic_sd_30c.tif sha256 4e752c232ff0af65d2619683c7a3d16bd2c7191575b2768c0460c271290a4392; version.json sha256 1c22b760b6764169b53ecacca730e052af4daa7daeb98b396301c28a5fda005a"
@@ -271,6 +311,7 @@ files = "data/vs30/vs30.sras (seismira-data vs30; scripts/prepare_data.py)"
 [[dataset]]
 id = "ghsl-built-s-2020"
 name = "GHSL GHS-BUILT-S R2023A, 2020, EPSG:4326 30″ (yapılaşmış alan; yalnızca şehir zemini hesabında ağırlık)"
+name_en = "GHSL GHS-BUILT-S R2023A, 2020, EPSG:4326 30″ (built-up area; only as a weight in the city site computation)"
 url = "https://ghsl.jrc.ec.europa.eu/"
 license = "CC-BY-4.0"
 attribution = "Pesaresi, M., Politis, P. (2023): GHS-BUILT-S R2023A - GHS built-up surface grid, derived from Sentinel2 composite and Landsat, multitemporal (1975-2030). European Commission, Joint Research Centre (JRC). (c) European Union, 1995-2026."
@@ -282,6 +323,7 @@ files = "data/cities/cities15000.ssit (seismira-data city-sites), data/regions/a
 [[dataset]]
 id = "gmted2010"
 name = "GMTED2010 (Global Multi-resolution Terrain Elevation Data 2010), medyan yükseklik 30″ (md30) ve 7,5″ (md75)"
+name_en = "GMTED2010 (Global Multi-resolution Terrain Elevation Data 2010), median elevation 30″ (md30) and 7.5″ (md75)"
 url = "https://www.usgs.gov/coastal-changes-and-impacts/gmted2010"
 license = "Public Domain (USGS)"
 attribution = "Danielson, J.J., Gesch, D.B. (2011). Global multi-resolution terrain elevation data 2010 (GMTED2010). U.S. Geological Survey Open-File Report 2011-1073."
@@ -294,9 +336,11 @@ files = "data/ground/inputs30.sras (seismira-data ground-inputs; depoda değil);
 [[dataset]]
 id = "chelsa-v2.1-bio12"
 name = "CHELSA V2.1 biyoklimatik değişken bio12 (yıllık yağış, 1981–2010, 30″)"
+name_en = "CHELSA V2.1 bioclimatic variable bio12 (annual precipitation, 1981–2010, 30″)"
 url = "https://doi.org/10.16904/envidat.228"
 license = "CC0-1.0"
 attribution = "Karger, D.N. vd. (2021). Climatologies at high resolution for the earth's land surface areas (V2.1). EnviDat, doi:10.16904/envidat.228. Yöntem: Karger, D.N., Conrad, O., Böhner, J., Kawohl, T., Kreft, H., Soria-Auza, R.W., Zimmermann, N.E., Linder, H.P., Kessler, M. (2017). Climatologies at high resolution for the earth's land surface areas. Scientific Data 4, 170122."
+attribution_en = "Karger, D.N. et al. (2021). Climatologies at high resolution for the earth's land surface areas (V2.1). EnviDat, doi:10.16904/envidat.228. Method: Karger, D.N., Conrad, O., Böhner, J., Kawohl, T., Kreft, H., Soria-Auza, R.W., Zimmermann, N.E., Linder, H.P., Kessler, M. (2017). Climatologies at high resolution for the earth's land surface areas. Scientific Data 4, 170122."
 modified = true            # scale factor 0.1 applied, clipped to 0–2500 mm (Zhu 2017 limit), u8 quantization
 license_checked = "2026-11-22"
 snapshot = "CHELSA_bio12_1981-2010_V.2.1.tif sha256 070c2309ead1ae703652e87f1ca51ba390c9ddfd9a236944528ae8b1c53a4e9a"
@@ -305,8 +349,10 @@ files = "data/ground/inputs30.sras katmanı precip_mm (depoda değil); scripts/f
 [[dataset]]
 id = "fan-wtd-2017"
 name = "Küresel yeraltı su seviyesi derinliği, yıllık ortalama (Fan vd. 2017; 30″)"
+name_en = "Global water table depth, annual mean (Fan et al. 2017; 30″)"
 url = "http://thredds-gfnl.usc.es/thredds/catalog/GLOBALWTDFTP/annualmeans/catalog.html"
 license = "Yalnızca araştırma amaçlı serbest (dosya özniteliği); YENİDEN DAĞITIM İZNİ BEKLENİYOR"
+license_en = "Free for research purposes only (file attribute); WAITING FOR PERMISSION TO REDISTRIBUTE"
 attribution = "Fan Y, Miguez-Macho G, Jobbágy EG, Jackson RB, Otero-Casal C (2017): Hydrologic regulation of plant rooting depth, Proceedings of the National Academy of Sciences 114 (40), 10572-10577, doi: 10.1073/pnas.1712381114."
 modified = true            # sign made positive, placed on the Vs30 grid, log quantization
 license_checked = "2026-11-22"
@@ -329,8 +375,10 @@ files = "data/raw/validation/kahramanmaras2023/groundfailure/ (depoda değil; do
 [[dataset]]
 id = "glim-vector"
 name = "GLiM küresel litoloji haritası, vektör (Hartmann & Moosdorf 2012; LiMW_GIS 2015.gdb)"
+name_en = "GLiM global lithological map, vector (Hartmann & Moosdorf 2012; LiMW_GIS 2015.gdb)"
 url = "https://www.geo.uni-hamburg.de/en/geologie/forschung/aquatische-geochemie/glim.html"
 license = "Vektör sürüm için lisans metni BULUNAMADI; yazarlardan izin istendi"
+license_en = "NO licence text found for the vector version; permission requested from the authors"
 attribution = "Hartmann, J., Moosdorf, N. (2012). The new global lithological map database GLiM: A representation of rock properties at the Earth surface. Geochemistry, Geophysics, Geosystems 13, Q12004, doi:10.1029/2012GC004370."
 modified = true            # Eckert IV → geographic, rasterized at 30″ cell centres, top-level class (xx)
 license_checked = "2026-11-22"
@@ -341,9 +389,12 @@ files = "data/ground/lith.sras (yalnızca yerel; scripts/gen_glim.py + seismira-
 [[dataset]]
 id = "esa-cci-lc-2009"
 name = "ESA CCI Land Cover, yıllık harita 2009, v2.0.7 (300 m)"
+name_en = "ESA CCI Land Cover, annual map 2009, v2.0.7 (300 m)"
 url = "https://dap.ceda.ac.uk/neodc/esacci/land_cover/data/land_cover_maps/v2.0.7/"
 license = "CCI Open Data Portal koşulları: \"any user for any purpose\", ESA CCI ve Land Cover CCI projesine atıf şartı (esacci_landcover_terms_and_conditions.txt)"
+license_en = 'CCI Open Data Portal terms: "any user for any purpose", with attribution to ESA CCI and the Land Cover CCI project (esacci_landcover_terms_and_conditions.txt)'
 attribution = "ESA Land Cover CCI project, ESA Climate Change Initiative. Defourny, P. vd. (2017): ESA Land Cover Climate Change Initiative (Land_Cover_cci): Global Land Cover Maps, Version 2.0.7, via Centre for Environmental Data Analysis. © ESA 2017 - UCLouvain."
+attribution_en = "ESA Land Cover CCI project, ESA Climate Change Initiative. Defourny, P. et al. (2017): ESA Land Cover Climate Change Initiative (Land_Cover_cci): Global Land Cover Maps, Version 2.0.7, via Centre for Environmental Data Analysis. © ESA 2017 - UCLouvain."
 modified = true            # aggregated to the 30″ grid with the 3 × 3 pixel majority class; mapped to GlobCover 2009 classes
 license_checked = "2026-11-22"
 snapshot = "ESACCI-LC-L4-LCCS-Map-300m-P1Y-2009-v2.0.7.tif sha256 ca06f473204e39e93d33e06c6c6e7cc01ebf7d0ad068c898f15c1cb01b65ba4a"
@@ -352,8 +403,10 @@ files = "data/ground/landcover.sras (depoda değil; seismira-data land-cover)"
 [[dataset]]
 id = "usgs-strec-stable"
 name = "USGS STREC kararlı kıta içi bölgeler (stable.geojson)"
+name_en = "USGS STREC stable continental regions (stable.geojson)"
 url = "https://github.com/usgs/strec"
 license = "Public Domain (USGS; depodaki license.txt)"
+license_en = "Public Domain (USGS; license.txt in the repository)"
 attribution = "U.S. Geological Survey, STREC (Seismo-Tectonic Regime Earthquake Calculator)."
 modified = true            # GeoJSON → binary ring file (format change)
 license_checked = "2026-11-25"
@@ -363,6 +416,7 @@ files = "data/regions/stable.sout (depoda; scripts/fetch_strec.py + seismira-dat
 [[dataset]]
 id = "usgs-realtime-feed"
 name = "USGS gerçek zamanlı deprem akışı ve olay ayrıntısı (isteğe bağlı, internet)"
+name_en = "USGS real-time earthquake feed and event details (optional, internet)"
 url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php"
 license = "Public Domain (USGS-authored data)"
 attribution = "Credit: U.S. Geological Survey"
@@ -373,6 +427,7 @@ files = "Uygulamayla gelmez; Veri → Gerçek depremler penceresi istek üzerine
 [[dataset]]
 id = "emsc-seismicportal"
 name = "EMSC-CSEM SeismicPortal FDSN olay servisi (isteğe bağlı, internet)"
+name_en = "EMSC-CSEM SeismicPortal FDSN event service (optional, internet)"
 url = "https://www.seismicportal.eu"
 license = "CC-BY-4.0"
 attribution = "Credit: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu"
@@ -381,8 +436,23 @@ license_checked = "2026-11-26"
 files = "Uygulamayla gelmez; Veri → Gerçek depremler penceresi istek üzerine indirir (son 30 gün)"
 
 [[dataset]]
+id = "afad-events"
+name = "AFAD deprem olay servisi (isteğe bağlı, internet)"
+name_en = "AFAD earthquake event service (optional, internet)"
+url = "https://deprem.afad.gov.tr"
+license = "Yayımlanmış açık lisans bulunamadı; veri dağıtılmaz, yalnızca kullanıcının isteğiyle gösterilir"
+license_en = "No published open licence found; the data is not redistributed, only shown at the request of the user"
+attribution = "T.C. İçişleri Bakanlığı Afet ve Acil Durum Yönetimi Başkanlığı (AFAD), Deprem Dairesi Başkanlığı, https://deprem.afad.gov.tr"
+attribution_en = "Republic of Türkiye Ministry of Interior, Disaster and Emergency Management Authority (AFAD), Earthquake Department, https://deprem.afad.gov.tr"
+modified = false
+license_checked = "2026-12-23"
+files = "Uygulamayla gelmez; Veri → Gerçek depremler penceresi istek üzerine indirir (son 30 gün)"
+note = "Kullanıcı kararı 2026-12-23 (docs/veri.md); AFAD itiraz ederse kaldırılır."
+
+[[dataset]]
 id = "etopo-2022-60s"
 name = "ETOPO 2022 Global Relief Model, 60″ yüzey yüksekliği (EGM2008)"
+name_en = "ETOPO 2022 Global Relief Model, 60″ surface elevation (EGM2008)"
 url = "https://www.ncei.noaa.gov/products/etopo-global-relief-model"
 license = "CC0-1.0"
 attribution = "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. NOAA National Centers for Environmental Information. DOI: 10.25921/fd45-gt74."
@@ -404,10 +474,12 @@ files = "data/validation/kumamoto2016/*"
 
 [[dataset]]
 id = "usgs-scenarios"
-name = "Hazır senaryolar: USGS ComCat olay parametreleri ve ShakeMap kırılma modelleri (8 deprem)"
+name = "Hazır senaryolar: USGS ComCat olay parametreleri ve ShakeMap kırılma modelleri (12 deprem)"
+name_en = "Built-in scenarios: USGS ComCat event parameters and ShakeMap rupture models (12 earthquakes)"
 url = "https://earthquake.usgs.gov/earthquakes/search/"
 license = "Public Domain (USGS)"
 attribution = "U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog (ComCat) ve ShakeMap kırılma modelleri; her modelin yayımlanmış kaynağı data/scenarios/scenarios.json içinde."
+attribution_en = "U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog (ComCat) and ShakeMap rupture models; the published source of each model is in data/scenarios/scenarios.json."
 modified = true            # rupture models reduced to a single rectangular plane (scripts/gen_scenarios.py)
 license_checked = "2026-11-23"
 files = "data/scenarios/scenarios.json (scripts/gen_scenarios.py)"
@@ -415,9 +487,11 @@ files = "data/scenarios/scenarios.json (scripts/gen_scenarios.py)"
 [[dataset]]
 id = "glim-05deg"
 name = "GLiM küresel litoloji haritası, 0,5° ızgara (Hartmann & Moosdorf 2012; PANGAEA 788537)"
+name_en = "GLiM global lithological map, 0.5° grid (Hartmann & Moosdorf 2012; PANGAEA 788537)"
 url = "https://doi.pangaea.de/10.1594/PANGAEA.788537"
 license = "CC-BY-3.0"
 attribution = "Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Database v1.0 (gridded to 0.5° spatial resolution). PANGAEA, doi:10.1594/PANGAEA.788537. Makale: Geochemistry, Geophysics, Geosystems 13, Q12004, doi:10.1029/2012GC004370."
+attribution_en = "Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Database v1.0 (gridded to 0.5° spatial resolution). PANGAEA, doi:10.1594/PANGAEA.788537. Paper: Geochemistry, Geophysics, Geosystems 13, Q12004, doi:10.1029/2012GC004370."
 modified = true            # nearest neighbour on the 30″ grid, coastal gaps filled with the nearest class, class codes reordered
 license_checked = "2026-11-23"
 snapshot = "hartmann-moosdorf_2012.zip sha256 43b4ce3276b155d804db8ff9fb227d620b4c35015a4cf564eac4d06d2b69d88e"
@@ -426,9 +500,11 @@ files = "data/ground/lith.sras yerine (scripts/gen_glim05.py; dağıtılan paket
 [[dataset]]
 id = "openstreetmap-infra"
 name = "OpenStreetMap kritik tesisler (hastane, köprü, viyadük, baraj, trafo merkezi, doğalgaz hattı)"
+name_en = "OpenStreetMap critical facilities (hospitals, bridges, viaducts, dams, substations, gas pipelines)"
 url = "https://www.openstreetmap.org/copyright"
 license = "ODbL-1.0"
 attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kıta özütleri Geofabrik GmbH (download.geofabrik.de) ve OpenStreetMap France (download.openstreetmap.fr)."
+attribution_en = "© OpenStreetMap contributors. Data under the Open Database License (ODbL) 1.0; continental extracts: Geofabrik GmbH (download.geofabrik.de) and OpenStreetMap France (download.openstreetmap.fr)."
 modified = true            # tag filter, representative point, bridge filtering (< 20 m, twins), pipeline simplification; SEPARATE file (not merged with other data)
 license_checked = "2026-11-27"
 snapshot = "Geofabrik kıta özütleri (*-latest.osm.pbf), 26–27 Kasım 2026; SHA256 aşağıda ve data/raw/osm/manifest.txt (scripts/fetch_infra.py)"
@@ -446,9 +522,11 @@ files = "data/infra/infra.sinf"
 [[dataset]]
 id = "openstreetmap-roads"
 name = "OpenStreetMap yol ağı (motorway … tertiary, _link, unclassified; köprü / tünel bayrağı)"
+name_en = "OpenStreetMap road network (motorway … tertiary, _link, unclassified; bridge / tunnel flag)"
 url = "https://www.openstreetmap.org/copyright"
 license = "ODbL-1.0"
 attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kıta özütleri Geofabrik GmbH (download.geofabrik.de) ve OpenStreetMap France (download.openstreetmap.fr)."
+attribution_en = "© OpenStreetMap contributors. Data under the Open Database License (ODbL) 1.0; continental extracts: Geofabrik GmbH (download.geofabrik.de) and OpenStreetMap France (download.openstreetmap.fr)."
 modified = true            # class filter, split at junctions, ~30 m simplification, only class / bridge / tunnel / speed; SEPARATE file (not merged with other data)
 license_checked = "2026-11-29"
 snapshot = "OSM kıta özütleri, 29 Kasım 2026 indirmesi: antarctica, central-america, australia-oceania Geofabrik *-latest.osm.pbf (2026-11-29); africa, south-america, north-america, europe (2026-11-29), asia (2026-11-27), russia (2026-11-19) download.openstreetmap.fr/extracts/. Her özütün Last-Modified tarihi ve SHA256'sı data/raw/osm/roads-manifest.txt (scripts/fetch_roads.py). Dünya paketi: 65 796 592 kenar, 34,9 milyon km, 1 085 889 794 bayt"
@@ -457,9 +535,11 @@ files = "data/roads/roads.sroad"
 [[dataset]]
 id = "openstreetmap-tr-lines"
 name = "OpenStreetMap Türkiye ana yolları (otoyol, devlet yolu, ana yol; numaralarıyla) ve demiryolları (harita altlığı)"
+name_en = "OpenStreetMap main roads (motorways, state roads, main roads; with their numbers) and railways of Türkiye (base map)"
 url = "https://www.openstreetmap.org/copyright"
 license = "ODbL-1.0"
 attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; Türkiye özütü Geofabrik GmbH (download.geofabrik.de)."
+attribution_en = "© OpenStreetMap contributors. Data under the Open Database License (ODbL) 1.0; extract of Türkiye: Geofabrik GmbH (download.geofabrik.de)."
 modified = true            # road / railway filter, chaining, Douglas–Peucker (60 / 40 m), only kind, ref, int_ref, name; SEPARATE file (data/lines/, LISANS.txt)
 license_checked = "2026-11-30"
 snapshot = "Geofabrik europe/turkey-latest.osm.pbf, indirme 2026-11-29 (MD5 aeeec6dd83fe786dea95488f63f82091, SHA256 b4853f1fa034ec25cad3e1cc5acea21982ba6982230dd173abf538fca3cba9ca); 76 329 yol parçası → 13 953 çizgi (288 otoyol, 5 955 devlet yolu, 6 572 ana yol, 1 138 demiryolu)"
@@ -468,9 +548,11 @@ files = "data/lines/tr.slin"
 [[dataset]]
 id = "openstreetmap-land"
 name = "OpenStreetMap kara çokgenleri (yüksek çözünürlüklü kıyı; osmdata.openstreetmap.de land-polygons-split-4326)"
+name_en = "OpenStreetMap land polygons (high-resolution coast; osmdata.openstreetmap.de land-polygons-split-4326)"
 url = "https://osmdata.openstreetmap.de/data/land-polygons.html"
 license = "ODbL-1.0"
 attribution = "© OpenStreetMap contributors. Veri Open Database License (ODbL) 1.0 ile; kara çokgenleri FOSSGIS / osmdata.openstreetmap.de tarafından natural=coastline yollarından üretilmiştir."
+attribution_en = "© OpenStreetMap contributors. Data under the Open Database License (ODbL) 1.0; land polygons produced by FOSSGIS / osmdata.openstreetmap.de from natural=coastline ways."
 modified = true            # Web Mercator projection, Douglas–Peucker (~400 / 60 / 8 m), clipped to z6 / z8 / z10 tiles, u16 quantization; SEPARATE file (data/coast/, LISANS.txt)
 license_checked = "2026-12-13"
 snapshot = "land-polygons-split-4326.zip, Last-Modified 2026-12-13 01:49:15 GMT (veri tarihi 2026-12-12T21:00Z), 933 092 495 bayt, SHA256 64c867aac8999eac317bac087ab2f1cfc2d1cc683165975a0bbbe59771aa1519 (scripts/fetch_osm_land.py); 878 663 çokgen, 79,9 milyon köşe → 42,3 milyon köşe, 130 155 189 bayt"
@@ -479,6 +561,7 @@ files = "data/coast/osm_land.scoast"
 [[dataset]]
 id = "geoboundaries-tur-adm2"
 name = "Türkiye ilçe sınırları (geoBoundaries gbOpen TUR ADM2, kaynağı OpenStreetMap)"
+name_en = "District boundaries of Türkiye (geoBoundaries gbOpen TUR ADM2, from OpenStreetMap)"
 url = "https://www.geoboundaries.org/"
 license = "ODbL-1.0"
 attribution = "© OpenStreetMap contributors (ODbL 1.0). geoBoundaries: Runfola, D. et al. (2020) geoBoundaries: A global database of political administrative boundaries. PLoS ONE 15(4): e0231866."
@@ -490,9 +573,11 @@ files = "data/districts/districts_tr.sras, data/districts/districts_tr.sreg, dat
 [[dataset]]
 id = "eshm20-hazard"
 name = "ESHM20 Avrupa Sismik Tehlike Modeli: hazır tehlike haritaları (50 yılda %10 ve %2; PGA, SA 0,1–3 s; referans kaya)"
+name_en = "ESHM20 European Seismic Hazard Model: ready-made hazard maps (10% and 2% in 50 years; PGA, SA 0.1–3 s; reference rock)"
 url = "https://doi.org/10.12686/a15"
 license = "CC-BY-4.0"
 attribution = "Danciu L., Nandan S., Reyes C., Basili R., Weatherill G., Beauval C., Rovida A., Vilanova S., Sesetyan K., Bard P-Y., Cotton F., Wiemer S., Giardini D. (2021) The 2020 update of the European Seismic Hazard Model: Model Overview. EFEHR Technical Report 001, doi:10.12686/a15. Veri: EFEHR hazard API (efehr-services.ethz.ch), CC BY 4.0."
+attribution_en = "Danciu L., Nandan S., Reyes C., Basili R., Weatherill G., Beauval C., Rovida A., Vilanova S., Sesetyan K., Bard P-Y., Cotton F., Wiemer S., Giardini D. (2021) The 2020 update of the European Seismic Hazard Model: Model Overview. EFEHR Technical Report 001, doi:10.12686/a15. Data: EFEHR hazard API (efehr-services.ethz.ch), CC BY 4.0."
 modified = true            # 8 intensity measures × 2 probabilities selected, quantized to 1·10⁻⁴ g on the 0.1° grid; points of the separate sub-models (Canaries etc.) skipped
 license_checked = "2026-11-27"
 snapshot = "EFEHR API v1, model 81, 2026-11-27; ham yanıtlar data/raw/eshm20/ (scripts/fetch_eshm20.py)"

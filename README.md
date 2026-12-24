@@ -10,7 +10,7 @@ for education and public awareness.**
 
 [Türkçe README](README.tr.md)
 
-![2023 Kahramanmaraş Mw 7.8 (P and S waves, early warning, Shindo boxes appearing city by city), then the 2024 Noto tsunami coastline](docs/images/demo.gif)
+![2023 Kahramanmaraş Mw 7.8 (P and S waves, early warning, Shindo boxes appearing city by city), then the 2011 Tōhoku tsunami spreading across the Pacific](docs/images/demo.gif)
 
 Click anywhere on the map (or pick one of 12 real earthquakes), press
 **Start** and watch the earthquake unfold:
@@ -25,7 +25,7 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 5. For offshore events, coastlines light up with tsunami warning levels
    and arrival times.
 
-![2023 Kahramanmaraş Mw 7.8: Shindo boxes, province highlights, a landslide square and notifications](docs/images/kahramanmaras.png)
+![2023 Kahramanmaraş Mw 7.8: Shindo boxes, province highlights, landslide squares and notifications](docs/images/kahramanmaras.png)
 
 ![2011 Tōhoku Mw 9.1: the tsunami wave at sea, coastline with JMA categories and arrival notifications](docs/images/tohoku-tsunami.png)
 

@@ -66,6 +66,10 @@ impl SeismiraApp {
     /// Time that drives the blinking: the wall clock, or the time in the
     /// animation while recording.
     pub(super) fn wall_time(&self, ui: &egui::Ui) -> f64 {
+        #[cfg(feature = "screenshot")]
+        if let Some(t) = crate::devshot::video_time() {
+            return t;
+        }
         match &self.record.active {
             Some(a) => a.k as f64 / a.fps,
             None => ui.input(|i| i.time),

@@ -568,8 +568,9 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     bunun için ayar YAPILMADI. Sonuç denizdeki dalga yüksekliğidir, KIYI
     YÜKSEKLİĞİ DEĞİL: uyarı rengi ve yükseklikler eskisi gibi Riquelme / PTWC
     yolundan gelir, bu katman onları değiştirmez.
-  - Başlangıç: Okada düşey yer değiştirmesi (uygulamanın kırılması, fay çevresi
-    ± 200 km), bütün fay aynı anda (kılavuz 2.3). Yatay yer değiştirmenin
+  - Başlangıç: Okada düşey yer değiştirmesi (uygulamanın kırılması, fay çevresinde
+    kenardaki değer 5 mm'nin altına inene dek 200–1600 km), bütün fay aynı
+    anda (kılavuz 2.3). Yatay yer değiştirmenin
     katkısı ve su sütununun süzmesi (Kajiura) yok.
   - Pencere: simülasyon sonuna (son varış + 10 dk) dek dalganın ulaştığı alan
     (10′ fast marching), ±75° enlemle sınırlı. Çözünürlük 1′–8′: hücre

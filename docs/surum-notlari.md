@@ -3,6 +3,20 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## Sonraki sürüm (taslak)
+
+**Değişiklikler (v0.3.0'dan bu yana)**
+- Tsunami dalgaları: çok büyük depremlerde ilk dakikalarda görülen düz, kesik
+  kenar giderildi (dalga yükseklikleri neredeyse aynı).
+- Veri kaynakları sayfası ve raporun kaynak listesi Türkçe dışındaki dillerde
+  artık İngilizce. AFAD olay servisi listeye eklendi.
+
+**Changes since v0.3.0**
+- Tsunami waves: the straight, cut-off edge in the first minutes of very large
+  earthquakes is gone (wave heights are nearly unchanged).
+- The data sources page and the source list of the report are now in English
+  in all languages except Turkish. The AFAD event service was added.
+
 ## v0.3.0
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

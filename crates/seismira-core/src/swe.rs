@@ -312,12 +312,36 @@ const MAX_LAT: f64 = 75.0;
 /// Upper bound of the propagation speed over a long path (m/s): √(g h) at 6000
 /// m.
 const MAX_SPEED: f64 = 243.0;
-/// Margin of the vertical displacement around the fault (km).
-const SOURCE_MARGIN_KM: f64 = 200.0;
+/// Margin of the vertical displacement around the fault (km): doubled from the
+/// first value up to the second until the displacement at the edge is below
+/// [`EDGE_LEVEL_M`]. It decays slowly (∝ 1/r²), so 200 km was not enough for Mw
+/// 9: the cut edge travelled on as a false straight wave (2026-12-24).
+const SOURCE_MARGIN_KM: (f64, f64) = (200.0, 1600.0);
+/// Displacement (m) that may be cut off: half of what the map shows.
+const EDGE_LEVEL_M: f32 = 0.005;
 /// Limits of the recorded images.
 const MAX_FRAME_CELLS: usize = 700_000;
 const MAX_FRAMES: f64 = 240.0;
 const MIN_INTERVAL_S: f64 = 15.0;
+
+/// Vertical displacement with a margin wide enough for its size
+/// ([`SOURCE_MARGIN_KM`]); also the margin.
+fn wide_uplift(q: &Quake, rupture: &Rupture, cell: f64) -> (source::Uplift, f64) {
+    let mut margin = SOURCE_MARGIN_KM.0;
+    loop {
+        let up = source::uplift(q, rupture, cell, margin);
+        let (w, h) = (up.width, up.height);
+        let edge = (0..w)
+            .flat_map(|c| [c, (h - 1) * w + c])
+            .chain((0..h).flat_map(|r| [r * w, r * w + w - 1]))
+            .map(|i| up.uz[i].abs())
+            .fold(0.0, f32::max);
+        if edge < EDGE_LEVEL_M || margin >= SOURCE_MARGIN_KM.1 {
+            return (up, margin);
+        }
+        margin *= 2.0;
+    }
+}
 
 /// Plans the computation up to `t_end` (s). `work`: limit of cell updates, the
 /// resolution (1′–8′) follows from it. `read(col, row, w, h, merge)`: depth
@@ -369,7 +393,7 @@ pub fn plan(
     if depth.len() != coarse.width * coarse.height {
         return None;
     }
-    let up = source::uplift(q, &rupture, coarse.cell, SOURCE_MARGIN_KM);
+    let (up, margin) = wide_uplift(q, &rupture, coarse.cell);
     let thr = forecast::SOURCE_FRACTION * up.h_max;
     let mut seeds = Vec::new();
     for (i, v) in up.uz.iter().enumerate() {
@@ -439,7 +463,7 @@ pub fn plan(
         return None;
     }
     let domain = Domain::new(origin(c0, r0), m as f64 / PER_DEG, size, depth);
-    let up = source::uplift(q, &rupture, domain.cell, SOURCE_MARGIN_KM);
+    let up = source::uplift(q, &rupture, domain.cell, margin);
     let mut eta0 = vec![0.0f32; domain.depth.len()];
     let mut top_level = 0.0f32;
     for (i, &v) in up.uz.iter().enumerate() {
@@ -615,6 +639,32 @@ mod tests {
         let land =
             |_: i64, _: i64, w: u32, h: u32, k: u32| vec![f32::NAN; ((w / k) * (h / k)) as usize];
         assert!(plan(&q, 3600.0, 3e8, land, &no).is_none());
+    }
+
+    /// The displacement has no cut edge: a step at the border of the source
+    /// would travel as a false wave.
+    #[test]
+    fn source_margin_grows_with_the_magnitude() {
+        let mut q = Quake::new((143.0, 38.0));
+        q.depth_km = 25.0;
+        q.dip = 12.0;
+        q.rake = 90.0;
+        let run = |mw: f64| {
+            let mut q = q;
+            q.mw = mw;
+            wide_uplift(&q, &Rupture::from_quake(&q), 0.25)
+        };
+        assert_eq!(run(7.0).1, 200.0);
+        let (up, margin) = run(9.1);
+        assert!(margin > 200.0, "{margin}");
+        let (w, h) = (up.width, up.height);
+        for r in 0..h {
+            for c in 0..w {
+                if r == 0 || c == 0 || r == h - 1 || c == w - 1 {
+                    assert!(up.uz[r * w + c].abs() < 2.0 * EDGE_LEVEL_M);
+                }
+            }
+        }
     }
 
     #[test]

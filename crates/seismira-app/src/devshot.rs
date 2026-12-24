@@ -59,6 +59,13 @@ pub fn active() -> bool {
 static SAVED: AtomicU32 = AtomicU32::new(0);
 static REQUESTED: AtomicU32 = AtomicU32::new(u32::MAX);
 
+/// Time in the finished animation (12.5 images per second) while a sequence is
+/// recorded: the blinking follows it instead of the wall clock.
+pub fn video_time() -> Option<f64> {
+    std::env::var_os("SEISMIRA_RECORD")?;
+    Some(f64::from(SAVED.load(Ordering::Acquire)) / 12.5)
+}
+
 /// Sequence recording: the clock value for the next frame, if one is running.
 pub fn record(ctx: &egui::Context, ready: bool) -> Option<f64> {
     let v = std::env::var("SEISMIRA_RECORD").ok()?;

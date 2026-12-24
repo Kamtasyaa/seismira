@@ -10,7 +10,7 @@ temelli ve internetsiz bir deprem simülatörü.**
 
 [English README](README.md)
 
-![2023 Kahramanmaraş Mw 7,8 (P ve S dalgaları, erken uyarı, şehir şehir beliren Shindo kutuları), ardından 2024 Noto tsunami kıyıları](docs/images/demo.gif)
+![2023 Kahramanmaraş Mw 7,8 (P ve S dalgaları, erken uyarı, şehir şehir beliren Shindo kutuları), ardından 2011 Tōhoku tsunamisinin Pasifik'te yayılması](docs/images/demo.gif)
 
 Haritada istediğiniz yere tıklayın (ya da 12 gerçek depremden birini
 seçin), **Başlat**'a basın ve depremi canlı izleyin:
@@ -25,7 +25,7 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
 5. Denizdeki depremlerde kıyılar tsunami uyarı düzeyine göre renklenir,
    varış süreleri gösterilir.
 
-![2023 Kahramanmaraş Mw 7,8: Shindo kutuları, il vurgusu, heyelan karesi ve bildirimler](docs/images/kahramanmaras.png)
+![2023 Kahramanmaraş Mw 7,8: Shindo kutuları, il vurgusu, heyelan kareleri ve bildirimler](docs/images/kahramanmaras.png)
 
 ![2011 Tōhoku Mw 9,1: denizde yayılan tsunami dalgası, JMA kategorileriyle kıyı şeridi ve varış bildirimleri](docs/images/tohoku-tsunami.png)
 

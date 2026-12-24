@@ -269,8 +269,9 @@ Uygulama notları:
   "değiştirildi", "dağıtılan pakette yok" (distributed = false), atıf
   (seçilebilir), bağlantı. `validation_only = true` kayıtlar (yalnızca
   doğrulama verisi) gösterilmez. Giriş metninde kodun lisansı
-  (GPL-3.0-or-later). EKSİK: kayıt adları ve atıflar dosyada Türkçe /
-  özgün dilde; İngilizce arayüzde de öyle görünür (ileride `name_en`).
+  (GPL-3.0-or-later). Türkçe dışındaki dillerde ad, lisans
+  ve atıf İngilizcedir (`name_en`, `license_en`, `attribution_en`; aynıysa
+  yazılmaz; 2026-12-24). Raporun kaynak listesi de bunu kullanır.
   Geliştirme: `SEISMIRA_SOURCES=1` pencereyi açık başlatır.
 - Kalite ayarı: Düşük / Orta / Yüksek / Ultra (ızgara çözünürlüğü
   değişir; akıcılık hiçbir ayarda bozulmaz). UYGULANDI (Faz 10 adım 3,
@@ -968,3 +969,4 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   `SEISMIRA_RECORD=<klasör>,<başlangıç s>,<bitiş s>,<adım s>` kareleri
   kaydeder; ffmpeg ile birleştirilir (palet 256 renk, tsunami moru ve
   Shindo 7 rengi palete elle eklenir, yoksa maviye / kırmızıya kayar).
+  Yanıp sönme bu kayıtta da videodaki zamana göredir (12,5 kare/s).

@@ -911,6 +911,7 @@ pub mod source {
     use crate::quake::Quake;
     use crate::rupture::Rupture;
     use crate::source::Fault;
+    use rayon::prelude::*;
 
     /// Choice of the peak point: with uniform slip the uplift along the trench
     /// is almost constant, but if the top edge is shallow the narrow crest
@@ -1033,10 +1034,9 @@ pub mod source {
         let width = ((east - west) / cell).ceil() as usize;
         let height = ((north - south) / cell).ceil() as usize;
         let mut uz = vec![0f32; width * height];
-        let mut h_max = 0.0f64;
-        for r in 0..height {
+        uz.par_chunks_mut(width).enumerate().for_each(|(r, row)| {
             let lat = north - (r as f64 + 0.5) * cell;
-            for c in 0..width {
+            for (c, out) in row.iter_mut().enumerate() {
                 let lon = west + (c as f64 + 0.5) * cell;
                 let (p, _) = rupture.lonlat_to_local((lon, lat));
                 let v: f64 = segs
@@ -1057,10 +1057,10 @@ pub mod source {
                         )[2]
                     })
                     .sum();
-                uz[r * width + c] = v as f32;
-                h_max = h_max.max(v.abs());
+                *out = v as f32;
             }
-        }
+        });
+        let h_max = uz.iter().fold(0.0f64, |m, v| m.max(f64::from(v.abs())));
         let (mut at, mut best, mut sign) = (q.epicenter, f64::INFINITY, 1.0);
         for r in 0..height {
             let lat = north - (r as f64 + 0.5) * cell;
