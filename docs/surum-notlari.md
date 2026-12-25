@@ -3,6 +3,38 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.3.1-hotfix
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**v0.3.1 düzeltmesi**
+- Yollar: v0.3.1 kapanma olasılığını kısa yol parçalarında fazla hesaplıyordu;
+  kapalı ve hastaneden kopan yol sayıları şişiyordu. Düzeltildi (İzmit 1999'da
+  kopan yol 295 km'den 82 km'ye). Olasılık artık yolun uzunluğuyla orantılı.
+- Sıvılaşan zemindeki her yol artık kapalı sayılmıyor; kapanma olasılığı Hazus
+  oturma tablosundan geliyor.
+- Yol modeli ilk kez gerçek kapanmalarla karşılaştırıldı (Kumamoto 2026, Noto
+  2024). Toplamda hâlâ fazla tahmin ediyor ve hangi yolun kapanacağını iyi
+  bilemiyor; tek tek yollar için tahmin olarak okunmamalı. Ayrıntı:
+  docs/dogrulama.md.
+- Güvenlik: serde_json güncellendi. Bozuk bir JSON dosyası ya da yanıtı
+  uygulamayı çökertebiliyordu (RUSTSEC-2026-0650).
+
+**Fixes v0.3.1**
+- Roads: v0.3.1 overestimated the closure probability of short road pieces, so
+  the numbers of closed roads and roads cut off from hospitals were too high.
+  Fixed (İzmit 1999: cut-off roads from 295 km to 82 km). The probability is
+  now in proportion to the length of the road.
+- A road on liquefied ground is no longer always counted as closed; the
+  probability comes from the Hazus settlement table.
+- The road model was compared with real closures for the first time (Kumamoto
+  2026, Noto 2024). In total it still overestimates, and it is not good at
+  telling which road closes; do not read it as a forecast for single roads.
+  Details: docs/dogrulama.md.
+- Security: serde_json updated. A malformed JSON file or reply could crash the
+  application (RUSTSEC-2026-0650).
+
 ## v0.3.1
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
