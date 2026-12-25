@@ -3,7 +3,10 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
-## Sonraki sürüm (taslak)
+## v0.3.1
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
 
 **Değişiklikler (v0.3.0'dan bu yana)**
 - Tsunami dalgaları: çok büyük depremlerde ilk dakikalarda görülen düz, kesik
@@ -12,7 +15,7 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
   artık İngilizce. AFAD olay servisi listeye eklendi.
 - Yollar: 500 m'den kısa yol parçalarında sıvılaşma ve heyelan hesaba
   katılmıyordu; düzeltildi. Kapalı yol ve hastaneden kopan yol sayıları artar
-  (İzmit 1999'da kopan yol 197 km'den 512 km'ye).
+  (İzmit 1999'da kopan yol 108 km'den 295 km'ye).
 - Bazı kıyı şehirlerinde (ör. Derince) boş kalan hasar tahmini gösterilir.
 - Yol ağı indirmesi: bağlantı takılır ya da koparsa kendiliğinden yeniden
   bağlanıp kaldığı yerden sürer; "İptal" takılı bağlantıda da çalışır.
@@ -29,7 +32,7 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
   in all languages except Turkish. The AFAD event service was added.
 - Roads: liquefaction and landslides were ignored on road pieces shorter than
   500 m; fixed. The numbers of closed roads and roads cut off from hospitals
-  go up (İzmit 1999: cut-off roads from 197 km to 512 km).
+  go up (İzmit 1999: cut-off roads from 108 km to 295 km).
 - The damage estimate that was missing for some coastal cities (e.g. Derince)
   is shown.
 - Road network download: a stalled or dropped connection is reopened and

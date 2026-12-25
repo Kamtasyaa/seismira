@@ -1420,6 +1420,15 @@ verisi, dağıtılmayan yerel zemin katmanları (vektör GLiM, Fan WTD):
 | Kumamoto 2016 | 96 → 444 | 45 → 205 | 25 → 77 |
 | Noto 2024 | 116 → 346 | 152 → 468 | 332 → 360 |
 
+Dağıtılan veri paketiyle (data-v0.3.0: GLiM 0,5°, sıvılaşma kıyı modeli;
+kullanıcının gördüğü sayılar):
+
+| Senaryo | Kapalı kenar (P ≥ %50) | Süresi ≥ 10 dk uzayan (km) | Hastaneden kopan (km) |
+|---|---|---|---|
+| Kahramanmaraş 2023 | 315 → 341 | 2 124 → 2 557 | 454 → 476 |
+| İzmit 1999 | 210 → 317 | 131 → 172 | 108 → 295 |
+| Kumamoto 2016 | 95 → 314 | 45 → 205 | 26 → 57 |
+
 Zemin payı üst tahmindir (docs/bilim.md 7.11): düzeltme bu üst tahmini kısa
 kenarlara da uygular. Gözlenen kapanmalarla sayısal karşılaştırma hâlâ
 YAPILMADI. Hesap süresi değişmedi (Kahramanmaraş ~1,5 s, Noto ~16 s: Tokyo
