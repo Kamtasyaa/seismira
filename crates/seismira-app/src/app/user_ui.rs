@@ -32,10 +32,12 @@ pub(super) struct UserState {
     pub inventory: Option<Arc<Inventory>>,
     pub inventory_results: Option<compute::InventoryResults>,
     loading: Option<Receiver<(PathBuf, Result<Loaded, LoadError>)>>,
+    /// Files waiting for the one being loaded (several dropped at once).
+    queue: std::collections::VecDeque<PathBuf>,
     /// Result of the open file dialog.
     picking: Option<Receiver<Option<PathBuf>>>,
-    /// Last loading result: (did it succeed, text).
-    msg: Option<(bool, String)>,
+    /// Results of the last loading, one per file: (did it succeed, text).
+    msgs: Vec<(bool, String)>,
     exporting: Option<Receiver<Result<PathBuf, String>>>,
     export_msg: Option<(bool, String, Option<PathBuf>)>,
     /// Last fine shaking grid (for export).
@@ -64,6 +66,9 @@ impl SeismiraApp {
                 Ok((path, res)) => {
                     self.user.loading = None;
                     self.user_loaded(ctx, &path, res);
+                    if let Some(next) = self.user.queue.pop_front() {
+                        self.user_spawn_load(ctx, next);
+                    }
                 }
                 Err(TryRecvError::Empty) => {
                     ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -106,10 +111,17 @@ impl SeismiraApp {
         }
     }
 
+    /// Loads a file; if another one is being loaded, it waits its turn.
     fn user_start_load(&mut self, ctx: &egui::Context, path: PathBuf) {
         if self.user.loading.is_some() {
+            self.user.queue.push_back(path);
             return;
         }
+        self.user.msgs.clear();
+        self.user_spawn_load(ctx, path);
+    }
+
+    fn user_spawn_load(&mut self, ctx: &egui::Context, path: PathBuf) {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let p = path.clone();
@@ -121,7 +133,6 @@ impl SeismiraApp {
                 ctx.request_repaint();
             });
         self.user.loading = Some(rx);
-        self.user.msg = None;
         log::info!("kullanıcı verisi yükleniyor: {}", path.display());
     }
 
@@ -145,7 +156,7 @@ impl SeismiraApp {
                 if !e.detail.is_empty() {
                     let _ = write!(text, " ({})", e.detail);
                 }
-                self.user.msg = Some((false, text));
+                self.user.msgs.push((false, text));
             }
             Ok(Loaded::Fault(pts)) => {
                 // The same path as finishing a drawing: it becomes a trace,
@@ -154,7 +165,7 @@ impl SeismiraApp {
                 self.draft.drawing = Some(pts.clone());
                 self.draft.finish_drawing();
                 self.map.center_on(self.draft.quake.epicenter);
-                self.user.msg = Some((
+                self.user.msgs.push((
                     true,
                     lang.t_args(
                         "user-ok-fault",
@@ -173,7 +184,7 @@ impl SeismiraApp {
                     ],
                 );
                 self.user.vs30 = Some(Arc::new(v));
-                self.user.msg = Some((true, text));
+                self.user.msgs.push((true, text));
                 self.user_recompute(ctx);
             }
             Ok(Loaded::Inventory(inv)) => {
@@ -188,7 +199,7 @@ impl SeismiraApp {
                 );
                 self.user.inventory = Some(Arc::new(inv));
                 self.user.inventory_results = None;
-                self.user.msg = Some((true, text));
+                self.user.msgs.push((true, text));
                 self.user_recompute(ctx);
             }
         }
@@ -247,10 +258,7 @@ impl SeismiraApp {
                         || enter)
                         && !self.user.path.trim().is_empty()
                     {
-                        // A pasted path may be quoted or a file:// address.
-                        let p = self.user.path.trim().trim_matches(['"', '\'']);
-                        let p = p.strip_prefix("file://").unwrap_or(p);
-                        load_path = Some(PathBuf::from(p));
+                        load_path = Some(crate::userdata::pasted_path(&self.user.path));
                     }
                 });
                 ui.label(RichText::new(t("user-drop")).small().weak());
@@ -260,7 +268,7 @@ impl SeismiraApp {
                         ui.label(t("user-loading"));
                     });
                 }
-                if let Some((ok, text)) = &self.user.msg {
+                for (ok, text) in &self.user.msgs {
                     let color = if *ok {
                         ui.visuals().text_color()
                     } else {
@@ -278,10 +286,8 @@ impl SeismiraApp {
                             &[
                                 ("file", v.name.clone()),
                                 ("valid", lang.num(v.valid as f64, 0)),
-                                ("w", lang.num(w, 2)),
-                                ("s", lang.num(s, 2)),
-                                ("e", lang.num(e, 2)),
-                                ("n", lang.num(n, 2)),
+                                ("sw", lang.lonlat(w, s)),
+                                ("ne", lang.lonlat(e, n)),
                             ],
                         ));
                         if ui.button(t("user-remove")).clicked() {

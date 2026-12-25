@@ -159,8 +159,7 @@ impl SeismiraApp {
                     RichText::new(lang.t_args(
                         "spectrum-site",
                         &[
-                            ("lat", lang.num(lat, 3)),
-                            ("lon", lang.num(lon, 3)),
+                            ("at", lang.lonlat_digits(lon, lat, 3)),
                             ("rrup", lang.num(sp.dist.rrup, 0)),
                             ("vs30", lang.num(*vs30_raw, 0)),
                             ("src", lang.t(src)),

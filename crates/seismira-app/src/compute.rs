@@ -161,6 +161,15 @@ pub struct Regions {
 }
 
 impl Regions {
+    /// Region of a city; for a coastal city whose point falls in the sea in the
+    /// raster, the nearest region of its country.
+    pub fn of_city(&self, c: &City) -> Option<seismira_core::region::RegionId> {
+        let near = seismira_core::region::CITY_REGION_KM;
+        self.map.id_near(c.lon, c.lat, near, |id| {
+            self.info(id).is_some_and(|i| i.country == c.country)
+        })
+    }
+
     /// `data/regions/admin1.sras` + `.sreg` (small: ~3.5 MB, loaded into
     /// memory) and the districts if present (`data/districts/districts_tr.*`,
     /// ~1 MB; ODbL, separate folder).
@@ -687,8 +696,8 @@ pub struct Datasets {
     pub regions: Option<Arc<Regions>>,
     pub slab: Option<Arc<Slab2>>,
     pub exposure: Option<Arc<Exposure>>,
-    /// GEM package (optional): combined vulnerability curves per region. GEM
-    /// vulnerability curves ([`GemSlot`]).
+    /// GEM package (optional): combined vulnerability curves per region
+    /// ([`GemSlot`]).
     pub vuln: GemSlot,
     /// Critical facilities (`None` if absent).
     pub infra: Option<Arc<InfraMap>>,
@@ -1309,7 +1318,7 @@ fn shake_grid(
                 .zip(sites)
                 .map(|(c, r)| {
                     r.motion?;
-                    let id = reg.map.id_at(c.lon, c.lat).ok().filter(|&id| id != 0)?;
+                    let id = reg.of_city(c)?;
                     seismira_core::damage::city_fractions(
                         scenario,
                         exp,
@@ -1369,11 +1378,7 @@ fn shake_grid(
     }
 }
 
-/// Inventory points: intensity and (in a region with an ESRM20 building mix)
-/// expected number of buildings with extensive damage = building count × the
-/// extensive + complete fraction of the regional mix
-/// ([`seismira_core::damage::city_fractions`], same method as for cities).
-/// Ground: user Vs30 → USGS map → reference. Road closure and hospital access:
+/// Road closure and hospital access:
 /// roads inside the model's distance limit box + access margin, hospitals in
 /// the same box (critical facility file), cities within the model.
 fn road_results(
@@ -1485,6 +1490,11 @@ fn road_results(
     })
 }
 
+/// Inventory points: intensity and (in a region with an ESRM20 building mix)
+/// expected number of buildings with extensive damage = building count × the
+/// extensive + complete fraction of the regional mix
+/// ([`seismira_core::damage::city_fractions`], same method as for cities).
+/// Ground: user Vs30 → USGS map → reference.
 fn inventory_rows(
     scenario: &Scenario,
     inv: &crate::userdata::Inventory,
@@ -1512,7 +1522,8 @@ fn inventory_rows(
             let heavy = (|| {
                 r.motion?;
                 let (reg, exp) = (regions?, exposure?);
-                let id = reg.map.id_at(p.lon, p.lat).ok().filter(|&id| id != 0)?;
+                let near = seismira_core::region::CITY_REGION_KM;
+                let id = reg.map.id_near(p.lon, p.lat, near, |_| true)?;
                 let f = seismira_core::damage::city_fractions(
                     scenario,
                     exp,
@@ -1569,10 +1580,10 @@ fn region_results(
     for (i, r) in sites.iter().enumerate() {
         let Some(m) = r.motion else { continue };
         let c = &cities[i];
-        let Ok(id) = regions.map.id_at(c.lon, c.lat) else {
+        let Some(id) = regions.of_city(c) else {
             continue;
         };
-        if id != 0 && best.get(&id).is_none_or(|&(_, j)| m.jma > j) {
+        if best.get(&id).is_none_or(|&(_, j)| m.jma > j) {
             best.insert(id, (i, m.jma));
         }
     }

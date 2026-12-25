@@ -1364,7 +1364,7 @@ pub mod forecast {
     ) -> Option<Forecast> {
         let fault = Rupture::from_quake(q);
         let up = source::uplift(q, &fault, depth.cell.max(1.0 / 60.0), 50.0);
-        // Source cells: |uz| ≥ 10% H and at sea.
+        // Source cells: |uz| ≥ SOURCE_FRACTION · H with the sign of H, at sea.
         let mut seeds = Vec::new();
         let thr = SOURCE_FRACTION * up.h_max;
         let sign = up.sign;

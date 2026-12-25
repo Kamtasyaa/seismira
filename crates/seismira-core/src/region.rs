@@ -146,6 +146,11 @@ pub fn nearest_land_km<B: AsRef<[u8]>>(
     None
 }
 
+/// How far from the coast (km) a city or a building point that falls in the sea
+/// in the region raster is still given the nearest region (CHOICE: the Natural
+/// Earth 1:10m coastline and the city coordinates may differ by a few km).
+pub const CITY_REGION_KM: f64 = 5.0;
+
 /// Reader of the identity raster.
 pub struct RegionMap<B> {
     raster: Raster<B>,
@@ -174,6 +179,39 @@ impl<B: AsRef<[u8]>> RegionMap<B> {
         let lo = self.raster.code_at(self.lo, lon, lat)?.unwrap_or(0);
         let hi = self.raster.code_at(self.hi, lon, lat)?.unwrap_or(0);
         Ok((u16::from(lo) | (u16::from(hi) << 8)) & ID_MASK)
+    }
+
+    /// Region at a point; if the point has none (at sea in the raster), the
+    /// nearest cell within `max_km` whose region satisfies `accept`.
+    pub fn id_near(
+        &self,
+        lon: f64,
+        lat: f64,
+        max_km: f64,
+        accept: impl Fn(RegionId) -> bool,
+    ) -> Option<RegionId> {
+        let id = self.id_at(lon, lat).ok()?;
+        if id != 0 {
+            return Some(id);
+        }
+        let cell = self.raster.grid.cell;
+        let ry = (crate::geo::km_to_deg(max_km) / cell).ceil() as i32;
+        let rx = (f64::from(ry) / lat.to_radians().cos().max(0.05)).ceil() as i32;
+        let mut best: Option<(f64, RegionId)> = None;
+        for dy in -ry..=ry {
+            for dx in -rx..=rx {
+                let p = (lon + f64::from(dx) * cell, lat + f64::from(dy) * cell);
+                let d = crate::geo::distance_km((lon, lat), p);
+                if d > max_km || best.is_some_and(|(b, _)| d >= b) {
+                    continue;
+                }
+                let id = self.id_at(p.0, p.1).unwrap_or(0);
+                if id != 0 && accept(id) {
+                    best = Some((d, id));
+                }
+            }
+        }
+        best.map(|(_, id)| id)
     }
 
     /// Rectangular window (see [`Raster::window`]); 0 outside. Raw value: `&
@@ -623,6 +661,41 @@ fn bad(msg: &str) -> io::Error {
 mod tests {
     use super::*;
     use crate::grid::{Base, GridSpec};
+
+    /// Actual data: coastal cities whose point falls in the sea in the raster
+    /// get the region next to them; the country condition and the distance
+    /// limit hold.
+    #[test]
+    fn coastal_city_gets_its_region() {
+        let base = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/regions/admin1");
+        let map = RegionMap::open(std::fs::read(format!("{base}.sras")).unwrap()).unwrap();
+        let infos = read_infos(&mut std::fs::read(format!("{base}.sreg")).unwrap().as_slice());
+        let infos = infos.unwrap();
+        let info = |id: RegionId| &infos[usize::from(id) - 1];
+        let cities = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/cities/cities15000.scty"
+        );
+        let cities = crate::cities::read(&mut std::fs::read(cities).unwrap().as_slice()).unwrap();
+        let near = |c: &crate::cities::City, km: f64| {
+            map.id_near(c.lon, c.lat, km, |id| info(id).country == c.country)
+        };
+        let c = cities.iter().find(|c| c.name == "Derince").unwrap();
+        assert_eq!(map.id_at(c.lon, c.lat).unwrap(), 0);
+        assert_eq!(info(near(c, CITY_REGION_KM).unwrap()).iso, "TR-41");
+        assert_eq!(near(c, 0.1), None);
+        assert_eq!(map.id_near(c.lon, c.lat, 5.0, |_| false), None);
+        // How many cities have no region: before (at the point) and after. In
+        // tile order (2°), so that the tile cache is useful.
+        let mut sorted: Vec<_> = cities.iter().collect();
+        sorted.sort_by_key(|c| ((c.lat / 2.0).floor() as i32, (c.lon / 2.0).floor() as i32));
+        sorted.retain(|c| map.id_at(c.lon, c.lat).unwrap() == 0);
+        let before = sorted.len();
+        sorted.retain(|c| near(c, CITY_REGION_KM).is_none());
+        let after = sorted.len();
+        println!("bölgesiz şehir: {before} → {after} / {}", cities.len());
+        assert!(after * 5 < before, "{before} → {after}");
+    }
 
     #[test]
     fn info_file_round_trip() {

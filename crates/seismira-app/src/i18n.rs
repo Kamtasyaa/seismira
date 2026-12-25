@@ -145,12 +145,17 @@ impl Lang {
 
     /// Latitude/longitude: "41,01° K, 28,97° D" in Turkish.
     pub fn lonlat(self, lon: f64, lat: f64) -> String {
+        self.lonlat_digits(lon, lat, 2)
+    }
+
+    /// [`Self::lonlat`] with the given number of decimals.
+    pub fn lonlat_digits(self, lon: f64, lat: f64, digits: usize) -> String {
         let ns = self.t(if lat >= 0.0 { "hemi-n" } else { "hemi-s" });
         let ew = self.t(if lon >= 0.0 { "hemi-e" } else { "hemi-w" });
         format!(
             "{}° {ns}, {}° {ew}",
-            self.num(lat.abs(), 2),
-            self.num(lon.abs(), 2)
+            self.num(lat.abs(), digits),
+            self.num(lon.abs(), digits)
         )
     }
 }
@@ -245,6 +250,10 @@ mod tests {
         assert_eq!(Lang::Tr.lonlat(28.974, 41.012), "41,01° K, 28,97° D");
         assert_eq!(Lang::En.lonlat(-70.6, -33.45), "33.45° S, 70.60° W");
         assert_eq!(Lang::De.lonlat(28.974, 41.012), "41,01° N, 28,97° O");
+        assert_eq!(
+            Lang::Tr.lonlat_digits(-72.733, -35.846, 3),
+            "35,846° G, 72,733° B"
+        );
         assert_eq!(Lang::Es.lonlat(-70.6, -33.45), "33,45° S, 70,60° O");
         assert_eq!(Lang::Ja.lonlat(139.7, 35.68), "35.68° N, 139.70° E");
     }

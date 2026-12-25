@@ -43,18 +43,6 @@ const STORAGE_REDUCE_MOTION: &str = "reduce_motion";
 const STORAGE_FAULT_TRACE: &str = "fault_trace";
 const STORAGE_GROUND_FAILURE: &str = "ground_failure";
 const STORAGE_LANDSLIDE: &str = "landslide";
-/// Width of the tsunami coast band by category (so that colour is not the only
-/// carrier of information; Phase 10 step 6), and of its dark edge (points).
-fn tsunami_width(c: crate::tsunami::Category) -> f32 {
-    use crate::tsunami::Category;
-    match c {
-        Category::Advisory => 3.0,
-        Category::Warning => 4.5,
-        Category::Major => 6.0,
-    }
-}
-const TSUNAMI_OUTER: f32 = 9.0;
-
 const STORAGE_TSUNAMI: &str = "tsunami";
 const STORAGE_WAVES: &str = "tsunami_waves";
 const STORAGE_LINES: &str = "base_lines";
@@ -63,14 +51,23 @@ const STORAGE_SCALE: &str = "intensity_scale";
 const STORAGE_TOUR_DONE: &str = "tour_done";
 const STORAGE_FOLLOW_THEME: &str = "follow_system_theme";
 
+/// Width of the tsunami coast band by category (points; so that colour is not
+/// the only carrier of information, Phase 10 step 6).
+fn tsunami_width(c: crate::tsunami::Category) -> f32 {
+    use crate::tsunami::Category;
+    match c {
+        Category::Advisory => 3.0,
+        Category::Warning => 4.5,
+        Category::Major => 6.0,
+    }
+}
+/// Width of the dark edge of the band (points).
+const TSUNAMI_OUTER: f32 = 9.0;
+
 /// Blink frequency of the region borders (Hz). Sections 3 / 9: ≤ ~1 Hz, soft.
 const BLINK_HZ: f64 = 1.0;
 
-/// Appearance of the regions in this frame (Section 9; since the user request
-/// of 2026-11-15 the province AREA blinks with low contrast while the border is
-/// high-contrast and steady). `t` is simulation time, `wall` the wall clock
-/// (blinking does not depend on the simulation speed). Second return value: is
-/// any region blinking (continuous redraw needed). Shortest time a region
+/// Shortest time a region
 /// visual stays on screen (wall seconds). Section 9: if a state lasts very
 /// briefly during fast playback, its visual stays on screen for at least ~1 s
 /// (presentation only; the simulation state does not change).
@@ -115,6 +112,11 @@ fn advance_shown(shown: Shown, actual: u8, passes_warning: bool, wall: f64, hold
     }
 }
 
+/// Appearance of the regions in this frame (Section 9; since the user request
+/// of 2026-11-15 the province AREA blinks with low contrast while the border is
+/// high-contrast and steady). `t` is simulation time, `wall` the wall clock
+/// (blinking does not depend on the simulation speed). Second return value: is
+/// any region blinking (continuous redraw needed).
 fn region_styles(
     results: &[compute::RegionResult],
     alert: Option<&Alert>,
@@ -694,8 +696,7 @@ impl SeismiraApp {
             .map(Arc::new)
             .inspect_err(|e| log::warn!("Slab2 yok, dalma-batmada küresel model: {e}"))
             .ok();
-        // 17 KB: reading it on the interface thread is fine. Critical
-        // facilities (~30 MB, memory-mapped; only the index is read).
+        // Critical facilities (~30 MB, memory-mapped; only the index is read).
         let infra_data = compute::load_infra(&paths::data_dir().join("infra").join("infra.sinf"))
             .inspect_err(|e| log::info!("kritik tesis verisi yok: {e}"))
             .ok();
@@ -1705,6 +1706,12 @@ impl SeismiraApp {
             .chain(self.alert.iter().map(|a| a.t))
             .chain(self.region_events.iter().map(|e| e.t))
             .chain(self.city_events.iter().map(|e| e.t))
+            .chain(
+                compute::GroundKind::ALL
+                    .into_iter()
+                    .filter(|&k| self.ground_shown(k))
+                    .flat_map(|k| self.ground_failure[k as usize].1.iter().map(|b| b.t)),
+            )
             .chain(
                 self.tsunami
                     .iter()

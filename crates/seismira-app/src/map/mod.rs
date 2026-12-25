@@ -835,10 +835,9 @@ impl MapWidget {
 }
 
 impl MapWidget {
-    /// Centres the map on a point (the scale does not change). + / − buttons at
-    /// the right edge of the map (for systems without touchpad pinching) and +
-    /// / − on the keyboard (when no text box has focus). Called after the
-    /// layers on top of the map.
+    /// Zoom buttons (+, −) at the right edge of the map (for systems without
+    /// touchpad pinching) and the same keys on the keyboard (when no text box
+    /// has focus). Called after the layers on top of the map.
     pub fn zoom_buttons(&mut self, ui: &mut egui::Ui, rect: Rect, labels: (&str, &str)) {
         let size = egui::vec2(30.0, 30.0);
         let x = rect.right() - size.x - 10.0;
@@ -905,6 +904,7 @@ impl MapWidget {
         }
     }
 
+    /// Centres the map on a point (the scale does not change).
     pub fn center_on(&mut self, lonlat: (f64, f64)) {
         let (x, y) = mercator::to_unit(lonlat.0, lonlat.1);
         let scale = self.flight.map_or(self.view, |f| f.to).scale;

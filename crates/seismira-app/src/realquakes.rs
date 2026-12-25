@@ -117,6 +117,10 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
+/// Largest reply accepted. The default limit of ureq is 10 MB; the station list
+/// of a densely recorded earthquake may be larger.
+const MAX_REPLY: u64 = 100 << 20;
+
 /// The catalogue search is slow: separate, long timeout.
 fn get_bytes_slow(url: &str) -> Result<Vec<u8>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -129,6 +133,8 @@ fn get_bytes_slow(url: &str) -> Result<Vec<u8>, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
+        .with_config()
+        .limit(MAX_REPLY)
         .read_to_vec()
         .map_err(|e| e.to_string())
 }
@@ -140,6 +146,9 @@ fn get(url: &str) -> Result<String, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
+        .with_config()
+        .limit(MAX_REPLY)
+        .lossy_utf8(true)
         .read_to_string()
         .map_err(|e| e.to_string())
 }
@@ -152,6 +161,8 @@ fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
         .call()
         .map_err(|e| e.to_string())?
         .body_mut()
+        .with_config()
+        .limit(MAX_REPLY)
         .read_to_vec()
         .map_err(|e| e.to_string())
 }
@@ -159,7 +170,7 @@ fn get_bytes(url: &str) -> Result<Vec<u8>, String> {
 /// windows-1254 (Turkish) → UTF-8. The typographic characters in 0x80–0x9F do
 /// not occur on this page; the six Turkish letters that differ from Latin-1 are
 /// converted.
-fn decode_1254(b: &[u8]) -> String {
+pub(crate) fn decode_1254(b: &[u8]) -> String {
     b.iter()
         .map(|&c| match c {
             0xD0 => 'Ğ',
@@ -347,26 +358,28 @@ pub fn fetch(
             let hit = (!refresh)
                 .then(|| dir.as_deref().and_then(|d| cache_lookup(d, min_mag, years)))
                 .flatten();
-            let text = match hit {
-                Some((path, at)) => match std::fs::read_to_string(&path) {
-                    Ok(t) => {
-                        cached_at = Some(at);
-                        t
-                    }
-                    Err(e) => {
-                        log::warn!("katalog önbelleği okunamadı ({}): {e}", path.display());
-                        fetch_catalog_text(min_mag, years)?
-                    }
-                },
+            // A cached reply without any row (e.g. an error page) is not used.
+            let cached = hit.and_then(|(path, at)| match std::fs::read_to_string(&path) {
+                Ok(t) => Some((parse_kandilli_catalog(&t), at)).filter(|(l, _)| !l.is_empty()),
+                Err(e) => {
+                    log::warn!("katalog önbelleği okunamadı ({}): {e}", path.display());
+                    None
+                }
+            });
+            let mut l = match cached {
+                Some((l, at)) => {
+                    cached_at = Some(at);
+                    l
+                }
                 None => {
                     let t = fetch_catalog_text(min_mag, years)?;
-                    if let Some(d) = &dir {
+                    let l = parse_kandilli_catalog(&t);
+                    if let Some(d) = dir.as_deref().filter(|_| !l.is_empty()) {
                         cache_store(d, min_mag, years, &t);
                     }
-                    t
+                    l
                 }
             };
-            let mut l = parse_kandilli_catalog(&text);
             // The narrower query is filtered out of the wide one in the cache.
             l.retain(|q| (years.0..=years.1).contains(&year_of(q.time_ms)));
             l
@@ -882,12 +895,12 @@ fn principal_axis(xy: &[(f64, f64)]) -> f64 {
     (90.0 - theta.to_degrees()).rem_euclid(180.0)
 }
 
-/// gen_scenarios.py `chain_trace`: joins the top edges of the quads end to end
-/// along the axis; `None` if the conditions are not met. Chaining item: start
-/// and end on the axis, the points (longitude, latitude) and their local km
+/// Chaining item: start and end on the axis, the points (longitude, latitude) and their local km
 /// counterparts.
 type ChainItem = (f64, f64, Vec<(f64, f64)>, Vec<(f64, f64)>);
 
+/// gen_scenarios.py `chain_trace`: joins the top edges of the quads end to end
+/// along the axis; `None` if the conditions are not met.
 fn chain_trace(
     keep: &[&Quad],
     local: &impl Fn((f64, f64)) -> (f64, f64),
@@ -1179,8 +1192,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Actual rows from the Kandilli page (2026-11-30; windows-1254). Actual
-    /// rows from the Kandilli catalogue reply (2026-12-03; 1999-08-17 query,
+    /// Actual rows from the Kandilli catalogue reply (2026-12-03; 1999-08-17 query,
     /// tabs and `<br>` preserved). Times in UTC.
     #[test]
     fn kandilli_catalog_rows() {

@@ -311,14 +311,8 @@ fn bad(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, format!("sexp: {msg}"))
 }
 
-/// Standard normal distribution function Φ(x) = ½·erfc(−x/√2). erfc: Numerical
-/// Recipes in C, 2nd edition (Press et al. 1992), Section 6.2, `erfcc`
-/// (Chebyshev approximation): erfc(z) ≈ t·exp(−z² − 1.26551223 +
-/// t·(1.00002368 + …)), t = 1/(1 + z/2); according to the book the relative error is <
-/// 1.2·10⁻⁷ for every z. The coefficients are checked in the test
-/// `normal_distribution` against the values of Abramowitz & Stegun (1964) Table
-/// 26.1. More than sufficient for damage probabilities. Threshold (standard
-/// deviations) at which the truncated integral is skipped; error ≤ 1 − Φ(4.5).
+/// Threshold (standard deviations) at which the truncated integral is skipped;
+/// error ≤ 1 − Φ(4.5).
 const ZA_CUT: f64 = 4.5;
 
 /// ∫_{za}^{∞} n(z) · Φ(c + r·z) dz (n: standard normal density): the truncated
@@ -396,6 +390,13 @@ fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
     out
 }
 
+/// Standard normal distribution function Φ(x) = ½·erfc(−x/√2). erfc: Numerical
+/// Recipes in C, 2nd edition (Press et al. 1992), Section 6.2, `erfcc`
+/// (Chebyshev approximation): erfc(z) ≈ t·exp(−z² − 1.26551223 +
+/// t·(1.00002368 + …)), t = 1/(1 + z/2); according to the book the relative error is <
+/// 1.2·10⁻⁷ for every z. The coefficients are checked in the test
+/// `normal_distribution` against the values of Abramowitz & Stegun (1964) Table
+/// 26.1. More than sufficient for damage probabilities.
 pub fn normal_cdf(x: f64) -> f64 {
     0.5 * erfc(-x / std::f64::consts::SQRT_2)
 }

@@ -1286,14 +1286,8 @@ mod tests {
         Point { x, y }
     }
 
-    /// Section 14 regression: 1999 İzmit (Mw 7.6), USGS ShakeMap stations (in
-    /// the repository: data/validation/izmit1999). Recorded result
-    /// (docs/dogrulama.md, 2026-11-14): A mean ΔI −0.24, 87%; B −0.39, 84% (31
-    /// stations). If the ground motion, the intensity conversion or the source
-    /// geometry changes, this test fails: if the change is deliberate, the new
-    /// numbers are written to the document and the expected values here are
-    /// updated. 2017 Puebla (Mw 7.1, intraslab): Parker et al. (2020) + Slab2
-    /// region (Central America north). Rows A and B in docs/dogrulama.md.
+    /// 2017 Puebla (Mw 7.1, intraslab): Parker et al. (2020) + Slab2 region
+    /// (Central America north). Rows A and B in docs/dogrulama.md.
     #[test]
     fn puebla_2017_validation_at_recorded_values() {
         use seismira_core::quake::{FaultType, Quake, Setting};
@@ -1330,6 +1324,13 @@ mod tests {
         );
     }
 
+    /// Section 14 regression: 1999 İzmit (Mw 7.6), USGS ShakeMap stations (in
+    /// the repository: data/validation/izmit1999). Recorded result
+    /// (docs/dogrulama.md, 2026-11-14): A mean ΔI −0.24, 87%; B −0.39, 84% (31
+    /// stations). If the ground motion, the intensity conversion or the source
+    /// geometry changes, this test fails: if the change is deliberate, the new
+    /// numbers are written to the document and the expected values here are
+    /// updated.
     #[test]
     fn izmit_1999_validation_at_recorded_values() {
         use seismira_core::quake::{FaultType, Quake};

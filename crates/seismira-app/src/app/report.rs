@@ -144,8 +144,7 @@ impl SeismiraApp {
             lang.t_args(
                 "report-q-epi",
                 &[
-                    ("lat", lang.num(q.epicenter.1, 3)),
-                    ("lon", lang.num(q.epicenter.0, 3)),
+                    ("at", lang.lonlat_digits(q.epicenter.0, q.epicenter.1, 3)),
                     ("d", n0(q.depth_km)),
                 ],
             ),
@@ -241,11 +240,13 @@ impl SeismiraApp {
                     .as_ref()
                     .and_then(|d| d.cities.get(i).copied().flatten())
                     .map_or("–".to_string(), |d| {
+                        let v =
+                            |k: usize| 100.0 * seismira_core::damage::RegionDamage::heavy(&d[k]);
+                        let percent = |s: String| lang.t_args("percent", &[("v", s)]);
                         format!(
-                            "%{} (%{}–{})",
-                            n1(100.0 * seismira_core::damage::RegionDamage::heavy(&d[0])),
-                            n1(100.0 * seismira_core::damage::RegionDamage::heavy(&d[1])),
-                            n1(100.0 * seismira_core::damage::RegionDamage::heavy(&d[2]))
+                            "{} ({})",
+                            percent(n1(v(0))),
+                            percent(format!("{}–{}", n1(v(1)), n1(v(2))))
                         )
                     });
                 Some(vec![

@@ -11,7 +11,8 @@
 //! (`eframe::storage_dir`: Linux ~/.local/share/seismira, Windows
 //! %APPDATA%\seismira\data, macOS ~/Library/Application Support/seismira); the
 //! package folder may be read-only (macOS). An interrupted download resumes
-//! from the `.part` file with HTTP Range; at the end the SHA256 is verified and
+//! from the `.part` file with HTTP Range (a dropped or stalled connection is
+//! reopened by itself); at the end the SHA256 is verified and
 //! only then the file is renamed (a partial file never has the name
 //! `roads.sroad`).
 
@@ -113,11 +114,137 @@ impl Download {
     }
 }
 
+/// A read that brings nothing for this long counts as a dropped connection
+/// (also the longest wait before a cancellation takes effect).
+const READ_TIMEOUT: Duration = Duration::from_secs(15);
+/// Pause before reconnecting.
+const RETRY_PAUSE: Duration = Duration::from_secs(2);
+/// Give up after this many attempts in a row that brought no data.
+const MAX_IDLE_ATTEMPTS: u32 = 4;
+
 /// Text of the cancellation error (the interface does not show it as an error).
 pub const CANCELLED: &str = "cancelled";
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What is downloaded, and the waits (shorter in the test).
+struct Source<'a> {
+    url: &'a str,
+    size: u64,
+    read_timeout: Duration,
+    retry_pause: Duration,
+}
+
+/// The partial file, the hash of its content and its length.
+struct Partial {
+    file: std::fs::File,
+    hasher: Sha256,
+    have: u64,
+}
+
+enum Fail {
+    /// Cancelled, disk error, wrong file: trying again does not help.
+    Fatal(String),
+    /// Connection error: can be resumed.
+    Network(String),
+}
+
+/// Downloads the rest of the file; reconnects and resumes while data keeps
+/// coming.
+fn receive(
+    src: &Source,
+    part: &mut Partial,
+    cancel: &AtomicBool,
+    tick: &mut dyn FnMut(u64),
+) -> Result<(), String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_per_read(Some(src.read_timeout))
+        .build()
+        .into();
+    let mut idle = 0;
+    while part.have < src.size {
+        let before = part.have;
+        let error = match receive_once(&agent, src, part, cancel, tick) {
+            Ok(()) => break,
+            Err(Fail::Fatal(e)) => return Err(e),
+            Err(Fail::Network(e)) => e,
+        };
+        idle = if part.have > before { 0 } else { idle + 1 };
+        if idle >= MAX_IDLE_ATTEMPTS {
+            return Err(format!(
+                "{error}; {} / {} bayt (yeniden deneyin, kaldığı yerden sürer)",
+                part.have, src.size
+            ));
+        }
+        log::info!(
+            "yol ağı: bağlantı koptu ({error}), {} bayttan sürüyor",
+            part.have
+        );
+        let t = Instant::now();
+        while t.elapsed() < src.retry_pause {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(CANCELLED.into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    Ok(())
+}
+
+/// One connection: from `part.have` to the end of the file.
+fn receive_once(
+    agent: &ureq::Agent,
+    src: &Source,
+    part: &mut Partial,
+    cancel: &AtomicBool,
+    tick: &mut dyn FnMut(u64),
+) -> Result<(), Fail> {
+    let io = |e: std::io::Error| Fail::Fatal(e.to_string());
+    let mut req = agent.get(src.url).header("User-Agent", "seismira");
+    if part.have > 0 {
+        req = req.header("Range", format!("bytes={}-", part.have));
+    }
+    let resp = req.call().map_err(|e| match e {
+        ureq::Error::StatusCode(c) if c < 500 => Fail::Fatal(e.to_string()),
+        e => Fail::Network(e.to_string()),
+    })?;
+    if part.have > 0 && resp.status().as_u16() != 206 {
+        // The server ignored Range: from the start.
+        log::info!("yol ağı: sunucu sürdürmeyi desteklemedi, baştan");
+        part.file.set_len(0).map_err(io)?;
+        part.hasher = Sha256::new();
+        part.have = 0;
+    }
+    part.file
+        .seek(std::io::SeekFrom::Start(part.have))
+        .map_err(io)?;
+    let mut body = resp.into_body().into_reader();
+    let mut buf = vec![0u8; 1 << 20];
+    while part.have < src.size {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Fail::Fatal(CANCELLED.into()));
+        }
+        let n = body
+            .read(&mut buf)
+            .map_err(|e| Fail::Network(e.to_string()))?;
+        if n == 0 {
+            return Err(Fail::Network("bağlantı erken kapandı".into()));
+        }
+        if part.have + n as u64 > src.size {
+            return Err(Fail::Fatal(
+                "sunucudan beklenenden büyük dosya geldi".into(),
+            ));
+        }
+        part.file.write_all(&buf[..n]).map_err(io)?;
+        part.hasher.update(&buf[..n]);
+        part.have += n as u64;
+        tick(part.have);
+    }
+    Ok(())
 }
 
 fn run(
@@ -174,51 +301,19 @@ fn run(
     }
 
     phase.store(1, Ordering::Relaxed);
-    if have < SIZE {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(30)))
-            .timeout_recv_response(Some(Duration::from_secs(60)))
-            .build()
-            .into();
-        let mut req = agent.get(URL).header("User-Agent", "seismira");
-        if have > 0 {
-            req = req.header("Range", format!("bytes={have}-"));
-        }
-        let resp = req.call().map_err(|e| e.to_string())?;
-        if have > 0 && resp.status().as_u16() != 206 {
-            // The server ignored Range: from the start.
-            log::info!("yol ağı: sunucu sürdürmeyi desteklemedi, baştan");
-            file.set_len(0).map_err(io)?;
-            file.rewind().map_err(io)?;
-            hasher = Sha256::new();
-            have = 0;
-        }
-        file.seek(std::io::SeekFrom::Start(have)).map_err(io)?;
-        let mut body = resp.into_body().into_reader();
-        loop {
-            if cancel.load(Ordering::Relaxed) {
-                file.flush().map_err(io)?;
-                return Err(CANCELLED.into());
-            }
-            let n = body.read(&mut buf).map_err(|e| e.to_string())?;
-            if n == 0 {
-                break;
-            }
-            if have + n as u64 > SIZE {
-                return Err("sunucudan beklenenden büyük dosya geldi".into());
-            }
-            file.write_all(&buf[..n]).map_err(io)?;
-            hasher.update(&buf[..n]);
-            have += n as u64;
-            tick(have);
-        }
-        file.flush().map_err(io)?;
-    }
-    if have != SIZE {
-        return Err(format!(
-            "eksik indirme: {have} / {SIZE} bayt (yeniden deneyin, kaldığı yerden sürer)"
-        ));
-    }
+    let mut partial = Partial { file, hasher, have };
+    receive(
+        &Source {
+            url: URL,
+            size: SIZE,
+            read_timeout: READ_TIMEOUT,
+            retry_pause: RETRY_PAUSE,
+        },
+        &mut partial,
+        cancel,
+        &mut tick,
+    )?;
+    let Partial { file, hasher, .. } = partial;
     phase.store(2, Ordering::Relaxed);
     ctx.request_repaint();
     let got = hex(&hasher.finalize());
@@ -247,6 +342,78 @@ mod tests {
             hex(&h.finalize()),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    /// A local server that sends 600 of the 1000 bytes and then stalls; the
+    /// second connection must ask for the rest with Range. A stall without any
+    /// data ends with an error instead of waiting for ever.
+    #[test]
+    fn stalled_download_resumes() {
+        use std::io::{BufRead, BufReader};
+        let data: Vec<u8> = (0..1000u32).map(|i| (i % 251) as u8).collect();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        let served = data.clone();
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let from = BufReader::new(stream.try_clone().unwrap())
+                    .lines()
+                    .map_while(Result::ok)
+                    .take_while(|l| !l.is_empty())
+                    .filter_map(|l| {
+                        let l = l.to_ascii_lowercase();
+                        l.strip_prefix("range: bytes=")?
+                            .strip_suffix('-')?
+                            .parse::<usize>()
+                            .ok()
+                    })
+                    .last();
+                let (status, body) = match from {
+                    None => ("200 OK", &served[..600]),
+                    Some(k) => ("206 Partial Content", &served[k..]),
+                };
+                let len = served.len() - from.unwrap_or(0);
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {len}\r\n\r\n").unwrap();
+                stream.write_all(body).unwrap();
+                open.push(stream); // stays open: the first reply stalls
+            }
+        });
+        let path = std::env::temp_dir().join(format!("seismira-dl-{}", std::process::id()));
+        let file = std::fs::File::create(&path).unwrap();
+        let mut part = Partial {
+            file,
+            hasher: Sha256::new(),
+            have: 0,
+        };
+        let src = Source {
+            url: &url,
+            size: 1000,
+            read_timeout: Duration::from_millis(300),
+            retry_pause: Duration::from_millis(1),
+        };
+        let cancel = AtomicBool::new(false);
+        receive(&src, &mut part, &cancel, &mut |_| ()).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), data);
+        assert_eq!(hex(&part.hasher.finalize()), hex(&Sha256::digest(&data)));
+        let _ = std::fs::remove_file(&path);
+
+        // A server that accepts and never answers.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", silent.local_addr().unwrap());
+        let mut part = Partial {
+            file: std::fs::File::create(&path).unwrap(),
+            hasher: Sha256::new(),
+            have: 0,
+        };
+        let src = Source {
+            url: &url,
+            read_timeout: Duration::from_millis(100),
+            ..src
+        };
+        assert!(receive(&src, &mut part, &cancel, &mut |_| ()).is_err());
+        let _ = std::fs::remove_file(&path);
     }
 }
 

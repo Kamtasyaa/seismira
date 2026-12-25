@@ -16,7 +16,7 @@
 //! - Inventory: CSV with a header; longitude, latitude and building count
 //!   columns.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use seismira_core::geo;
 
@@ -343,9 +343,64 @@ impl Inventory {
     }
 }
 
+/// Path typed or pasted by the user: may be quoted or a `file://` address
+/// (percent-encoded; on Windows `file:///C:/…`).
+pub fn pasted_path(s: &str) -> PathBuf {
+    let s = s.trim().trim_matches(['"', '\'']);
+    let Some(url) = s.strip_prefix("file://") else {
+        return PathBuf::from(s);
+    };
+    let b = url.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let code = (b[i] == b'%')
+            .then(|| url.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        out.push(code.unwrap_or(b[i]));
+        i += if code.is_some() { 3 } else { 1 };
+    }
+    let p = String::from_utf8(out).unwrap_or_else(|_| url.to_owned());
+    // "/C:/…" → "C:/…"
+    let drive = matches!(p.as_bytes(), [b'/', d, b':', ..] if d.is_ascii_alphabetic());
+    PathBuf::from(if drive { &p[1..] } else { &p })
+}
+
+/// CSV text: UTF-8, otherwise windows-1254 (Excel with Turkish settings).
+fn csv_text(bytes: Vec<u8>) -> String {
+    String::from_utf8(bytes).unwrap_or_else(|e| crate::realquakes::decode_1254(e.as_bytes()))
+}
+
+/// Fields of a CSV row (RFC 4180: a quoted field may contain the separator, ""
+/// is a quote). A quoted line break is not supported.
+fn csv_fields(line: &str, sep: char) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            '"' if quoted => quoted = false,
+            '"' if field.trim().is_empty() => {
+                field.clear();
+                quoted = true;
+            }
+            c if c == sep && !quoted => out.push(std::mem::take(&mut field)),
+            c => field.push(c),
+        }
+    }
+    out.push(field);
+    out.iter().map(|f| f.trim().to_owned()).collect()
+}
+
 pub fn load_inventory(path: &Path) -> Result<Inventory, LoadError> {
-    let text = std::fs::read_to_string(path).map_err(|e| err("user-err-read", e.to_string()))?;
-    let mut inv = parse_inventory(&text)?;
+    let bytes = std::fs::read(path).map_err(|e| err("user-err-read", e.to_string()))?;
+    let mut inv = parse_inventory(&csv_text(bytes))?;
     inv.name = file_name(path);
     Ok(inv)
 }
@@ -364,9 +419,10 @@ pub fn parse_inventory(text: &str) -> Result<Inventory, LoadError> {
     } else {
         ','
     };
-    let cols: Vec<String> = header
-        .split(sep)
-        .map(|c| c.trim().trim_matches('"').to_lowercase())
+    // "BİNA" → "bina": the lower case of İ carries a combining dot.
+    let cols: Vec<String> = csv_fields(header, sep)
+        .iter()
+        .map(|c| c.to_lowercase().replace('\u{307}', ""))
         .collect();
     let find = |names: &[&str]| cols.iter().position(|c| names.contains(&c.as_str()));
     let (Some(ix), Some(iy), Some(ic)) = (
@@ -386,7 +442,6 @@ pub fn parse_inventory(text: &str) -> Result<Inventory, LoadError> {
     };
     let il = find(&["name", "ad", "label", "isim"]);
     let num = |s: &str| -> Option<f64> {
-        let s = s.trim().trim_matches('"');
         let s = if sep == ';' {
             s.replace(',', ".")
         } else {
@@ -396,8 +451,8 @@ pub fn parse_inventory(text: &str) -> Result<Inventory, LoadError> {
     };
     let mut inv = Inventory::default();
     for line in lines {
-        let f: Vec<&str> = line.split(sep).collect();
-        let get = |i: usize| f.get(i).copied();
+        let f = csv_fields(line, sep);
+        let get = |i: usize| f.get(i).map(String::as_str);
         match (
             get(ix).and_then(num),
             get(iy).and_then(num),
@@ -410,10 +465,7 @@ pub fn parse_inventory(text: &str) -> Result<Inventory, LoadError> {
                     lon,
                     lat,
                     buildings: n,
-                    label: il
-                        .and_then(get)
-                        .map(|s| s.trim().trim_matches('"').to_string())
-                        .unwrap_or_default(),
+                    label: il.and_then(get).unwrap_or_default().to_owned(),
                 });
             }
             _ => inv.skipped += 1,
@@ -493,6 +545,35 @@ mod tests {
             parse_inventory("a,b,c\n1,2,3").unwrap_err().key,
             "user-err-csv-columns"
         );
+    }
+
+    /// Quoted fields with the separator inside, and the windows-1254 file of a
+    /// Turkish Excel ("BİNA", "Yeşilyurt").
+    #[test]
+    fn inventory_csv_quotes_and_encoding() {
+        let csv = "name,\"lon\",lat,buildings\n\"Okul, A blok\",36.2,36.2,120\n\"5\"\" boru\",36.3,36.3,\"4\"\n";
+        let inv = parse_inventory(csv).unwrap();
+        assert_eq!((inv.points.len(), inv.skipped), (2, 0));
+        assert_eq!(inv.points[0].label, "Okul, A blok");
+        assert_eq!(inv.points[1].label, "5\" boru");
+        assert_eq!(inv.points[1].buildings, 4.0);
+        let excel = b"Boylam;Enlem;B\xDDNA;Ad\n36,25;36,75;12;Ye\xFEilyurt\n".to_vec();
+        let inv = parse_inventory(&csv_text(excel)).unwrap();
+        assert_eq!(inv.points[0].label, "Yeşilyurt");
+        assert_eq!(inv.points[0].buildings, 12.0);
+    }
+
+    #[test]
+    fn pasted_paths() {
+        let p = |s: &str| pasted_path(s).display().to_string();
+        assert_eq!(p(" '/home/a b/fay.geojson' "), "/home/a b/fay.geojson");
+        assert_eq!(
+            p("file:///home/a%20b/%C5%9Fehir.csv"),
+            "/home/a b/şehir.csv"
+        );
+        assert_eq!(p("file:///C:/veri/a.csv"), "C:/veri/a.csv");
+        assert_eq!(p("/veri/%20.csv"), "/veri/%20.csv");
+        assert_eq!(p("file:///veri/%5.csv"), "/veri/%5.csv");
     }
 
     /// Check of an external GeoTIFF (GDAL/QGIS output; LZW, DEFLATE, tiled): if

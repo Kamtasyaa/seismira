@@ -441,12 +441,13 @@ impl Fault {
         (s, d)
     }
 
-    /// The two ends of the top edge (longitude, latitude): surface trace /
-    /// preview line. Start point of the top edge along strike (local km).
+    /// Start point of the top edge along strike (local km).
     pub(crate) fn top_start(&self) -> [f64; 2] {
         self.top_start
     }
 
+    /// The two ends of the top edge (longitude, latitude): surface trace /
+    /// preview line.
     pub fn top_edge_lonlat(&self) -> [(f64, f64); 2] {
         let (s, _) = Self::axes(self.strike);
         let a = self.top_start;

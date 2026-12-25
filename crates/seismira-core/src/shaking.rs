@@ -363,11 +363,8 @@ impl<'a> Scenario<'a> {
         })
     }
 
-    /// Site result. `site` is only called if ground motion will be computed
-    /// (there is a model for the setting and Rrup ≤ limit); reading the Vs30
-    /// map is expensive, so distant cities get the reference soil. Physical
-    /// peak time t_peak (Section 7.3): rupture time of the fault point nearest
-    /// the site (distance on the plane from the hypocentre / rupture velocity,
+    /// Physical peak time t_peak (Section 7.3): rupture time of the fault point
+    /// nearest the site (distance on the plane from the hypocentre / rupture velocity,
     /// [`source::rupture_velocity_kms`]) + ak135 S time from that point to the
     /// site. This is the continuous form of the "nearest subfault" definition:
     /// the plane is not split into discrete subfaults, the nearest point is
@@ -380,6 +377,9 @@ impl<'a> Scenario<'a> {
         Some(t_rup + ts)
     }
 
+    /// Site result. `site` is only called if ground motion will be computed
+    /// (there is a model for the setting and Rrup ≤ limit); reading the Vs30
+    /// map is expensive, so distant cities get the reference soil.
     pub fn site(&self, lonlat: (f64, f64), site: impl FnOnce() -> Site) -> SiteResult {
         let (dist, path) = self.fault.distances_and_peak(lonlat);
         let site = match self.max_rrup_km() {

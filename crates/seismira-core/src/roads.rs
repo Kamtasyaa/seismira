@@ -537,6 +537,33 @@ pub struct EdgeState {
     pub t_s: f32,
 }
 
+/// Ground failure along an edge: 1 − Π(1 − coverage) over samples
+/// ~[`GF_STEP_KM`] apart, the first one half a step from the start. An edge
+/// shorter than half a step gets no such sample: its middle (`mid`) is used.
+fn ground_p_closed(pts: &[(f64, f64)], mid: (f64, f64), coverage: impl Fn(f64, f64) -> f32) -> f64 {
+    let keep_at = |x: f64, y: f64| 1.0 - f64::from(coverage(x, y).clamp(0.0, 1.0));
+    let (mut keep, mut sampled) = (1.0f64, false);
+    let mut carry = GF_STEP_KM / 2.0;
+    for w in pts.windows(2) {
+        let d = approx_km(w[0], w[1]);
+        let mut s = carry;
+        while s <= d {
+            let t = if d > 0.0 { s / d } else { 0.0 };
+            keep *= keep_at(
+                w[0].0 + t * (w[1].0 - w[0].0),
+                w[0].1 + t * (w[1].1 - w[0].1),
+            );
+            sampled = true;
+            s += GF_STEP_KM;
+        }
+        carry = s - d;
+    }
+    if !sampled {
+        keep = keep_at(mid.0, mid.1);
+    }
+    1.0 - keep
+}
+
 /// Evaluates the edges. `site`: ground (in the application user Vs30 → map →
 /// reference). `coverage(longitude, latitude)`: areal coverage of ground
 /// failure (liquefaction and landslide combined, 0–1; 0 if unknown). Parallel.
@@ -583,29 +610,8 @@ pub fn assess(
                 im_g = m.pga.median();
                 p_struct = tunnel_p_closed(im_g);
             }
-            // Ground failure: ~GF_STEP_KM spacing between vertices.
-            let mut keep = 1.0f64;
             let pts: Vec<(f64, f64)> = e.pts.iter().map(|&p| Edge::lonlat(p)).collect();
-            let mut carry = GF_STEP_KM / 2.0;
-            for w in pts.windows(2) {
-                let d = approx_km(w[0], w[1]);
-                let mut s = carry;
-                while s <= d {
-                    let t = if d > 0.0 { s / d } else { 0.0 };
-                    let (x, y) = (
-                        w[0].0 + t * (w[1].0 - w[0].0),
-                        w[0].1 + t * (w[1].1 - w[0].1),
-                    );
-                    keep *= 1.0 - f64::from(coverage(x, y).clamp(0.0, 1.0));
-                    s += GF_STEP_KM;
-                }
-                carry = s - d;
-            }
-            // If a short edge was never sampled, its middle.
-            if carry >= GF_STEP_KM / 2.0 && keep == 1.0 && pts.len() >= 2 {
-                keep = 1.0 - f64::from(coverage(mid.0, mid.1).clamp(0.0, 1.0));
-            }
-            let p_ground = 1.0 - keep;
+            let p_ground = ground_p_closed(&pts, mid, &coverage);
             let crosses = surface
                 .iter()
                 .any(|&(c, d)| pts.windows(2).any(|w| segments_cross(w[0], w[1], c, d)));
@@ -893,6 +899,42 @@ mod tests {
             ruzstd::encoding::CompressionLevel::Uncompressed,
         );
         Ok(out)
+    }
+
+    /// Every edge is sampled for ground failure, however short: a 0.3 km edge
+    /// (one or several pieces) at its middle, a 2 km edge at 0.5 and 1.5 km.
+    #[test]
+    fn short_edges_are_sampled_for_ground_failure() {
+        let p = |pts: &[(f64, f64)]| {
+            let e = edge(pts, 0, 50);
+            ground_p_closed(pts, e.midpoint(), |_, _| 0.6)
+        };
+        let deg = |km: f64| crate::geo::km_to_deg(km);
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        assert!(close(p(&[(0.0, 0.0), (deg(0.3), 0.0)]), 0.6));
+        assert!(close(
+            p(&[
+                (0.0, 0.0),
+                (deg(0.1), 0.0),
+                (deg(0.2), 0.0),
+                (deg(0.3), 0.0)
+            ]),
+            0.6
+        ));
+        assert!(close(p(&[(0.0, 0.0), (deg(2.0), 0.0)]), 1.0 - 0.4 * 0.4));
+        // Coverage only at the middle of the short edge.
+        let e = [(0.0, 0.0), (deg(0.3), 0.0)];
+        let at_mid = |x: f64, _: f64| {
+            if (x - deg(0.15)).abs() < 1e-4 {
+                0.5
+            } else {
+                0.0
+            }
+        };
+        assert!(close(
+            ground_p_closed(&e, edge(&e, 0, 50).midpoint(), at_mid),
+            0.5
+        ));
     }
 
     #[test]
