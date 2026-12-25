@@ -241,6 +241,10 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     türetilmiş (Crowley vd. 2021, doğrula); düzeltme yapılmadı.
   - Şehir kartı: şehrin sahasında, bulunduğu bölgenin bina karışımıyla
     hasar ORANI (sayı değil); "ilin bina dağılımıyla" etiketli.
+    2026-12-25: koordinatı bölge rasterında denize düşen kıyı şehri (ör.
+    Derince) aynı ülkenin 5 km içindeki en yakın bölgesini alır
+    (`region::CITY_REGION_KM`, SEÇİM); önceden hasarı boş kalıyordu
+    (34 215 şehrin 536'sı → 20).
   - Kart gösterimi (kullanıcı kararı 2026-11-20): bina sayısı + yüzde;
     sayılar 2 anlamlı basamağa yuvarlanır.
 
@@ -754,7 +758,9 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
 - Zemin yenilmesi (Zhu 2017 sıvılaşma + Nowicki Jessee 2018 heyelan alansal
   kaplamaları, birleşik 1 − (1 − c_sıv)(1 − c_hey)): yol boyunca 1 km
   aralıklı örneklerde c, o noktanın göçen zeminde olma olasılığı; örnekler
-  bağımsız: P_zemin = 1 − Π(1 − c). Göçen zemin üstündeki yol kapalı
+  bağımsız: P_zemin = 1 − Π(1 − c). Örnek düşmeyen kısa kenarda (< 0,5 km)
+  kenarın ortası kullanılır (2026-12-25'e kadar hata yüzünden bu kenarlarda
+  zemin payı 0 çıkıyordu; docs/dogrulama.md). Göçen zemin üstündeki yol kapalı
   sayılır (VARSAYIM). Hazus yol eğrileri kalıcı yer değiştirme (PGD) ister
   (büyük yollar orta hasar medyanı 24 inç, şehir yolları 12 inç, β 0,7);
   modellerimiz PGD vermez. Bu yüzden zemin kısmı ÜST TAHMİNDİR: her
@@ -791,7 +797,8 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   388 774 kenar, 255 949 km; köprü (≥ 20 m) 11 412'nin 2'si, tünel 2 274'ün
   0'ı muhtemelen kapalı; 1 692 hastane, 122 şehir; hesap ~1 s. Yüzey
   faylanmasıyla: P ≥ %50 kenar 150 → 355, hastaneye süresi ≥ 10 dk uzayan
-  331 → 2 104 km, kopan 229 → 549 km. Şehirlerin (≥ 15 000 nüfus) çoğunda
+  331 → 2 104 km, kopan 229 → 549 km (2026-12-25 kısa kenar düzeltmesinden
+  önceki sayılar; yenileri docs/dogrulama.md sonunda). Şehirlerin (≥ 15 000 nüfus) çoğunda
   hastane olduğu için şehir süreleri değişmiyor. Nitel karşılaştırma
   (DOĞRULAMA DEĞİL): yayımlanan incelemelere göre fay kırığı TAG otoyolunu
   ve Gaziantep–Kahramanmaraş devlet yolunu kesti, erişim ikincil yollardan
@@ -1205,7 +1212,8 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   IASPEI standart biçimidir. Hanks & Kanamori (1979) özgün bağıntısı
   Mw = (2/3)·log10(M0 [dyn·cm]) − 10.7 olup N·m'de 10^(1.5·Mw + 9.05)
   verir (fark ~%12). Faz 3'te birincil kaynaktan doğrulanıp hangisinin
-  kullanılacağı ve künyesi buraya yazılacak.
+  kullanılacağı ve künyesi buraya yazılacak. KAPANDI: Hanks & Kanamori
+  (9,05) kullanılıyor (7.1).
 
 ## İnceleme notları (2026-11-15)
 
@@ -1259,7 +1267,8 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   birincil kaynaktan DOĞRULANMADI. Kodda moment henüz kullanılmıyor
   (yalnızca AS16 süre modeli kendi 16.05 dyn·cm sabitiyle, ki H&K ile
   aynıdır). Karar: Faz 8'de (Okada, ortalama kayma) H&K tanımı (9.05)
-  kullanılacak; 7.1'deki satır o zaman düzeltilecek.
+  kullanılacak; 7.1'deki satır o zaman düzeltilecek. YAPILDI (2026-11-23,
+  `tsunami::source::moment`).
 - (2026-11-24: aşağıdaki not geçersiz; süre JMA 験震時報 73'ten doğrulandı,
   7.3.) Erken uyarı gecikmesi (5 s) hâlâ VARSAYIM (2026-11-15): JMA sisteminin
   gözden geçirme makalesi (Kodera vd. 2021, Frontiers in Earth Science,

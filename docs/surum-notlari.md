@@ -10,12 +10,35 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
   kenar giderildi (dalga yükseklikleri neredeyse aynı).
 - Veri kaynakları sayfası ve raporun kaynak listesi Türkçe dışındaki dillerde
   artık İngilizce. AFAD olay servisi listeye eklendi.
+- Yollar: 500 m'den kısa yol parçalarında sıvılaşma ve heyelan hesaba
+  katılmıyordu; düzeltildi. Kapalı yol ve hastaneden kopan yol sayıları artar
+  (İzmit 1999'da kopan yol 197 km'den 512 km'ye).
+- Bazı kıyı şehirlerinde (ör. Derince) boş kalan hasar tahmini gösterilir.
+- Yol ağı indirmesi: bağlantı takılır ya da koparsa kendiliğinden yeniden
+  bağlanıp kaldığı yerden sürer; "İptal" takılı bağlantıda da çalışır.
+- Rapor ve tepki spektrumu: güney ve batı koordinatları doğru yönle yazılır;
+  yüzdeler seçilen dilin biçiminde.
+- Bina envanteri CSV'sinde tırnaklı alanlar ve Türkçe Excel dosyaları okunur;
+  birden çok dosya aynı anda bırakılabilir.
+- "Sonraki olaya atla" sıvılaşma ve heyelan karelerinde de durur.
 
 **Changes since v0.3.0**
 - Tsunami waves: the straight, cut-off edge in the first minutes of very large
   earthquakes is gone (wave heights are nearly unchanged).
 - The data sources page and the source list of the report are now in English
   in all languages except Turkish. The AFAD event service was added.
+- Roads: liquefaction and landslides were ignored on road pieces shorter than
+  500 m; fixed. The numbers of closed roads and roads cut off from hospitals
+  go up (İzmit 1999: cut-off roads from 197 km to 512 km).
+- The damage estimate that was missing for some coastal cities (e.g. Derince)
+  is shown.
+- Road network download: a stalled or dropped connection is reopened and
+  resumed by itself; "Cancel" also works on a stalled connection.
+- Report and response spectrum: southern and western coordinates get the right
+  direction; percentages follow the selected language.
+- Building inventory CSV: quoted fields and files saved by Turkish Excel are
+  read; several files can be dropped at once.
+- "Skip to next event" also stops at liquefaction and landslide squares.
 
 ## v0.3.0
 

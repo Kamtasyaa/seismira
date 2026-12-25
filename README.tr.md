@@ -184,12 +184,6 @@ cargo run --release -p seismira-app
 | `python3 scripts/prepare_data.py --infra --roads` | Kritik tesisler ve yol ağı (OpenStreetMap, ~90 GB indirme) |
 | `python3 scripts/package_data.py <sürüm>` | Dağıtım veri paketi |
 
-## Eklenecekler
-
-Planlanan özellikler, önceliğe göre. Sıra ve zamanlama kesin değildir.
-
-- Görsel iyileştirmeler: harita stili, panel düzeni, yumuşak geçişler.
-
 ## Veriler ve lisanslar
 
 Her veri setinin kaynağı, lisansı ve atfı

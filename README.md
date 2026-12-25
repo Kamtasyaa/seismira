@@ -183,12 +183,6 @@ Optional data:
 | `python3 scripts/prepare_data.py --infra --roads` | Critical facilities and road network (OpenStreetMap, ~90 GB download) |
 | `python3 scripts/package_data.py <version>` | Release data bundle |
 
-## Roadmap
-
-Planned features by priority; order and timing are not fixed.
-
-- Visual polish: map style, panel layout, smooth transitions.
-
 ## Data and licences
 
 Every dataset's source, licence and attribution is listed in

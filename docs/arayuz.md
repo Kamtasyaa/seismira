@@ -318,11 +318,11 @@ testi olarak depoda tutulur.
 ## Geçerlilik kuralları: uygulama durumu (Faz 2, 2026-11-14)
 
 Bölüm 6 tablosu `seismira-core/src/quake.rs` içinde sabit olarak duruyor
-ve henüz DOĞRULANMADI. Kural: Mw ve derinlik aralık dışıysa, arayüzde
+(ilk hali doğrulanmamıştı; model aralıkları Faz 3 ve 5'te makalelerden
+alındı). Kural: Mw ve derinlik aralık dışıysa, arayüzde
 ters fay dışı seçilmişse ya da değer geçersizse Başlat kapalıdır (⛔).
-300 km'den derin odak engellenmez ama "kaba tahmin" uyarısı verilir (⚠).
-Faz 3'te CY14, Faz 5'te Parker vd. (2020) eklenirken her modelin
-yayımlanmış aralığı makaleden alınıp bu sabitler güncellenecek.
+Parker vd. (2020) sınırından derin odakta (`DEEP_FOCUS_FROM`, 200 km)
+Başlat açık kalır: dalgalar gösterilir, şiddet hesaplanmaz (⚠).
 Varsayılan eğim/kayma açıları (doğrultu atımlı 90°/0°, normal 50°/−90°,
 ters 40°/90°): eğimler 2026-11-24'te USGS OFR 2010-1296 Tablo 2'den
 doğrulandı (docs/bilim.md 7.1).
@@ -338,6 +338,9 @@ Ek denetimler (2026-11-15), yalnızca sığ kabuk:
 olayları, erken uyarı, bölge Shindo bildirimleri, P'nin şehirlere varışı.
 (Eskiden yalnızca çekirdek olaylarına, yani deprem anından doğrudan P'nin
 100°'ye varışına, ~13 dakikaya atlıyordu.)
+
+2026-12-25: sıvılaşma / heyelan karelerinin belirdiği anlara da atlar
+(katman açıksa).
 
 Doğrultu önizlemesi şimdilik yalnızca YÖN gösterir (ekranda sabit
 uzunluk); kırılma uzunluğu Faz 3'te kaynak geometrisiyle gelecek.
@@ -601,6 +604,9 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   100–3000 m/s dışı veri yok; en çok 10⁸ hücre; en yakın hücre), .csv/.txt
   envanter (başlıklı; boylam/enlem/bina sütun adları TR/EN; ; ayraçta
   ondalık virgül). Okuma arka planda; hata çeviri anahtarıyla gösterilir.
+  2026-12-25: CSV'de tırnaklı alan ("Okul, A blok") ve windows-1254 (Türkçe
+  Excel) okunur; birden çok dosya bırakılınca hepsi sırayla yüklenir;
+  `file://` yolundaki %20 gibi kodlar çözülür.
 - Vs30 kapsadığı KARA hücrelerinde (deniz NaN kalır) ve şehirlerde
   uygulamanın Vs30'u yerine geçer (şehir kartında "senin yüklediğin
   harita"); bina hasarı da bunu kullanır. Sıvılaşma / heyelan statik

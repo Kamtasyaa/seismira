@@ -14,6 +14,8 @@ Gerçek depremler (aynı zamanda "hazır senaryolar"):
 - 2024 Noto Yarımadası (Mw 7.5), kabuk, tsunami
 - 2010 Maule, Şili (Mw 8.8), arayüz, tsunami
 - 2017 Puebla, Meksika (Mw 7.1), levha içi
+- 2026-11-30'da eklenenler: 2020 Elazığ (Mw 6.7), 2020 Sisam (Mw 7.0),
+  1999 Düzce (Mw 7.2), 1995 Kobe (Mw 6.9), hepsi kabuk
 
 Karşılaştırma kaynakları: USGS ShakeMap ızgaraları, JMA gözlenen
 şiddetleri ve tsunami uyarı kayıtları, AFAD ve NIED istasyon verileri.
@@ -994,6 +996,9 @@ Küçük ada (< 30 km) kıyılarına yakın alan yüksekliği verilmez (docs/bil
   etmez). 2026-11-24 kullanıcı kararı: Windows testi bırakıldı; README ve
   KURULUM.txt'ye "Windows'ta denenmedi" notu ve GL yedeği talimatı
   eklendi. Windows yalnızca CI'da (derleme + testler) doğrulanıyor.
+  DURUM (2026-12): gerçek Windows bilgisayarda denendi; çift
+  tıkla açılış ve dokunmatik yüzey çalışıyor (docs/arayuz.md "Dizüstü /
+  dokunmatik yüzey uyumu"), dokunmatik ekran düzeltmesi denenmedi.
 
 ## Çok parçalı fay izi: hazır senaryolar (2026-11-25)
 
@@ -1398,3 +1403,24 @@ güncellemesi> <boylam,enlem,dosya> …`; uygulamadaki hazır senaryo, 2′ ızg
   0,68 / 1,15 / 0,59 idi, varış süreleri değişmedi.
 - İlk denemede gelgit için kübik eğri kullanılmıştı; Maule'de 0,11 m sahte
   yükseklik veriyordu (0,34 yerine 0,22 m), bu yüzden bileşenlere geçildi.
+
+## Yol kapanması: kısa kenarlarda zemin yenilmesi (2026-12-25, hata düzeltmesi)
+
+Proje incelemesinde bulundu: 0,5 km'den kısa yol kenarlarına 1 km aralıklı
+örneklerin hiçbiri düşmüyor, "kenarın ortası" yedeği de ulaşılamaz bir koşula
+bağlı olduğu için çalışmıyordu. Bu kenarlarda sıvılaşma / heyelan payı 0
+çıkıyordu. Düzeltme: örnek düşmediyse kenarın ortası (`roads::ground_p_closed`,
+test `short_edges_are_sampled_for_ground_failure`). Hazır senaryolar, dünya yol
+verisi, dağıtılmayan yerel zemin katmanları (vektör GLiM, Fan WTD):
+
+| Senaryo | Kapalı kenar (P ≥ %50) | Süresi ≥ 10 dk uzayan (km) | Hastaneden kopan (km) |
+|---|---|---|---|
+| Kahramanmaraş 2023 | 361 → 398 | 2 099 → 2 493 | 529 → 594 |
+| İzmit 1999 | 239 → 379 | 118 → 195 | 197 → 512 |
+| Kumamoto 2016 | 96 → 444 | 45 → 205 | 25 → 77 |
+| Noto 2024 | 116 → 346 | 152 → 468 | 332 → 360 |
+
+Zemin payı üst tahmindir (docs/bilim.md 7.11): düzeltme bu üst tahmini kısa
+kenarlara da uygular. Gözlenen kapanmalarla sayısal karşılaştırma hâlâ
+YAPILMADI. Hesap süresi değişmedi (Kahramanmaraş ~1,5 s, Noto ~16 s: Tokyo
+çevresi dahil 3,6 milyon kenar).

@@ -24,7 +24,7 @@
 | Litoloji | GLiM (Hartmann & Moosdorf 2012), vektör | Vektör lisansı bulunamadı, izin istendi: yalnızca yerel (2026-11-22) |
 | Arazi örtüsü | ESA CCI Land Cover 2009 v2.0.7 (CEDA) | "Any user for any purpose" + atıf (CEDA koşul dosyası, 2026-11-22) |
 | Avrupa + Türkiye bina stoku, kırılganlık, site modeli | ESRM20 (risk.EFEHR) | CC BY 4.0 |
-| Diğer ülkeler bina stoku ve zafiyet | GEM Global Exposure Model v2026.0.0 (Adm1 özetleri) + Global Vulnerability Model (yapısal), GitHub, commit sabitli | CC BY-NC-SA 4.0, ticari YOK (LICENSE.txt, 2026-11-23); ayrı paket `data/gem/`, depoda değil |
+| Diğer ülkeler bina stoku ve zafiyet | GEM Global Exposure Model v2026.0.0 (Adm1 özetleri) + Global Vulnerability Model (yapısal), GitHub, commit sabitli | CC BY-NC-SA 4.0, ticari YOK (LICENSE.txt, 2026-11-23); temel pakette ayrı klasör `data/gem/` (2026-11-28) |
 | İstanbul mahalle bazlı bina yaşı | İBB Açık Veri | İBB Açık Veri Lisansı |
 | Japonya bina yapım dönemi | e-Stat | CC BY uyumlu |
 | Japonya zemin ve heyelan | J-SHIS (NIED) | Kendi sözleşmesi (J-SHIS利用規約); işlenmiş ürün dağıtılabilir, atıf şart (2026-11-23) |
@@ -35,8 +35,8 @@
 | Diğer ayrıntı (göller, nehirler vb. yüksek çözünürlük) | OpenStreetMap | ODbL; henüz yok |
 
 Paketler:
-- Temel paket (uygulamayla gelir; hedef ~500 MB altı, ölçerek
-  doğrula): harita ve idari sınırlar, şehirler, seyahat süresi
+- Temel paket (uygulamayla gelir; boyut sınırı yok, 2026-11-27 kullanıcı
+  kararı): harita ve idari sınırlar, şehirler, seyahat süresi
   tablosu, ~1 km çözünürlükte küresel ızgaralar, alt örneklenmiş
   batimetri, ESRM20.
 - GEM (2026-11-28 kullanıcı kararı): veri paketinin içinde AYRI klasör
@@ -396,16 +396,14 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   litolojisi GLiM 0,5° (CC BY 3.0, scripts/gen_glim05.py) olan kopya,
   `ls-static` ile pakette yeniden üretilir (129 s). Sıvılaşma KIYI modeli
   (`liq-static --coastal`, Fan WTD izni bekleniyor). Girmeyenler: vektör
-  GLiM ve Fan WTD türevleri, GEM (ayrı, CC BY-NC-SA), doğrulama / test /
-  ham veri.
+  GLiM ve Fan WTD türevleri, doğrulama / test / ham veri. (O gün GEM de
+  girmiyordu; 2026-11-28'den beri ayrı klasörde giriyor.)
 - Sürüm iş akışı: .github/workflows/release.yml ("v*" etiketi ya da elle).
   İkililer: linux-x86_64 (ubuntu-22.04, glibc 2.35), windows-x86_64,
-  macos-arm64, macos-x86_64. Paketleme işi veri paketini `data-v0.1.0`
-  sürümünün ekinden indirir, SHA256 + MANIFEST ile doğrular, assets
+  macos-arm64, macos-x86_64. Paketleme işi veri paketini iş akışındaki
+  `DATA_TAG` sürümünün (2026-12: data-v0.3.0) ekinden indirir, SHA256 + MANIFEST ile doğrular, assets
   (fetch_fonts.py ile CJK dahil) + LICENSE + KURULUM.txt ekler; Linux
   tar.gz, diğerleri zip; TASLAK sürüm oluşturur.
-- BEKLEYEN (kullanıcı): veri paketinin `data-v0.1.0` sürümüne yüklenmesi
-  (336 MB, herkese açık depo) ve ilk sürüm etiketi.
 
 ## USGS STREC kararlı kıta içi bölgeler (2026-11-25)
 
@@ -490,7 +488,8 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   dosya başına < 2 GiB; paketler 1,85 GB'a ulaşmıştı). Ayrı ek
   `seismira-roads-20261129.sroad` (data-v0.3.0 sürümünde, sha256 3e408401…),
   uygulamada Yollar penceresinden indirilir (roads_dl.rs: Range ile sürdürme,
-  SHA256, uygulama durum klasörüne). LISANS.txt pakette kalır. Sonraki veri
+  SHA256, uygulama durum klasörüne; 15 s veri gelmezse ya da bağlantı koparsa
+  kendiliğinden yeniden bağlanır, 2026-12-25). LISANS.txt pakette kalır. Sonraki veri
   sürümlerinde package_data.py yol ağını tar'a koymaz, ayrı
   `seismira-roads-<sürüm>.sroad` yazar (roads_dl.rs URL / SHA256 / SIZE
   elle güncellenir). Atıf uygulamada pencerede,
