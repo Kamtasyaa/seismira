@@ -119,6 +119,7 @@ def main() -> int:
         chans = []
         for tr in chosen:
             if hasattr(tr.data, "mask") or tr.stats.starttime > t0 - BEFORE_S + 1 or tr.stats.endtime < t0 + AFTER_S - 1:
+                dropped["boşluklu"] += 1
                 ok = False
                 break
             try:
@@ -136,8 +137,6 @@ def main() -> int:
             pga = float(abs(a.data).max()) * 100.0  # m/s² → cm/s²
             chans.append((tr.stats.channel, pgv, pga))
         if not ok:
-            if len(chans) < 2 and dropped["tepki yok"] == 0:
-                dropped["boşluklu"] += 1
             continue
         coords = inv.get_coordinates(chosen[0].id, t0)
         dist_km = gps2dist_azimuth(lat, lon, coords["latitude"], coords["longitude"])[0] / 1000.0

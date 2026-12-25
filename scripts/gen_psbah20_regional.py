@@ -78,7 +78,7 @@ SLAB = {
 
 
 def fetch() -> bytes:
-    if not RAW.exists():
+    if not RAW.exists() or hashlib.sha256(RAW.read_bytes()).hexdigest() != SHA256:
         RAW.parent.mkdir(parents=True, exist_ok=True)
         print(f"indiriliyor: {URL}")
         req = urllib.request.Request(URL, headers={"User-Agent": "seismira-data"})

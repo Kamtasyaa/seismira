@@ -38,7 +38,7 @@ def sha256(p: pathlib.Path) -> str:
 
 
 def main() -> int:
-    if not RAW.exists():
+    if not RAW.exists() or sha256(RAW) != SHA256:
         RAW.parent.mkdir(parents=True, exist_ok=True)
         print(f"indiriliyor: {URL}")
         urllib.request.urlretrieve(URL, RAW)

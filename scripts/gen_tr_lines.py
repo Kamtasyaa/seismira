@@ -129,7 +129,8 @@ def chains(ways):
 
 
 def text(s):
-    b = s.encode("utf-8")[:255]
+    # Cut at a character boundary.
+    b = s.encode("utf-8")[:255].decode("utf-8", "ignore").encode("utf-8")
     return struct.pack("<B", len(b)) + b
 
 
