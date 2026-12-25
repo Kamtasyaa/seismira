@@ -53,6 +53,7 @@ mod validate_gem;
 mod validate_landslide;
 mod validate_liquefaction;
 mod validate_nga;
+mod validate_roads;
 mod validate_tsunami;
 mod vs30;
 mod wtd;
@@ -81,6 +82,10 @@ fn main() -> Result<()> {
             Path::new(ghsl),
             Path::new(output),
         ),
+        [cmd, id, ground, obs @ ..] if cmd == "validate-roads" && !obs.is_empty() => {
+            let obs: Vec<&Path> = obs.iter().map(Path::new).collect();
+            validate_roads::run(id, Path::new(ground), &obs)
+        }
         [cmd, slab] if cmd == "validate-gem" => validate_gem::run(Path::new(slab)),
         [cmd, flatfile, event] if cmd == "validate-nga" => {
             validate_nga::run(Path::new(flatfile), event, None)
@@ -274,6 +279,7 @@ fn main() -> Result<()> {
              seismira-data validate-gem <slab2.sslb>\n  \
              seismira-data validate-tsunami <ncei_runups.json> <boylam,enlem> <Mw> <derinlik> <doğrultu> <eğim> <kayma açısı> <ortam>\n  \
              seismira-data ls-static <data/ground> <vs30.sras> <çıktı.sras>\n  \
+             seismira-data validate-roads <kumamoto2026|noto2024> <zemin klasörü> <kapanma.geojson...>\n  \
              seismira-data stable-regions <strec/stable.geojson> <data/regions/stable.sout>\n  \
              seismira-data land-cover <ESACCI-LC-...-2009-v2.0.7.tif> <vs30.sras> <çıktı.sras>\n  \
              seismira-data liq-static <data/ground> <vs30.sras> <çıktı.sras> [--coastal]\n  \

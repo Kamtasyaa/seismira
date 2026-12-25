@@ -755,17 +755,24 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   β 0,6 (yarma-örtme HTU2: 0,7 g; OSM ayırmıyor, SEÇİM). Fay izini kesen
   tünel (2026-11-30): Tablo 7-9 PGD, orta 12 inç, β 0,5 (önceden yol
   eğrisi kullanılıyordu).
-- Zemin yenilmesi (Zhu 2017 sıvılaşma + Nowicki Jessee 2018 heyelan alansal
-  kaplamaları, birleşik 1 − (1 − c_sıv)(1 − c_hey)): yol boyunca 1 km
-  aralıklı örneklerde c, o noktanın göçen zeminde olma olasılığı; örnekler
-  bağımsız: P_zemin = 1 − Π(1 − c). Örnek düşmeyen kısa kenarda (< 0,5 km)
-  kenarın ortası kullanılır (2026-12-25'e kadar hata yüzünden bu kenarlarda
-  zemin payı 0 çıkıyordu; docs/dogrulama.md). Göçen zemin üstündeki yol kapalı
-  sayılır (VARSAYIM). Hazus yol eğrileri kalıcı yer değiştirme (PGD) ister
-  (büyük yollar orta hasar medyanı 24 inç, şehir yolları 12 inç, β 0,7);
-  modellerimiz PGD vermez. Bu yüzden zemin kısmı ÜST TAHMİNDİR: her
-  sıvılaşma yolu kapatacak kadar oturma / yanal yayılma üretmez.
-  Kahramanmaraş'ta Amik Ovası'nda yoğun kapanma çıkıyor (2026-11-29).
+- Zemin yenilmesi (2026-12-26'da değişti; Zhu 2017 sıvılaşma + Nowicki
+  Jessee 2018 heyelan alansal kaplamaları): c, noktanın göçen zeminde olma
+  olasılığı. Yolun her 1 km'si bir bağımsız şans, uzunlukla orantılı:
+  P_zemin = 1 − Π(1 − p)^(Δs / 1 km), p = 1 − (1 − k·c_sıv)(1 − c_hey).
+  Sonuç yolun OSM'de kaç parçaya bölündüğüne bağlı değildir (birim testi).
+  - Heyelan altındaki yol kapalı sayılır (VARSAYIM).
+  - Sıvılaşan zeminde kapanma olasılığı k, Hazus oturmasından: 4.2 SP3 Tablo
+    4-13, "çok yüksek" duyarlılık 12 inç, belirsizlik yarısı ile iki katı
+    arasında düzgün dağılım (Bölüm 4.2.2.1.3.2); aynı el kitabının PGD
+    eğrileriyle (Tablo 7-5 / 7-6 / 7-9). Büyük yol ~0,25, diğer yol ~0,58,
+    tünel ~0,60, köprü ~1. Zhu 2017 Hazus duyarlılık sınıfı vermediği için her yerde en
+    yüksek sınıf kullanılır (VARSAYIM, üst tahmin: yüksek 6, orta 2 inç).
+    Yanal yayılma dahil DEĞİL (Eş. 4-12 sınıfa göre eşik ivme ister).
+  - Önceki kurallar: v0.3.0'a kadar 0,5 km'den kısa kenarda 0; v0.3.1'de kısa
+    kenarın her birine tam kaplama. İkisinde de sıvılaşan zemindeki her yol
+    kapalıydı. v0.3.1 kuralı YANLIŞTI: bir yolu ne kadar çok parçaya bölersen o
+    kadar çok kapanma veriyordu. Gözlemle karşılaştırma: docs/dogrulama.md
+    "Yol kapanması: gözlenen kapanmalarla".
 - Yüzey faylanması (2026-11-29): kırık parçasının üst kenarı ≤ 2 km
   (SEÇİM, kaynaklı eşik değil: modelde ztor = derinlik − ½·genişlik·sin
   eğim; Kahramanmaraş Mw 7,8 yüzeyi yırttığı halde ztor ≈ 1 km) ve
@@ -797,16 +804,17 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   388 774 kenar, 255 949 km; köprü (≥ 20 m) 11 412'nin 2'si, tünel 2 274'ün
   0'ı muhtemelen kapalı; 1 692 hastane, 122 şehir; hesap ~1 s. Yüzey
   faylanmasıyla: P ≥ %50 kenar 150 → 355, hastaneye süresi ≥ 10 dk uzayan
-  331 → 2 104 km, kopan 229 → 549 km (2026-12-25 kısa kenar düzeltmesinden
-  önceki sayılar; yenileri docs/dogrulama.md sonunda). Şehirlerin (≥ 15 000 nüfus) çoğunda
+  331 → 2 104 km, kopan 229 → 549 km (o günkü zemin kuralıyla; güncel
+  sayılar docs/dogrulama.md sonunda). Şehirlerin (≥ 15 000 nüfus) çoğunda
   hastane olduğu için şehir süreleri değişmiyor. Nitel karşılaştırma
   (DOĞRULAMA DEĞİL): yayımlanan incelemelere göre fay kırığı TAG otoyolunu
   ve Gaziantep–Kahramanmaraş devlet yolunu kesti, erişim ikincil yollardan
   sağlandı; ana ulaşım altyapısı büyük ölçüde çalışır kaldı, ağır köprü
   hasarı birkaç yerde (Nurdağı viyadükleri) yoğunlaştı, 2 500'den fazla
   heyelan oldu (ISPRS Archives XLVIII-M-1-2023, 417; Frontiers in Built
-  Environment 2025, 10.3389/fbuil.2025.1572885; Kobe Üniv. raporu). Sayısal
-  karşılaştırma (KGM kapanma kaydı, Bas vd. köprü veri tabanı) YAPILMADI.
+  Environment 2025, 10.3389/fbuil.2025.1572885; Kobe Üniv. raporu). Türkiye
+  için sayısal karşılaştırma (KGM kapanma kaydı, Bas vd. köprü veri tabanı)
+  YAPILMADI; Japonya'da iki depremle yapıldı (docs/dogrulama.md).
 
 ## Uygulama notları
 
@@ -942,8 +950,8 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
 - Katsayılar: USGS nshmp-lib `CY14.csv` (CC0), 2026-11-14 alındı.
   Fonksiyonel biçim nshmp-lib `ChiouYoungs_2014.java` temel modeline göre
   (USGS havza ölçeklemesi, CyberShake, PRVI hariç).
-- Seçimler: RotD50; Kaliforniya/küresel temel model (bölgesel düzeltme
-  yok); yönelim terimi yok; havza terimi 0 (ΔZ1 = 0); Vs30 "tahmini".
+- Seçimler (Faz 3; bölgesel dallar 2026-11-27'de, yönelim terimi 2026-11-26'da
+  eklendi): RotD50; Kaliforniya/küresel temel model; havza terimi 0 (ΔZ1 = 0); Vs30 "tahmini".
   Fay tipi (ters/normal terimleri) kullanıcının seçtiği tipten alınır.
   Kayma açısı elle değiştirilirse tip CY14'ün bayrak tanımına göre seçilir
   (2026-11-15): ters 30° ≤ λ ≤ 150°, normal −120° ≤ λ ≤ −60°, kalanı
@@ -969,7 +977,8 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
     合成した最大値) = RotD100.
 - Iwakiri vd. (2011): 4~7 bağıntısı ~2.5'in altında uygun olmayabilir;
   bu yüzden tüm aralığı kapsayan 0~7 uydurması seçildi.
-- RotD100/RotD50 (PGV) = 1.23: VARSAYIM, DOĞRULANMADI. Shahi & Baker
+- (2026-11-15: aşağıdaki not geçersiz; oran Boore & Kishida 2017'den,
+  "İnceleme notları".) RotD100/RotD50 (PGV) = 1.23: VARSAYIM, DOĞRULANMADI. Shahi & Baker
   (2014) Tablo 1 yalnızca spektral ivme verir (0.5–1 s'de 1.23–1.24).
   Boore & Kishida (2017, BSSA) PGV oranını veriyor ancak erişilemedi
   (yazar sitesinin sertifikası süresi dolmuş). Etkisi ≈ +0.16 şiddet.

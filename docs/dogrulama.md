@@ -61,7 +61,7 @@ Sapmalar docs/dogrulama.md'ye yazılır ve kullanıcıya bildirilir.
   |Δln| 4.6e-4, σ farkı 7e-11. `scripts/gen_psbah20_oq_ref.py` →
   `data/test/psbah20_regional_ref.csv`. Ölçüt (%1) sağlandı.
 
-
+### 2026-11-14 — Seyahat süresi tablosu (ak135) ↔ ObsPy TauP
 
 - 4000 ızgara dışı nokta; en büyük ara değer hatası P 0.094 s, S 0.135 s.
   Ölçüt (< 1 s) sağlandı. (Ayrıntı: docs/bilim.md 7.2.)
@@ -1429,7 +1429,75 @@ kullanıcının gördüğü sayılar):
 | İzmit 1999 | 210 → 317 | 131 → 172 | 108 → 295 |
 | Kumamoto 2016 | 95 → 314 | 45 → 205 | 26 → 57 |
 
-Zemin payı üst tahmindir (docs/bilim.md 7.11): düzeltme bu üst tahmini kısa
-kenarlara da uygular. Gözlenen kapanmalarla sayısal karşılaştırma hâlâ
-YAPILMADI. Hesap süresi değişmedi (Kahramanmaraş ~1,5 s, Noto ~16 s: Tokyo
+GEÇERSİZ (2026-12-26): bu düzeltme (v0.3.1) kapanmaları şişiriyordu; aşağıdaki
+bölümde gözlemle karşılaştırıldı ve kural değiştirildi. Hesap süresi değişmedi (Kahramanmaraş ~1,5 s, Noto ~16 s: Tokyo
 çevresi dahil 3,6 milyon kenar).
+
+## Yol kapanması: gözlenen kapanmalarla (Kumamoto 2026, Noto 2024; 2026-12-26)
+
+- Gözlem: MLIT "通れるマップ" (PDL 1.0; `scripts/fetch_road_closures.py`,
+  depoda değil, yalnızca istatistik yayımlanır).
+  - Kumamoto 2026 (Mw 6,8, 28 Temmuz 2026): 29 ve 30 Temmuz ile 3 Ağustos
+    listelerindeki kapalı kesimler. Kumamoto ilinde yola eşlenen 48 kesim
+    (otoyol 17, ulusal 7, il 24), 302 km (265 km'si otoyol); 5 kayıt eşlenemedi
+    ya da il dışında.
+  - Noto 2024 (Mw 7,5): Ishikawa ilinde ulusal ve il yollarında depremden hemen
+    sonra 87 kapanma (Hokuriku bölge idaresi, dourobu01.pdf); haritadaki 88
+    başlıca hasar noktasının 83'ü yola eşlendi.
+  - Sınırlar: kapanma kesimi kavşaktan kavşağa verilir (km üst sınır); hasar
+    noktaları seçilmiş, tam liste değil; otoyollar hasarsız da kapatılır.
+- Model: Kumamoto 2026 için `data/validation/kumamoto2026/scenario.json` (USGS
+  us6000tgb9, ShakeMap kırılması 43 × 29 km; hazır senaryolara eklenmedi), Noto
+  için hazır senaryo; dağıtılan paketin zemin katmanları; otoyol, ulusal ve il
+  yolları. Komut: `seismira-data validate-roads <id> <zemin klasörü>
+  <geojson...>`.
+
+| | Gözlenen kapanma | v0.3.0 | v0.3.1 | Şimdi |
+|---|---|---|---|---|
+| Kumamoto 2026: beklenen kapalı kenar | 48 kesim | 259 | 2420 | **287** |
+| Noto 2024: beklenen kapalı kenar | 87 yer | 275 | 2490 | **307** |
+| Kumamoto 2026: P ≥ %50 kenar | | 40 | 201 | 37 |
+| Noto 2024: P ≥ %50 kenar | | 52 | 127 | 28 |
+| Kumamoto 2026: beklenen kapalı km | ≤ 302 | 170 | 465 | 111 |
+| Noto 2024: beklenen kapalı km | | 221 | 514 | 146 |
+
+(Kenar = iki kavşak arası; bir kapanma birden çok kenarı kapsayabilir, bu yüzden
+kenar ve kapanma sayısı birebir karşılaştırılamaz.)
+
+- **v0.3.1'deki kısa kenar kuralı yanlıştı:** her kısa parçaya tam kaplama
+  verdiği için kapanma sayısı OSM'nin yolu kaç parçaya böldüğüyle artıyordu (~9
+  kat). Yerine uzunlukla orantılı kural.
+- **Sıvılaşan zemindeki her yolu kapalı saymak da fazlaydı:** yalnızca uzunluk
+  kuralıyla 566 / 582 kenar (462 / 433'ü sıvılaşma). Hazus oturma tablosuyla
+  181 / 157 sıvılaşma, toplam 287 / 307 (docs/bilim.md 7.11).
+- Kalibrasyon (Kumamoto; P aralığı → gözlenen kapalı km payı): 0–0,01 → %4,7;
+  0,01–0,05 → %5,4; 0,05–0,2 → %12,7; 0,2–0,5 → %35,8; ≥ 0,5 → %59,2. Yüksek
+  olasılıklarda uyumlu; düşük olasılıkta az tahmin (uzun kesimler, önlem amaçlı
+  kapatmalar).
+- Yer ayırt etme (AUC; 0,5 = rastgele), otoyol dışı, km başına tehlike:
+  Kumamoto 0,62, Noto 0,65 (sıvılaşma düzeltmesinden önce 0,61 / 0,54).
+  Noto'da en tehlikeli %20 yol hasar noktalarının %27'sini, %50'si %71'ini içeriyor. Nedene göre:
+  heyelan 0,71 / **0,93**, sıvılaşma 0,48 / 0,31, yapı 0,52 / 0,53, fay 0,50 /
+  0,52.
+
+SAPMA (kullanıcıya bildirildi, 2026-12-26): beklenen kapalı kenar hâlâ gözlenen
+kapanma sayısının 3–6 katı; hangi yolun kapanacağı yalnızca heyelanda iyi
+ayırt ediliyor, sıvılaşma katmanı kapanan yolları göstermiyor. Uygulamadaki
+"kapalı" yollar tek tek yol tahmini olarak OKUNMAMALI. Veriye uydurma YAPILMADI:
+iki değişiklik de yayımlanmış tablodan ve ölçekten geliyor.
+
+Hazır senaryolar, dağıtılan veri paketiyle (v0.3.0 → v0.3.1 → şimdi):
+
+| Senaryo | Kapalı kenar (P ≥ %50) | Süresi ≥ 10 dk uzayan (km) | Hastaneden kopan (km) |
+|---|---|---|---|
+| Kahramanmaraş 2023 | 315 → 341 → **225** | 2 124 → 2 557 → **1 680** | 454 → 476 → **336** |
+| İzmit 1999 | 210 → 317 → **178** | 131 → 172 → **148** | 108 → 295 → **82** |
+| Kumamoto 2016 | 95 → 314 → **69** | 45 → 205 → **45** | 26 → 57 → **16** |
+| Noto 2024 | (ölçülmedi) → **83** | **152** | **317** |
+
+## İnceleme: hasar doğrulama aracı (2026-12-26)
+
+`validate-damage` konut noktalarından denize düşenleri atıyordu; uygulamanın
+bina stoku üretimindeki gibi en yakın ile atanıyor. Kahramanmaraş'ta sonuç
+değişmedi (denize düşen nokta yok). Kayıt da yeniden üretildi: 11 il %9,7
+(bina), il başına ×0,60.

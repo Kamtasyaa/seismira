@@ -21,11 +21,14 @@
 //!   geometry.
 //! - Tunnel: Hazus HTU1 (bored / drilled tunnel), PGA moderate damage median
 //!   0.8 g, β 0.6 (Table 7-9).
-//! - Ground failure (areal coverage c of liquefaction + landslide): at each
-//!   sample ~[`GF_STEP_KM`] apart along the road, c is the probability that the
-//!   point lies on failed ground; a road on failed ground counts as closed
-//!   (ASSUMPTION; the Hazus road curves need permanent displacement, our models
-//!   give only coverage). Samples are independent: P = 1 − Π(1 − c).
+//! - Ground failure: the areal coverage c of liquefaction / landslide is the
+//!   probability that a point lies on failed ground. A road on a landslide
+//!   counts as closed (ASSUMPTION); on liquefied ground it closes with the
+//!   probability [`liquefied_p_closed`] of the Hazus settlement. One
+//!   independent chance per [`GF_STEP_KM`] of road, in proportion to the
+//!   length: P = 1 − Π(1 − p)^(Δs / 1 km), so the result does not depend on how
+//!   OSM splits the road. Checked against observed closures (Kumamoto 2026,
+//!   Noto 2024; docs/dogrulama.md).
 //! - Surface faulting: if the top edge of the rupture is at the surface (ztor ≤
 //!   [`SURFACE_ZTOR_KM`], CHOICE; Mw ≥ [`SURFACE_MIN_MW`]), the permanent
 //!   displacement on edges crossing the trace = average displacement (Wells &
@@ -62,7 +65,8 @@ const VERSION: u32 = 1;
 /// Short bridges (culvert, short overpass) are not given structural damage
 /// (same as the 20 m filter for critical facilities).
 pub const MIN_BRIDGE_M: f32 = 20.0;
-/// Ground failure sample spacing (km): a 30″ ground cell is ~0.9 km.
+/// Length of road with one independent chance of ground failure (km): a 30″
+/// ground cell is ~0.9 km.
 pub const GF_STEP_KM: f64 = 1.0;
 /// Probability counted as closed in the access computation (median damage
 /// state).
@@ -104,6 +108,13 @@ pub const HWB_GF_BETA: f64 = 0.2;
 pub const HTU_GF_MODERATE_M: f64 = 12.0 * 0.0254;
 pub const HTU_GF_BETA: f64 = 0.5;
 
+/// Settlement of liquefied ground (m): Hazus 4.2 SP3 Table 4-13, "very high"
+/// susceptibility, 12 inches (high 6, moderate 2, low 1, very low 0); uniform
+/// between half and twice the value (Section 4.2.2.1.3.2). The highest class is
+/// used everywhere (ASSUMPTION, upper estimate): Zhu et al. (2017) gives no
+/// Hazus class. Lateral spreading is not included.
+pub const LIQ_SETTLEMENT_M: f64 = 12.0 * 0.0254;
+
 /// Wells & Coppersmith (1994) Table 2B, log10 AD (m) = a + b·M, s (log10).
 /// Strike-slip: a −6.32, b 0.90, s 0.28 (29 earthquakes, M 5.6–8.1); normal:
 /// −4.45, 0.63, 0.33; the reverse fault relation is not significant at the 95%
@@ -118,10 +129,10 @@ pub fn wc94_average_displacement(fault: crate::quake::FaultType, mw: f64) -> (f6
     (10f64.powf(a + b * mw), s * std::f64::consts::LN_10)
 }
 
-/// Closure probability of an edge crossing the fault trace (Hazus PGD curve,
-/// with the median displacement and its dispersion).
-pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
-    let (median, beta) = if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
+/// Hazus moderate damage curve of an edge for permanent ground displacement:
+/// (median in m, β).
+fn pgd_curve(e: &Edge) -> (f64, f64) {
+    if e.is_bridge() && e.length_m >= MIN_BRIDGE_M {
         (HWB_GF_MODERATE_M, HWB_GF_BETA)
     } else if e.is_tunnel() {
         (HTU_GF_MODERATE_M, HTU_GF_BETA)
@@ -129,7 +140,25 @@ pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
         (HRD_MAJOR_MODERATE_M, HRD_BETA)
     } else {
         (HRD_URBAN_MODERATE_M, HRD_BETA)
-    };
+    }
+}
+
+/// Closure probability of an edge on liquefied ground: mean of the Hazus curve
+/// over the settlement distribution ([`LIQ_SETTLEMENT_M`]).
+pub fn liquefied_p_closed(e: &Edge) -> f64 {
+    let (median, beta) = pgd_curve(e);
+    let n = 32;
+    let sum: f64 = (0..n)
+        .map(|k| LIQ_SETTLEMENT_M * (0.5 + 1.5 * (f64::from(k) + 0.5) / f64::from(n)))
+        .map(|s| normal_cdf((s / median).ln() / beta))
+        .sum();
+    sum / f64::from(n)
+}
+
+/// Closure probability of an edge crossing the fault trace (Hazus PGD curve,
+/// with the median displacement and its dispersion).
+pub fn fault_crossing_p_closed(e: &Edge, ad_m: f64, ln_sd: f64) -> f64 {
+    let (median, beta) = pgd_curve(e);
     if ad_m <= 0.0 {
         return 0.0;
     }
@@ -537,41 +566,41 @@ pub struct EdgeState {
     pub t_s: f32,
 }
 
-/// Ground failure along an edge: 1 − Π(1 − coverage) over samples
-/// ~[`GF_STEP_KM`] apart, the first one half a step from the start. An edge
-/// shorter than half a step gets no such sample: its middle (`mid`) is used.
-fn ground_p_closed(pts: &[(f64, f64)], mid: (f64, f64), coverage: impl Fn(f64, f64) -> f32) -> f64 {
-    let keep_at = |x: f64, y: f64| 1.0 - f64::from(coverage(x, y).clamp(0.0, 1.0));
-    let (mut keep, mut sampled) = (1.0f64, false);
-    let mut carry = GF_STEP_KM / 2.0;
+/// Ground failure along an edge: 1 − Π(1 − p)^(Δs / [`GF_STEP_KM`]) over
+/// pieces of at most half a step, evaluated at their middle; p from the
+/// coverage of liquefaction (closing with probability `on_liquefied`) and of
+/// landslides.
+fn ground_p_closed(
+    pts: &[(f64, f64)],
+    on_liquefied: f64,
+    coverage: impl Fn(f64, f64) -> [f32; 2],
+) -> f64 {
+    let mut ln_keep = 0.0;
     for w in pts.windows(2) {
         let d = approx_km(w[0], w[1]);
-        let mut s = carry;
-        while s <= d {
-            let t = if d > 0.0 { s / d } else { 0.0 };
-            keep *= keep_at(
+        let n = (d / (GF_STEP_KM / 2.0)).ceil().max(1.0);
+        for k in 0..n as u32 {
+            let t = (f64::from(k) + 0.5) / n;
+            let [liq, slide] = coverage(
                 w[0].0 + t * (w[1].0 - w[0].0),
                 w[0].1 + t * (w[1].1 - w[0].1),
-            );
-            sampled = true;
-            s += GF_STEP_KM;
+            )
+            .map(|c| f64::from(c.clamp(0.0, 1.0)));
+            let keep = (1.0 - on_liquefied * liq) * (1.0 - slide);
+            ln_keep += keep.max(1e-9).ln() * d / n / GF_STEP_KM;
         }
-        carry = s - d;
     }
-    if !sampled {
-        keep = keep_at(mid.0, mid.1);
-    }
-    1.0 - keep
+    1.0 - ln_keep.exp()
 }
 
 /// Evaluates the edges. `site`: ground (in the application user Vs30 → map →
 /// reference). `coverage(longitude, latitude)`: areal coverage of ground
-/// failure (liquefaction and landslide combined, 0–1; 0 if unknown). Parallel.
+/// failure (liquefaction, landslide; 0–1, 0 if unknown). Parallel.
 pub fn assess(
     sc: &Scenario,
     edges: &[Edge],
     site: impl Fn((f64, f64)) -> Site + Sync,
-    coverage: impl Fn(f64, f64) -> f32 + Sync,
+    coverage: impl Fn(f64, f64) -> [f32; 2] + Sync,
 ) -> Vec<EdgeState> {
     use rayon::prelude::*;
     let max = sc.max_rrup_km();
@@ -611,7 +640,7 @@ pub fn assess(
                 p_struct = tunnel_p_closed(im_g);
             }
             let pts: Vec<(f64, f64)> = e.pts.iter().map(|&p| Edge::lonlat(p)).collect();
-            let p_ground = ground_p_closed(&pts, mid, &coverage);
+            let p_ground = ground_p_closed(&pts, liquefied_p_closed(e), &coverage);
             let crosses = surface
                 .iter()
                 .any(|&(c, d)| pts.windows(2).any(|w| segments_cross(w[0], w[1], c, d)));
@@ -901,40 +930,43 @@ mod tests {
         Ok(out)
     }
 
-    /// Every edge is sampled for ground failure, however short: a 0.3 km edge
-    /// (one or several pieces) at its middle, a 2 km edge at 0.5 and 1.5 km.
+    /// Ground failure is in proportion to the length: a road gives the same
+    /// probability however it is split, and a short edge is not left out.
     #[test]
-    fn short_edges_are_sampled_for_ground_failure() {
-        let p = |pts: &[(f64, f64)]| {
-            let e = edge(pts, 0, 50);
-            ground_p_closed(pts, e.midpoint(), |_, _| 0.6)
-        };
+    fn ground_failure_does_not_depend_on_splitting() {
         let deg = |km: f64| crate::geo::km_to_deg(km);
-        let close = |a: f64, b: f64| (a - b).abs() < 1e-6;
-        assert!(close(p(&[(0.0, 0.0), (deg(0.3), 0.0)]), 0.6));
-        assert!(close(
-            p(&[
-                (0.0, 0.0),
-                (deg(0.1), 0.0),
-                (deg(0.2), 0.0),
-                (deg(0.3), 0.0)
-            ]),
-            0.6
-        ));
-        assert!(close(p(&[(0.0, 0.0), (deg(2.0), 0.0)]), 1.0 - 0.4 * 0.4));
-        // Coverage only at the middle of the short edge.
-        let e = [(0.0, 0.0), (deg(0.3), 0.0)];
-        let at_mid = |x: f64, _: f64| {
-            if (x - deg(0.15)).abs() < 1e-4 {
-                0.5
-            } else {
-                0.0
-            }
+        let p = |a: f64, b: f64| {
+            ground_p_closed(&[(deg(a), 0.0), (deg(b), 0.0)], 0.5, |_, _| [0.4, 0.1])
         };
-        assert!(close(
-            ground_p_closed(&e, edge(&e, 0, 50).midpoint(), at_mid),
-            0.5
-        ));
+        // One km: (1 − 0.5 · 0.4)(1 − 0.1) = 0.72 stays open.
+        let close = |a: f64, b: f64| (a - b).abs() < 1e-3;
+        assert!(close(p(0.0, 1.0), 0.28), "{}", p(0.0, 1.0));
+        assert!(close(p(0.0, 2.0), 1.0 - 0.72 * 0.72));
+        let parts: f64 = (0..20)
+            .map(|k| 1.0 - p(0.1 * f64::from(k), 0.1 * f64::from(k + 1)))
+            .product();
+        assert!(close(1.0 - parts, p(0.0, 2.0)));
+        assert!(p(0.0, 0.1) > 0.03);
+        // Coverage only on the last of six pieces (0.48 km) is found.
+        let at = |x: f64, _: f64| [0.0, if x > deg(2.4) { 0.5 } else { 0.0 }];
+        let q = ground_p_closed(&[(0.0, 0.0), (deg(2.88), 0.0)], 0.5, at);
+        assert!(close(q, 1.0 - 0.5f64.powf(0.48)), "{q}");
+    }
+
+    /// Hazus 4.2 SP3: 12 inches (uniform 6–24) against the medians 24 inches
+    /// (major road), 12 inches (other road) and 3.9 inches (bridge).
+    #[test]
+    fn closure_on_liquefied_ground() {
+        let mut e = edge(&[(0.0, 0.0), (0.01, 0.0)], 0, 50);
+        e.class = Class::Trunk;
+        let major = liquefied_p_closed(&e);
+        e.class = Class::Tertiary;
+        let other = liquefied_p_closed(&e);
+        e.flags = FLAG_BRIDGE;
+        let bridge = liquefied_p_closed(&e);
+        assert!((0.20..0.28).contains(&major), "{major}");
+        assert!((0.52..0.62).contains(&other), "{other}");
+        assert!(bridge > 0.98, "{bridge}");
     }
 
     #[test]

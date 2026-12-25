@@ -1,0 +1,24 @@
+{
+ "id": "kumamoto2026",
+ "usgs_id": "us6000tgb9",
+ "setting": "crust",
+ "lon": 130.6601,
+ "lat": 32.6177,
+ "depth_km": 8,
+ "mw": 6.8,
+ "strike": 211.5,
+ "dip": 74.1,
+ "rake": -163.8,
+ "hypo_along": 0.484,
+ "hypo_down": 0.263,
+ "length_km": 43.0,
+ "width_km": 29.0,
+ "time": 1785223634658,
+ "source": {
+  "event": "USGS ComCat us6000tgb9, Mww düğüm düzlemi 212/75/-164",
+  "rupture": "USGS ShakeMap (us v10) rupture.json: Source: USGS NEIC Rapid Finite Fault Eventid: us6000tgb9 Model created: 2026-07-28 12:30:36",
+  "dip_from": "ShakeMap kuadı",
+  "skipped_quads": 0,
+  "trace": "tek düzlem (tek parça)"
+ }
+}

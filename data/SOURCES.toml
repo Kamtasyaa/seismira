@@ -595,3 +595,26 @@ modified = true            # only horizontal PGV and PGA kept, converted to the 
 license_checked = "2026-12-23"
 snapshot = "ESM ShakeMap web service, 2026-12-23: INT-20230206_0000008, INT-20230206_0000222, EMSC-20201030_0000082"
 files = "data/validation/*/esm_stationlist.json"
+
+[[dataset]]
+id = "mlit-road-closures"
+validation_only = true     # not shipped with the application; not shown on the Data Sources page
+name = "MLIT passable road maps: Kumamoto 2026 ve Noto 2024 yol kapanmaları (yalnızca doğrulama)"
+url = "https://www.mlit.go.jp/road/saigai/r8kumamoto/index.html"
+license = "Public Data License 1.0 (Japonya)"
+attribution = "国土交通省 (MLIT), 通れるマップ; https://www.mlit.go.jp/road/r6noto/index2.html. Noto çizgilerinin geometrisi: 日本デジタル道路地図協会."
+modified = true            # only statistics published (docs/dogrulama.md); the files are not redistributed
+license_checked = "2026-12-26"
+snapshot = "sha256 values in scripts/fetch_road_closures.py"
+files = "data/raw/kumamoto2026/, data/raw/noto_roads/ (depoda değil)"
+
+[[dataset]]
+id = "usgs-shakemap-kumamoto2026"
+validation_only = true     # not shipped with the application; not shown on the Data Sources page
+name = "USGS ShakeMap ve ComCat, 2026 Kumamoto (us6000tgb9): kırılma ve odak (yalnızca doğrulama)"
+url = "https://earthquake.usgs.gov/earthquakes/eventpage/us6000tgb9"
+license = "Public Domain (USGS)"
+attribution = "U.S. Geological Survey, ShakeMap (us v10)."
+modified = true            # reduced to a single plane (scripts/gen_scenarios.py, build)
+license_checked = "2026-12-26"
+files = "data/validation/kumamoto2026/scenario.json"

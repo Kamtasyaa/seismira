@@ -45,6 +45,9 @@ pub struct InfraResults {
 /// Road network file (OSM, ODbL; [`seismira_core::roads`]), memory-mapped.
 pub type RoadMap = seismira_core::roads::RoadFile<memmap2::Mmap>;
 
+/// Coverage of liquefaction and landslides on the shaking grid (0–1).
+type GroundCoverage = (seismira_core::grid::GridSpec, Vec<[f32; 2]>);
+
 /// Memory-maps `data/roads/roads.sroad` (only the index is read).
 pub fn load_roads(path: &std::path::Path) -> Result<Arc<RoadMap>, String> {
     let err = |e: std::io::Error| format!("{}: {e}", path.display());
@@ -1122,7 +1125,7 @@ fn shake_grid(
     let step = domain.fine_step_for(quality.max_dim());
     // Combined ground failure coverage (liquefaction + landslide; for road
     // closure): grid and 1 − (1 − c_liq)(1 − c_ls).
-    let mut gf_cov: Option<(seismira_core::grid::GridSpec, Vec<f32>)> = None;
+    let mut gf_cov: Option<GroundCoverage> = None;
     for (s, fine) in [(step * COARSE_FACTOR, false), (step, true)] {
         let Some(g) = grid::compute(scenario, &domain, s, window.as_deref(), cancel) else {
             return; // cancelled
@@ -1230,7 +1233,7 @@ fn shake_grid(
             {
                 return;
             }
-            gf_cov = Some((liq.spec, liq.coverage.clone()));
+            gf_cov = Some((liq.spec, liq.coverage.iter().map(|&c| [c, 0.0]).collect()));
             ctx.request_repaint();
             if gr.has_landslide() {
                 let t0 = std::time::Instant::now();
@@ -1256,10 +1259,10 @@ fn shake_grid(
                     && spec.height == ls.spec.height
                 {
                     for (c, &l) in cov.iter_mut().zip(&ls.coverage) {
-                        *c = 1.0 - (1.0 - *c) * (1.0 - l);
+                        c[1] = l;
                     }
                 } else if gf_cov.is_none() {
-                    gf_cov = Some((ls.spec, ls.coverage.clone()));
+                    gf_cov = Some((ls.spec, ls.coverage.iter().map(|&c| [0.0, c]).collect()));
                 }
                 ctx.request_repaint();
             }
@@ -1387,7 +1390,7 @@ fn road_results(
     infra: Option<&InfraMap>,
     cities: &[City],
     sites: &[SiteResult],
-    gf: Option<&(seismira_core::grid::GridSpec, Vec<f32>)>,
+    gf: Option<&GroundCoverage>,
     site: impl Fn((f64, f64)) -> Site + Sync,
 ) -> Option<RoadResults> {
     use seismira_core::roads::{self, ACCESS_MARGIN_DEG};
@@ -1406,14 +1409,14 @@ fn road_results(
         .query(w, s, e, n)
         .inspect_err(|err| log::error!("yol ağı okunamadı: {err}"))
         .ok()?;
-    let coverage = |lon: f64, lat: f64| -> f32 {
+    let coverage = |lon: f64, lat: f64| -> [f32; 2] {
         let Some((spec, cov)) = gf else {
-            return 0.0;
+            return [0.0; 2];
         };
         let col = ((lon - spec.west).rem_euclid(360.0) / spec.cell).floor();
         let row = ((spec.north - lat) / spec.cell).floor();
         if col < 0.0 || row < 0.0 || col >= f64::from(spec.width) || row >= f64::from(spec.height) {
-            return 0.0;
+            return [0.0; 2];
         }
         cov[row as usize * spec.width as usize + col as usize]
     };

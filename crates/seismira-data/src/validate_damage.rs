@@ -70,8 +70,7 @@ fn events() -> Result<Vec<(&'static str, Quake)>> {
     ])
 }
 
-/// (region id → damage) for an earthquake. GHSL weight experiment
-/// (`SEISMIRA_GHSL=<GHS_BUILT_S…tif>`): the province stock is distributed over
+/// GHSL weight experiment (`SEISMIRA_GHSL=<GHS_BUILT_S…tif>`): the province stock is distributed over
 /// the built-up cells of the province in proportion to the GHSL built-up area
 /// of the cell instead of equally. `quant`: the weight is rounded to 3-bit
 /// logarithmic levels (trial to fit it into the two spare bits of the region
@@ -153,6 +152,7 @@ impl Ghsl {
     }
 }
 
+/// (region id → damage) for an earthquake.
 fn run_event(
     q: Quake,
     tt: &TravelTimes,
@@ -231,7 +231,13 @@ pub fn run(sbb_csv: &Path, esrm20_turkey_res: &Path) -> Result<()> {
     );
     for rec in rdr.records() {
         let rec = rec?;
-        let id = regions.id_at(rec[c_lon].parse()?, rec[c_lat].parse()?)?;
+        // Coastal units whose point falls in the sea: nearest province within
+        // 0.5°, as in the `exposure` command.
+        let id = regions
+            .id_near(rec[c_lon].parse()?, rec[c_lat].parse()?, 55.0, |r| {
+                infos[usize::from(r) - 1].country == *b"TR"
+            })
+            .unwrap_or(0);
         let dw = rec[c_dw].parse::<f64>()?;
         let bl = rec[c_b].parse::<f64>()?;
         *dwellings.entry(id).or_default() += dw;
