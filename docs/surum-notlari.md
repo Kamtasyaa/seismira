@@ -3,7 +3,7 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
-## v0.3.3 (taslak)
+## v0.3.3
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
 Unsigned build; see KURULUM.txt in the archive.
