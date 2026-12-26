@@ -3,6 +3,32 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.3.2
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.3.1-hotfix'ten bu yana)**
+- Üç yeni arayüz dili: Fransızca, İtalyanca, Endonezce (Dil menüsü). Bu
+  çeviriler anadili olan biri tarafından KONTROL EDİLMEDİ; hata görürseniz
+  GitHub'da bildirin. Şehir ve il adları İngilizce kaynaktaki biçimiyle
+  görünür.
+- Türkçe metinlerde "siz" dili; Almanca, İspanyolca, Japonca ve İngilizcede
+  küçük metin düzeltmeleri.
+- Veri kaynakları sayfasına Kandilli (KOERI) deprem listesi ve kataloğu
+  eklendi.
+- Hesaplarda değişiklik yok.
+
+**Changes since v0.3.1-hotfix**
+- Three new interface languages: French, Italian and Indonesian (Language
+  menu). These translations have NOT been checked by native speakers; please
+  report mistakes on GitHub. City and province names appear as in the English
+  source data.
+- Small text corrections in Turkish, German, Spanish, Japanese and English.
+- The Kandilli (KOERI) earthquake list and catalogue were added to the data
+  sources page.
+- No changes to the calculations.
+
 ## v0.3.1-hotfix
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

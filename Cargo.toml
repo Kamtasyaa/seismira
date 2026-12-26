@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/seismira-core", "crates/seismira-app", "crates/seismira-data"]
 
 [workspace.package]
-version = "0.3.1-hotfix"
+version = "0.3.2"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
