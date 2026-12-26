@@ -864,4 +864,23 @@ mod tests {
         assert!(s.starts_with("20"), "{s}");
         assert_eq!(&s[8..9], "-");
     }
+
+    /// The exported fault trace loads back with the same branches.
+    #[test]
+    fn exported_fault_loads_back() {
+        let main = [(36.273, 36.369), (37.108, 37.501), (38.435, 38.056)];
+        let splay = [(37.178, 37.431), (37.03, 37.17)];
+        for lines in [vec![&main[..]], vec![&main[..], &splay[..]]] {
+            let mut q = seismira_core::quake::Quake::new((37.0143, 37.2256));
+            q.trace = seismira_core::quake::Trace::branched(&lines);
+            let r = seismira_core::rupture::Rupture::from_quake(&q);
+            let f = crate::userdata::parse_fault(&fault_geojson(&q, &r)).unwrap();
+            assert_eq!(f.skipped, 0);
+            let back = f.trace.branches();
+            assert_eq!(back.len(), lines.len());
+            for (a, b) in back.iter().flat_map(|l| l.iter()).zip(lines.concat()) {
+                assert!((a.0 - b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5);
+            }
+        }
+    }
 }

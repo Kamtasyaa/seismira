@@ -993,3 +993,7 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   bölge kartında "Erken uyarı yok" yazar; rapora seçilen ağ yazılır.
 - Dışa aktarılan fay izi kollarla MultiLineString'dir ve geri yüklenebilir.
 - Geliştirme: `SEISMIRA_NETWORK=sparse|off` (SEISMIRA_PRESET ile).
+- Ekran testi (2026-12-26, görünmez GNOME oturumunda sanal fareyle, Linux
+  sürüm derlemesi): kol çizme ve silme, simülasyon durdurulmuşken ağ
+  değiştirme (Gaziantep: yoğun 4,3 s, seyrek 1,8 s, sistem yok) ve dışa
+  aktarma TAMAM.

@@ -1311,7 +1311,12 @@ mod tests {
             return;
         }
         for src in Source::ALL {
-            let l = fetch(src, 5.0, (2023, 2023), true).unwrap().list;
+            // The Turkish recent lists often have nothing above 5.
+            let min = match src {
+                Source::Afad | Source::Kandilli => 2.0,
+                _ => 5.0,
+            };
+            let l = fetch(src, min, (2023, 2023), true).unwrap().list;
             eprintln!(
                 "{}: {} deprem; ilk {:?}",
                 src.label(),
