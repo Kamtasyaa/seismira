@@ -599,7 +599,8 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   xdg-desktop-portal, GTK bağımlılığı yok; pencere ana iş parçacığında
   açılır, sonuç `pollster` ile yardımcı iş parçacığında beklenir). Linux
   paketinde portal arka ucu (ya da Zenity) gerekir; GNOME/KDE'de hazır.
-- Türler (uzantıdan): .geojson/.json fay izi (en uzun çizgi; > 32 nokta
+- Türler (uzantıdan): .geojson/.json fay izi (en uzun çizgi ana fay, ona ≤
+  10 km boşlukla bağlananlar kol, gerisi alınmaz ve söylenir; toplam > 32 nokta
   Visvalingam ile 32'ye), .tif/.tiff Vs30 (tek bant, coğrafi koordinat;
   100–3000 m/s dışı veri yok; en çok 10⁸ hücre; en yakın hücre), .csv/.txt
   envanter (başlıklı; boylam/enlem/bina sütun adları TR/EN; ; ayraçta
@@ -979,3 +980,16 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   kaydeder; ffmpeg ile birleştirilir (palet 256 renk, tsunami moru ve
   Shindo 7 rengi palete elle eklenir, yoksa maviye / kırmızıya kayar).
   Yanıp sönme bu kayıtta da videodaki zamana göredir (12,5 kare/s).
+
+## Dallanan fay ve erken uyarı ağı (2026-12-26)
+
+- Fay geometrisi: iz varken "Fay izine kol ekle" (haritada çizilir, mevcut iz
+  görünür kalır). Birden çok kol olunca parça tablosunda "Kol n" başlıkları ve
+  ✕ (kolu sil). Toplam 32 nokta dolunca düğme kapanır.
+- İleri seviye: "Erken uyarı sistemi" açılır listesi (yoğun / seyrek / sistem
+  yok). Depremin parçası değildir: hazır senaryoyu "Özel" yapmaz, simülasyonu
+  durdurmaz, uyarı anında yeniden hesaplanır. Oturumlar arası hatırlanmaz
+  (model ağırlıkları gibi). "Sistem yok" iken Shindo ≥ 4 beklenen şehir ve
+  bölge kartında "Erken uyarı yok" yazar; rapora seçilen ağ yazılır.
+- Dışa aktarılan fay izi kollarla MultiLineString'dir ve geri yüklenebilir.
+- Geliştirme: `SEISMIRA_NETWORK=sparse|off` (SEISMIRA_PRESET ile).

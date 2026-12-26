@@ -3,10 +3,11 @@
 
 use eframe::egui::{self, Color32, RichText};
 use seismira_core::gmpe::ngaw2::{MODELS, Model, Weights};
-use seismira_core::quake::{FaultType, Issue, Quake, Setting, limits};
+use seismira_core::quake::{FaultType, Issue, Quake, Setting, Trace, limits};
 use seismira_core::shaking::has_gmpe;
 use seismira_core::slab::{self, Slab2};
 use seismira_core::source::Fault;
+use seismira_core::warning::Network;
 
 use crate::i18n::Lang;
 
@@ -31,27 +32,54 @@ pub struct Draft {
     /// Fault trace being drawn on the map (longitude, latitude); `None`: not
     /// drawing.
     pub drawing: Option<Vec<(f64, f64)>>,
+    /// The drawing becomes a new branch of the existing trace.
+    pub drawing_branch: bool,
+    /// Station network of the hypothetical early warning. Not part of the
+    /// earthquake: changing it does not restart the simulation.
+    pub network: Network,
 }
 
 impl Draft {
     /// Finishes the drawing: with at least 2 points it becomes a trace (at most
-    /// [`seismira_core::quake::MAX_TRACE_POINTS`]); if there is no epicentre it
-    /// is placed in the middle of the trace. `true` if the trace changed.
+    /// [`seismira_core::quake::MAX_TRACE_POINTS`]) or a new branch of the
+    /// existing one. `true` if the trace changed.
     pub fn finish_drawing(&mut self) -> bool {
+        let max = self.max_drawing_points();
+        let branch = std::mem::take(&mut self.drawing_branch);
         let Some(mut pts) = self.drawing.take() else {
             return false;
         };
-        pts.truncate(seismira_core::quake::MAX_TRACE_POINTS);
-        let Some(trace) = seismira_core::quake::Trace::new(&pts) else {
+        pts.truncate(max);
+        let trace = match self.quake.trace {
+            Some(t) if branch => t.with_branch(&pts),
+            _ => Trace::new(&pts),
+        };
+        let Some(trace) = trace else {
             return false;
         };
+        self.set_trace(trace);
+        true
+    }
+
+    /// Number of points the current drawing may have.
+    pub fn max_drawing_points(&self) -> usize {
+        match self.quake.trace {
+            Some(t) if self.drawing_branch => t.free_points(),
+            _ => seismira_core::quake::MAX_TRACE_POINTS,
+        }
+    }
+
+    /// Sets the fault trace; if there is no epicentre it is placed in the
+    /// middle of the first branch.
+    pub fn set_trace(&mut self, trace: Trace) {
         self.quake.trace = Some(trace);
         if !self.has_epicenter {
-            self.quake.epicenter = trace_midpoint(&pts);
+            self.quake.epicenter = trace_midpoint(trace.branches()[0]);
             self.has_epicenter = true;
         }
         self.preset = None;
-        true
+        self.drawing = None;
+        self.drawing_branch = false;
     }
 }
 
@@ -79,6 +107,8 @@ impl Default for Draft {
             has_epicenter: false,
             preset: None,
             drawing: None,
+            drawing_branch: false,
+            network: Network::default(),
         }
     }
 }
@@ -446,10 +476,16 @@ pub fn ui(
                 });
             if let Some(tr) = q.trace {
                 let r = seismira_core::rupture::Rupture::from_quake(q);
+                let branches = tr.branches();
                 ui.label(
                     RichText::new(lang.t_args(
-                        "trace-info",
+                        if branches.len() > 1 {
+                            "trace-info-branches"
+                        } else {
+                            "trace-info"
+                        },
                         &[
+                            ("b", lang.num(branches.len() as f64, 0)),
                             ("n", lang.num(tr.segments() as f64, 0)),
                             ("l", lang.num(r.length, 0)),
                         ],
@@ -464,7 +500,14 @@ pub fn ui(
                 .id_salt("trace-segments")
                 .default_open(false)
                 .show(ui, |ui| {
-                    let mut edited = tr;
+                    let mut edited = Some(tr);
+                    // First segment of each branch, for the headings.
+                    let mut starts = Vec::new();
+                    let mut first = 0;
+                    for b in &branches {
+                        starts.push(first);
+                        first += b.len() - 1;
+                    }
                     // Two columns: "n. length · strike" and the separate dip
                     // (to fit in a narrow panel, `panel_content_fits`).
                     egui::Grid::new("trace-seg-grid")
@@ -475,6 +518,25 @@ pub fn ui(
                             ui.label(RichText::new(t("trace-seg-dip")).small().weak());
                             ui.end_row();
                             for (i, f) in r.segments.iter().enumerate() {
+                                if branches.len() > 1
+                                    && let Ok(k) = starts.binary_search(&i)
+                                {
+                                    ui.label(
+                                        RichText::new(lang.t_args(
+                                            "trace-branch",
+                                            &[("n", lang.num((k + 1) as f64, 0))],
+                                        ))
+                                        .strong(),
+                                    );
+                                    if ui
+                                        .small_button("✕")
+                                        .on_hover_text(t("trace-branch-remove"))
+                                        .clicked()
+                                    {
+                                        edited = tr.without_branch(k);
+                                    }
+                                    ui.end_row();
+                                }
                                 ui.label(format!(
                                     "{}. {} km · {}°",
                                     i + 1,
@@ -488,22 +550,24 @@ pub fn ui(
                                         .on_hover_text(t("trace-seg-own-dip"))
                                         .changed()
                                     {
-                                        edited.set_segment_dip(i, own.then_some(q.dip));
+                                        let mut e = tr;
+                                        e.set_segment_dip(i, own.then_some(q.dip));
+                                        edited = Some(e);
                                     }
                                     let mut d = tr.segment_dip(i).unwrap_or(q.dip);
                                     if ui
                                         .add_enabled(own, number(lang, &mut d, 1.0..=90.0, 0, 0.5))
                                         .changed()
                                     {
-                                        edited.set_segment_dip(i, Some(d));
+                                        let mut e = tr;
+                                        e.set_segment_dip(i, Some(d));
+                                        edited = Some(e);
                                     }
                                 });
                                 ui.end_row();
                             }
                         });
-                    if edited != tr {
-                        q.trace = Some(edited);
-                    }
+                    q.trace = edited;
                 });
                 if ui.button(t("trace-remove")).clicked() {
                     q.trace = None;
@@ -548,6 +612,20 @@ pub fn ui(
                         .clicked()
                     {
                         draft.drawing = Some(Vec::new());
+                        draft.drawing_branch = false;
+                        action = Action::Stop;
+                    }
+                    // A branch needs at least two free points.
+                    if let Some(tr) = q.trace
+                        && ui
+                            .add_enabled(
+                                !running && tr.free_points() >= 2,
+                                egui::Button::new(t("trace-add-branch")),
+                            )
+                            .clicked()
+                    {
+                        draft.drawing = Some(Vec::new());
+                        draft.drawing_branch = true;
                         action = Action::Stop;
                     }
                 }
@@ -646,6 +724,26 @@ pub fn ui(
                 ))
                 .weak(),
             );
+            // Hypothetical early warning: station network.
+            ui.add_space(6.0);
+            let l = ui.label(t("eew-network")).id;
+            egui::ComboBox::from_id_salt("eew-network")
+                .selected_text(t(network_key(draft.network)))
+                .width(ui.available_width())
+                .wrap_mode(egui::TextWrapMode::Truncate)
+                .show_ui(ui, |ui| {
+                    for n in Network::ALL {
+                        ui.selectable_value(&mut draft.network, n, t(network_key(n)));
+                    }
+                })
+                .response
+                .labelled_by(l);
+            let note = match draft.network {
+                Network::Dense => "eew-dense-note",
+                Network::Sparse => "eew-sparse-note",
+                Network::Off => "eew-none-note",
+            };
+            ui.label(RichText::new(t(note)).small().weak());
         });
 
     if q.setting == seismira_core::quake::Setting::ShallowCrust {
@@ -654,6 +752,7 @@ pub fn ui(
 
     if cancel_drawing {
         draft.drawing = None;
+        draft.drawing_branch = false;
     }
     if finish_drawing {
         draft.finish_drawing();
@@ -702,6 +801,15 @@ pub fn ui(
     ui.add_space(8.0);
     ui.label(RichText::new(t("ranges-note")).small().weak());
     action
+}
+
+/// Translation key of the early warning network.
+pub fn network_key(n: Network) -> &'static str {
+    match n {
+        Network::Dense => "eew-dense",
+        Network::Sparse => "eew-sparse",
+        Network::Off => "eew-none",
+    }
 }
 
 /// Translation key for the model weights.
@@ -803,6 +911,7 @@ mod preset_tests {
                 has_epicenter: true,
                 preset: Some(p.id.clone()),
                 drawing: None,
+                ..Draft::default()
             };
             let mut h = egui_kittest::Harness::builder()
                 .with_context_setup(|ctx| {
@@ -853,6 +962,16 @@ mod preset_tests {
         d.drawing = Some(vec![a, b]);
         assert!(d.finish_drawing());
         assert_eq!(d.quake.epicenter, e);
+        // A branch is added to the trace; the next drawing replaces it again.
+        d.drawing = Some(vec![(30.5, 40.1), (30.6, 40.4)]);
+        d.drawing_branch = true;
+        assert_eq!(d.max_drawing_points(), 30);
+        assert!(d.finish_drawing() && !d.drawing_branch);
+        let t = d.quake.trace.unwrap();
+        assert_eq!((t.branches().len(), t.segments()), (2, 2));
+        d.drawing = Some(vec![a, b, c]);
+        assert!(d.finish_drawing());
+        assert_eq!(d.quake.trace.unwrap().branches().len(), 1);
     }
 
     /// The panel content must not exceed the panel width (bug of 2026-11-24: a
@@ -879,6 +998,7 @@ mod preset_tests {
                         // instruction text).
                         drawing: (p.id == "kumamoto2016")
                             .then(|| vec![(130.7, 32.7), (130.9, 32.8)]),
+                        ..Draft::default()
                     };
                     let mut h = egui_kittest::Harness::builder()
                         .with_accessibility_check(false)

@@ -75,9 +75,16 @@ pub struct Member {
     pub whole_fault: bool,
 }
 
-/// Fault line of the given earthquake: top edge trace of the rupture.
+/// Fault line of the given earthquake: top edge trace of the rupture. With
+/// branches only the longest one: the ruptures of the scenarios move along one
+/// line.
 pub fn fault_line(base: &Quake) -> Vec<(f64, f64)> {
-    Rupture::from_quake(base).trace_lonlat()
+    Rupture::from_quake(base)
+        .traces_lonlat()
+        .into_iter()
+        .rev()
+        .max_by(|a, b| polyline_km(a).total_cmp(&polyline_km(b)))
+        .unwrap_or_default()
 }
 
 fn polyline_km(line: &[(f64, f64)]) -> f64 {
@@ -323,7 +330,7 @@ mod tests {
             );
             // The epicentre is on the rupture.
             let d = m.quake.trace.unwrap();
-            let mid = d.points()[0];
+            let mid = d.branches()[0][0];
             assert!(geo::distance_km(mid, m.quake.epicenter) <= m.length_km / 2.0 + 0.5);
         }
         let big: Vec<&Member> = ms.iter().filter(|m| m.quake.mw == 8.0).collect();

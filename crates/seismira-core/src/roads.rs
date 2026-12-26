@@ -605,14 +605,15 @@ pub fn assess(
     use rayon::prelude::*;
     let max = sc.max_rrup_km();
     // Trace of the rupture segments that reach the surface.
-    let trace = sc.fault.trace_lonlat();
+    let ends = sc.fault.traces_lonlat();
+    let ends = ends.iter().flat_map(|t| t.windows(2).map(|w| (w[0], w[1])));
     let surface: Vec<((f64, f64), (f64, f64))> = sc
         .fault
         .segments
         .iter()
-        .enumerate()
-        .filter(|(_, f)| f.ztor <= SURFACE_ZTOR_KM && sc.quake.mw >= SURFACE_MIN_MW)
-        .filter_map(|(i, _)| Some((*trace.get(i)?, *trace.get(i + 1)?)))
+        .zip(ends)
+        .filter(|(f, _)| f.ztor <= SURFACE_ZTOR_KM && sc.quake.mw >= SURFACE_MIN_MW)
+        .map(|(_, e)| e)
         .collect();
     let (ad, ad_sd) = wc94_average_displacement(sc.quake.fault, sc.quake.mw);
     edges

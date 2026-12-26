@@ -189,7 +189,7 @@ def build(sid, eid, setting):
             if abs((cand - strike + 180) % 360 - 180) > 90:
                 strike = (strike + 180) % 360
                 along = 1.0 - along
-    trace, trace_note = chain_trace(keep, (lon, lat), strike, length)
+    trace, branches, trace_note = chain_trace(keep, (lon, lat), strike, length)
     width = (zbot - ztop) / math.sin(math.radians(dip))
     down = min(max((depth - ztop) / (zbot - ztop), 0.0), 1.0)
     return {
@@ -216,6 +216,7 @@ def build(sid, eid, setting):
             "trace": trace_note,
         },
         **({"trace": trace} if trace else {}),
+        **({"branches": branches} if branches else {}),
     }
 
 
@@ -224,9 +225,9 @@ def chain_trace(keep, origin, strike, length):
     single trace. Conditions: the quads do not overlap along the axis (≤ 1 km
     tolerance), the gap between consecutive quads is ≤ GAP_KM (steps are bridged
     with a straight segment), and the trace covers ≥ 90% of the rupture length.
-    Otherwise (e.g. parallel branches) None: the application uses the single
-    plane. Consecutive points closer than 1 km are merged (segments are ≥ 1 km
-    in the application)."""
+    Otherwise None: the application uses the single plane. Quads beside the chain
+    become branches. Consecutive points closer than 1 km are merged (segments are
+    ≥ 1 km in the application). Returns (trace, branches, note)."""
     GAP_KM = 10.0
     s = (math.sin(math.radians(strike)), math.cos(math.radians(strike)))
     proj = lambda xy: xy[0] * s[0] + xy[1] * s[1]
@@ -236,52 +237,83 @@ def chain_trace(keep, origin, strike, length):
         if len(pts) < 2:
             continue
         xy = [local_xy(origin, p) for p in pts]
+        pts, xy = unfold(pts, xy)
         if proj(xy[-1]) < proj(xy[0]):
             pts.reverse()
             xy.reverse()
         items.append((proj(xy[0]), proj(xy[-1]), pts, xy))
     if not items:
-        return None, "yok (kuad yok)"
+        return None, [], "yok (kuad yok)"
     # Branches: from long to short; a quad whose axis interval overlaps that of an
-    # accepted quad by more than min(1 km, half its own length) is a parallel branch
-    # and is skipped.
+    # accepted quad by more than min(1 km, half its own length) lies beside the chain:
+    # a branch.
     items.sort(key=lambda it: it[1] - it[0], reverse=True)
-    accepted, branches = [], 0
+    accepted, beside = [], []
     for it in items:
         own = it[1] - it[0]
         if any(min(it[1], a[1]) - max(it[0], a[0]) > min(1.0, 0.5 * own) for a in accepted):
-            branches += 1
+            beside.append(it)
         else:
             accepted.append(it)
     items = sorted(accepted, key=lambda it: it[0])
     pts, xys = list(items[0][2]), list(items[0][3])
     for a, b in zip(items, items[1:]):
         if b[0] < a[1] - 1.0:
-            return None, "tek düzlem (kuadlar eksen boyunca örtüşüyor: paralel kol/dallanma)"
+            return None, [], "tek düzlem (kuadlar eksen boyunca örtüşüyor: paralel kol/dallanma)"
         gap = math.dist(a[3][-1], b[3][0])
         if gap > GAP_KM:
-            return None, f"tek düzlem (kuadlar arası boşluk {gap:.1f} km > {GAP_KM:.0f})"
+            return None, [], f"tek düzlem (kuadlar arası boşluk {gap:.1f} km > {GAP_KM:.0f})"
         pts += b[2]
         xys += b[3]
-    # Merge consecutive points closer than 1 km.
+    out, oxy = merge_close(pts, xys)
+    extent = proj(oxy[-1]) - proj(oxy[0])
+    if extent < 0.9 * length:
+        return None, [], f"tek düzlem (iz kapsamı {extent:.0f} km < %90 × {length:.0f})"
+    if len(out) < 3:
+        return None, [], "tek düzlem (tek parça)"
+    if len(out) > 32:
+        return None, [], f"tek düzlem ({len(out)} nokta > 32)"
+    rounded = lambda line: [[round(a, 4), round(b, 4)] for a, b in line]
+    dist = lambda line: sum(math.dist(a, b) for a, b in zip(line, line[1:]))
+    # Branches from long to short, while they are ≥ 1 km and fit in the 32 points of
+    # the application.
+    branches, branch_len, n = [], 0.0, len(out)
+    for _, _, bpts, bxys in beside:
+        b, bxy = merge_close(bpts, bxys)
+        if len(b) >= 2 and math.dist(bxy[0], bxy[1]) >= 1.0 and n + len(b) <= 32:
+            branches.append(rounded(b))
+            branch_len += dist(bxy)
+            n += len(b)
+    note = f"{len(out) - 1} parça, {dist(oxy):.0f} km ({len(items)} kuad uç uca)"
+    if branches:
+        note += f"; {len(branches)} kol, {branch_len:.0f} km"
+    if len(beside) > len(branches):
+        note += f"; {len(beside) - len(branches)} kol kuadı atlandı (< 1 km ya da 32 nokta sınırı)"
+    return rounded(out), branches, note
+
+
+def unfold(pts, xys):
+    """Puts the points of a line that doubles back on itself in order along its main
+    axis. In the USGS model of Pazarcık 2023 the Narlı splay is listed as middle,
+    north end, south end: 43 km instead of 32."""
+    seg = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(xys, xys[1:])]
+    if all(a[0] * b[0] + a[1] * b[1] >= 0 for a, b in zip(seg, seg[1:])):
+        return pts, xys
+    az = math.radians(principal_axis(xys))
+    order = sorted(range(len(xys)), key=lambda i: xys[i][0] * math.sin(az) + xys[i][1] * math.cos(az))
+    return [pts[i] for i in order], [xys[i] for i in order]
+
+
+def merge_close(pts, xys):
+    """Merges consecutive points closer than 1 km (xys: local km); the end is kept."""
     out, oxy = [pts[0]], [xys[0]]
     for p, xy in zip(pts[1:], xys[1:]):
         if math.dist(oxy[-1], xy) >= 1.0:
             out.append(p)
             oxy.append(xy)
-    if math.dist(oxy[-1], xys[-1]) > 0 and len(out) > 1:
+    if len(out) > 1:
         out[-1], oxy[-1] = pts[-1], xys[-1]
-    extent = proj(oxy[-1]) - proj(oxy[0])
-    if extent < 0.9 * length:
-        return None, f"tek düzlem (iz kapsamı {extent:.0f} km < %90 × {length:.0f})"
-    if len(out) < 3:
-        return None, "tek düzlem (tek parça)"
-    if len(out) > 32:
-        return None, f"tek düzlem ({len(out)} nokta > 32)"
-    trace_len = sum(math.dist(a, b) for a, b in zip(oxy, oxy[1:]))
-    note = (f"{len(out) - 1} parça, {trace_len:.0f} km ({len(items)} kuad uç uca, "
-            f"{branches} kol/dallanma kuadı atlandı)")
-    return [[round(a, 4), round(b, 4)] for a, b in out], note
+    return out, oxy
 
 
 def principal_axis(xy):

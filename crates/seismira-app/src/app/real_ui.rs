@@ -462,17 +462,18 @@ impl SeismiraApp {
             q.fault = FaultType::from_rake(p.rake);
             match g {
                 Geometry::Trace {
-                    points,
+                    branches,
                     dip,
                     width,
                     hypo_down,
                 } => {
-                    q.trace = seismira_core::quake::Trace::new(points);
-                    segments = points.len() - 1;
+                    q.trace = seismira_core::quake::Trace::branched(branches);
+                    segments = q.trace.map_or(0, |t| t.segments());
                     q.dip = *dip;
                     q.hypo_down = *hypo_down;
-                    let len: f64 = points
-                        .windows(2)
+                    let len: f64 = branches
+                        .iter()
+                        .flat_map(|b| b.windows(2))
                         .map(|w| seismira_core::geo::distance_km(w[0], w[1]))
                         .sum();
                     q.rupture_km = Some([len.round(), width.round().max(1.0)]);
@@ -524,6 +525,7 @@ impl SeismiraApp {
         self.draft.has_epicenter = true;
         self.draft.preset = None;
         self.draft.drawing = None;
+        self.draft.drawing_branch = false;
         self.map.center_on((rq.lon, rq.lat));
         let stations = std::mem::take(&mut detail.stations);
         let n_stations = stations.len();

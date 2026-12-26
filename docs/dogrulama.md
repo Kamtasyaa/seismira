@@ -1501,3 +1501,35 @@ Hazır senaryolar, dağıtılan veri paketiyle (v0.3.0 → v0.3.1 → şimdi):
 bina stoku üretimindeki gibi en yakın ile atanıyor. Kahramanmaraş'ta sonuç
 değişmedi (denize düşen nokta yok). Kayıt da yeniden üretildi: 11 il %9,7
 (bina), il başına ×0,60.
+
+## Dallanan fay: Narlı kolu ve Ridgecrest kolları (2026-12-26)
+
+Hazır senaryolarda ana izin yanında kalan ShakeMap kuadları artık atlanmıyor,
+kol oluyor (`gen_scenarios.py`, `branches`): Kahramanmaraş'a Narlı kolu (32 km;
+merkez üssü bu kolda, ana ize 18 km), Ridgecrest'e 2 kol (9 km; 2 küçük kuad
+< 1 km ya da nokta sınırı yüzünden atlandı). USGS dosyasında Narlı kolunun
+noktaları sırasız (orta, kuzey uç, güney uç; bu haliyle 43 km): geri dönen
+çizgi ana ekseni boyunca sıralanır (`unfold`). Diğer senaryolar değişmedi.
+
+`validate-shakemap --scenario … --vs30 … --slab …`, ort. ΔI (JMA):
+
+| Veri | satır | önce | kollarla |
+|---|---|---|---|
+| Kahramanmaraş, ShakeMap (192), 0–25 km (34 ist.) | A (USGS mesafesi) | +0,09 | +0,09 |
+| | B (bizim geometri) | +0,13 | **+0,08** |
+| | C (bizim Vs30) | +0,13 | **+0,09** |
+| Kahramanmaraş, ShakeMap, tümü | C | −0,02 / std ln 0,58 / %96 | −0,03 / 0,58 / %96 |
+| Kahramanmaraş, AFAD-ESM (176), 0–25 km (31 ist.) | C | +0,14 | **+0,09** |
+| Kahramanmaraş, KOERI (11), tümü | C | −0,30 / std ln 0,71 | −0,34 / 0,65 |
+| Ridgecrest (537), tümü | C | −0,22 / 0,78 / %91 | −0,22 / 0,78 / %91 |
+
+Mesafelerimiz fay yakınında ShakeMap'inkilerle artık uyumlu. 50 km'den uzakta
+değişim yok. Yönelim (`validate-directivity`): SA 1 s std 0,743 → 0,753, SA 3 s
+0,725 → 0,728 (n 51 → 52); eğim yine pozitif.
+
+Hasar (`validate-damage`), model / gözlenen konut: Gaziantep 1,11 → **1,63**
+(KÖTÜLEŞTİ: Narlı kolu bu ile yakın, sarsıntı arttı), Kahramanmaraş 0,59 →
+0,60, Kilis 0,45 → 0,50, diğerleri aynı. 11 il bina toplamı %9,7 → %10,2
+(gözlenen %8,9); il ortalaması ln(model/gözlenen) −0,50 → −0,46. Sarsıntı
+kayıtlarla daha iyi uyduğu için geometri korundu; Gaziantep'teki fazlalık
+kırılganlık / bina stoku tarafında (kod ayarlanmadı).

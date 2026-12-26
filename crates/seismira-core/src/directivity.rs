@@ -195,15 +195,11 @@ pub struct Directivity {
 impl Directivity {
     /// For `rupture` and the rake (including the centring table, ~10–50 ms).
     pub fn new(rupture: &Rupture, rake: f64) -> Self {
-        let planes: Vec<Plane> = rupture
-            .segments
-            .iter()
-            .map(|f| Plane::new(f, rake))
-            .collect();
+        // A branched rupture: only the longest branch ([`crate::rupture`]).
+        let (segments, total, hu, hv) = rupture.main_branch();
+        let planes: Vec<Plane> = segments.iter().map(|f| Plane::new(f, rake)).collect();
         // Hypocentre: position along the trace and along dip, 10% rule
         // (relative to the total length for multiple segments).
-        let (hu, hv) = rupture.hypocenter_plane();
-        let total = rupture.length;
         let hu = hu.clamp(0.1 * total, 0.9 * total);
         let hv = hv.clamp(0.1 * rupture.width, 0.9 * rupture.width);
         let mut acc = 0.0;

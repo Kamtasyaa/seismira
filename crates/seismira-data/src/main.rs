@@ -801,12 +801,23 @@ fn scenario_quake(id: &str) -> Result<seismira_core::quake::Quake> {
     q.hypo_down = num("hypo_down")?;
     q.rupture_km = Some([num("length_km")?, num("width_km")?]);
     if let Some(tr) = s["trace"].as_array() {
-        let pts = tr
-            .iter()
-            .map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
+        // The main fault, then its branches (`branches`, optional).
+        let lines = std::iter::once(tr)
+            .chain(
+                s["branches"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|b| b.as_array()),
+            )
+            .map(|l| {
+                l.iter()
+                    .map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
+                    .collect::<Option<Vec<_>>>()
+            })
             .collect::<Option<Vec<_>>>()
             .context("iz noktası")?;
-        q.trace = Some(seismira_core::quake::Trace::new(&pts).context("iz nokta sayısı")?);
+        q.trace = Some(seismira_core::quake::Trace::branched(&lines).context("iz nokta sayısı")?);
     }
     Ok(q)
 }

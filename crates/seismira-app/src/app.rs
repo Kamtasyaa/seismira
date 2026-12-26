@@ -313,18 +313,15 @@ fn early_warning(
     results: &[compute::RegionResult],
     tt: &seismira_core::traveltime::TravelTimes,
     depth_km: f64,
-    station_km: f64,
+    network: seismira_core::warning::Network,
+    land_km: Option<f64>,
 ) -> Option<Alert> {
     use seismira_core::warning;
     let max = results.iter().map(|r| r.summary.max).max()?;
     if !warning::issued(max) {
         return None;
     }
-    let sys = warning::System {
-        station_km,
-        ..warning::System::DENSE
-    };
-    let t = sys.alert_time(tt, depth_km)?;
+    let t = network.alert_time(tt, depth_km, land_km)?;
     let mut covered: Vec<_> = results
         .iter()
         .filter(|r| warning::region_covered(r.summary.max))
@@ -907,6 +904,12 @@ impl SeismiraApp {
                     Err(e) => log::error!("SEISMIRA_OBSERVED: {e}"),
                 }
             }
+            // `SEISMIRA_NETWORK=sparse|off`: early warning network.
+            match std::env::var("SEISMIRA_NETWORK").as_deref() {
+                Ok("sparse") => self.draft.network = seismira_core::warning::Network::Sparse,
+                Ok("off") => self.draft.network = seismira_core::warning::Network::Off,
+                _ => {}
+            }
             // `SEISMIRA_PRESET_START=1`: starts immediately (report / export
             // trial; together with `SEISMIRA_EXPORT=1`).
             if std::env::var("SEISMIRA_PRESET_START").is_ok_and(|v| v == "1") {
@@ -1172,6 +1175,7 @@ impl SeismiraApp {
         self.batch_map_frame();
         self.map.reduce_motion = self.reduce_motion;
         let out = self.map.ui(ui, frame, crate::MSAA);
+        let max_points = self.draft.max_drawing_points();
         if let Some(pts) = &mut self.draft.drawing {
             // Drawing the fault trace: a click adds a point, double-click /
             // Enter finishes, Esc cancels, Backspace deletes the last point
@@ -1192,12 +1196,13 @@ impl SeismiraApp {
                 }
             } else if esc && !typing {
                 self.draft.drawing = None;
+                self.draft.drawing_branch = false;
             } else {
                 if back && !typing {
                     pts.pop();
                 }
                 if let Some(c) = out.clicked
-                    && pts.len() < seismira_core::quake::MAX_TRACE_POINTS
+                    && pts.len() < max_points
                 {
                     pts.push(c);
                 }
@@ -1243,6 +1248,10 @@ impl SeismiraApp {
                 }
             }
         } else if let Some(pts) = &self.draft.drawing {
+            // While a branch is drawn the existing trace stays visible.
+            if self.draft.drawing_branch {
+                self.draw_fault(ui, rect, &self.draft.quake, false);
+            }
             self.draw_trace_preview(ui, rect, pts, out.hover);
         } else if self.draft.has_epicenter {
             self.draw_fault(ui, rect, &self.draft.quake, false);
@@ -1495,12 +1504,13 @@ impl SeismiraApp {
                 self.map.draw_lonlat_line(ui, rect, &ring, outline);
             }
         }
-        let tr = rupture.trace_lonlat();
-        let mut line = Vec::new();
-        for w in tr.windows(2) {
-            line.extend(densify(w[0], w[1]));
+        for tr in rupture.traces_lonlat() {
+            let mut line = Vec::new();
+            for w in tr.windows(2) {
+                line.extend(densify(w[0], w[1]));
+            }
+            self.map.draw_lonlat_line(ui, rect, &line, edge);
         }
-        self.map.draw_lonlat_line(ui, rect, &line, edge);
     }
 
     /// Fault trace being drawn: the points, the line between them and a dashed
@@ -1639,6 +1649,11 @@ impl SeismiraApp {
                 } else {
                     (lang.t("tip-blind-zone"), text)
                 });
+            } else if self.draft.network == seismira_core::warning::Network::Off
+                && r.motion
+                    .is_some_and(|m| seismira_core::warning::region_covered(m.shindo()))
+            {
+                lines.push((lang.t("eew-none-card"), weak));
             }
             lines.push((
                 lang.t_args("tip-distance", &[("d", lang.num(r.dist.rrup, 0))]),
@@ -1741,6 +1756,21 @@ impl SeismiraApp {
         };
     }
 
+    /// The hypothetical early warning from the region results and the chosen
+    /// station network (no new computation of the shaking).
+    fn update_alert(&mut self) {
+        self.alert = match (&self.travel_times, &self.sim) {
+            (Ok(tt), Some(sim)) => early_warning(
+                &self.region_results,
+                tt,
+                sim.quake.depth_km,
+                self.draft.network,
+                self.results.as_ref().map_or(Some(0.0), |c| c.land_km),
+            ),
+            _ => None,
+        };
+    }
+
     /// Region card (Section 10): maximum and widespread Shindo, arrivals, early
     /// warning. The values are the final estimate (as on the city card).
     /// Estimated damage is added in Phase 6, tsunami in Phase 8.
@@ -1835,6 +1865,10 @@ impl SeismiraApp {
                     (lang.t("region-blind"), text)
                 }
             });
+        } else if self.draft.network == seismira_core::warning::Network::Off
+            && seismira_core::warning::region_covered(s.max)
+        {
+            lines.push((lang.t("eew-none-card"), weak));
         }
         // Tsunami: highest category on the region's coast, estimate, first
         // arrival.
@@ -2885,6 +2919,7 @@ impl eframe::App for SeismiraApp {
                         && !issues.iter().any(|i| i.blocks());
                     let running = self.sim.is_some();
                     let slab = self.slab.as_deref();
+                    let network = self.draft.network;
                     match panel::ui(
                         ui,
                         lang,
@@ -2905,6 +2940,9 @@ impl eframe::App for SeismiraApp {
                             self.start_sim(&ctx);
                         }
                         panel::Action::None => {}
+                    }
+                    if self.draft.network != network {
+                        self.update_alert();
                     }
                     // Ctrl + Enter (⌘ + Enter on macOS): Start.
                     let start_key = ui.input_mut(|i| {
@@ -2961,19 +2999,8 @@ impl eframe::App for SeismiraApp {
                     compute::JobMsg::Regions(r, lines) => {
                         self.map.set_region_lines(lines);
                         self.region_events = region_events(&r);
-                        self.alert = match (&self.travel_times, &self.sim) {
-                            (Ok(tt), Some(sim)) => early_warning(
-                                &r,
-                                tt,
-                                sim.quake.depth_km,
-                                self.results.as_ref().map_or(
-                                    seismira_core::warning::System::DENSE.station_km,
-                                    |c| c.station_km,
-                                ),
-                            ),
-                            _ => None,
-                        };
                         self.region_results = r;
+                        self.update_alert();
                     }
                     compute::JobMsg::Damage(d) => self.damage = Some(d),
                     compute::JobMsg::GroundFailure {

@@ -415,9 +415,10 @@ pub struct CityResults {
     pub sites: Vec<SiteResult>,
     /// Felt limit (degrees); the rings are drawn faint beyond it.
     pub felt_radius_deg: Option<f64>,
-    /// Distance of the hypothetical early warning's first station (km): nearest
-    /// land for the open sea ([`seismira_core::warning::first_station_km`]).
-    pub station_km: f64,
+    /// Distance from the epicentre to the nearest land (km; `None`: none within
+    /// the search radius), for the hypothetical early warning's first station
+    /// ([`seismira_core::warning::Network::first_station_km`]).
+    pub land_km: Option<f64>,
     /// Distance limit of the ground motion model (Rrup equidistance curve); no
     /// intensity is shown beyond it (Section 7.4 "outside the model").
     pub model_limit: Option<Vec<(f64, f64)>>,
@@ -922,14 +923,13 @@ impl Job {
                     }));
                 }
                 let felt_radius_deg = scenario.felt_radius_deg();
-                let station_km =
-                    seismira_core::warning::first_station_km(regions.as_deref().and_then(|r| {
-                        seismira_core::region::nearest_land_km(
-                            &r.map,
-                            quake.epicenter,
-                            seismira_core::warning::MAX_STATION_KM,
-                        )
-                    }));
+                let land_km = regions.as_deref().and_then(|r| {
+                    seismira_core::region::nearest_land_km(
+                        &r.map,
+                        quake.epicenter,
+                        seismira_core::warning::MAX_STATION_KM,
+                    )
+                });
                 let model_limit = scenario
                     .max_rrup_km()
                     .map(|max| scenario.fault.rrup_contour(max, 180));
@@ -943,7 +943,7 @@ impl Job {
                     .send(JobMsg::Cities(CityResults {
                         sites,
                         felt_radius_deg,
-                        station_km,
+                        land_km,
                         model_limit,
                     }))
                     .is_err()

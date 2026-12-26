@@ -738,9 +738,10 @@ pub fn parse_rupture(text: &str) -> Result<Vec<Quad>, String> {
 /// Fault built from the rupture model.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Geometry {
-    /// Multi-segment trace (≥ 2 segments).
+    /// Multi-segment trace (≥ 2 segments): the main fault first, then its
+    /// branches.
     Trace {
-        points: Vec<(f64, f64)>,
+        branches: Vec<Vec<(f64, f64)>>,
         dip: f64,
         width: f64,
         hypo_down: f64,
@@ -760,8 +761,8 @@ pub enum Geometry {
 /// strike is closest to the rupture). Identical to the `build` + `chain_trace`
 /// rules of scripts/gen_scenarios.py (consistent with the built-in scenarios):
 /// quads more than 45° from the Mww strike are skipped; quads end to end along
-/// the axis (branches are skipped, step ≤ 10 km, coverage ≥ 90%, ≥ 2 segments)
-/// → trace; otherwise a single plane (length from the extent along the axis,
+/// the axis (step ≤ 10 km, coverage ≥ 90%, ≥ 2 segments) → trace, the quads
+/// beside them → branches; otherwise a single plane (length from the extent along the axis,
 /// dip from the quad itself if there is only one, else from Mww). `None` if
 /// there is no rupture model or plane.
 pub fn rupture_geometry(
@@ -831,11 +832,11 @@ pub fn rupture_geometry(
         .map(|q| q.zbot)
         .fold(f64::NEG_INFINITY, f64::max);
     let down = ((depth - ztop) / (zbot - ztop).max(1e-6)).clamp(0.0, 1.0);
-    if let Some(points) = chain_trace(&keep, &local, strike, length) {
+    if let Some(branches) = chain_trace(&keep, &local, strike, length) {
         let dip = plane.dip.clamp(1.0, 90.0);
         return Some((
             Geometry::Trace {
-                points,
+                branches,
                 dip,
                 width: (zbot - ztop) / dip.to_radians().sin(),
                 hypo_down: down,
@@ -895,18 +896,23 @@ fn principal_axis(xy: &[(f64, f64)]) -> f64 {
     (90.0 - theta.to_degrees()).rem_euclid(180.0)
 }
 
+/// Points of a line, in degrees or in local km.
+type Line = Vec<(f64, f64)>;
+
 /// Chaining item: start and end on the axis, the points (longitude, latitude) and their local km
 /// counterparts.
-type ChainItem = (f64, f64, Vec<(f64, f64)>, Vec<(f64, f64)>);
+type ChainItem = (f64, f64, Line, Line);
 
 /// gen_scenarios.py `chain_trace`: joins the top edges of the quads end to end
-/// along the axis; `None` if the conditions are not met.
+/// along the axis; `None` if the conditions are not met. The quads beside the
+/// chain become branches, from long to short, while they are ≥ 1 km and fit in
+/// the point limit.
 fn chain_trace(
     keep: &[&Quad],
     local: &impl Fn((f64, f64)) -> (f64, f64),
     strike: f64,
     length: f64,
-) -> Option<Vec<(f64, f64)>> {
+) -> Option<Vec<Line>> {
     const GAP_KM: f64 = 10.0;
     let s = (strike.to_radians().sin(), strike.to_radians().cos());
     let proj = |p: (f64, f64)| p.0 * s.0 + p.1 * s.1;
@@ -915,6 +921,7 @@ fn chain_trace(
         .map(|q| {
             let mut pts = q.top.clone();
             let mut xy: Vec<(f64, f64)> = pts.iter().map(|&p| local(p)).collect();
+            unfold(&mut pts, &mut xy);
             if proj(xy[xy.len() - 1]) < proj(xy[0]) {
                 pts.reverse();
                 xy.reverse();
@@ -924,12 +931,15 @@ fn chain_trace(
         .collect();
     items.sort_by(|a, b| (b.1 - b.0).total_cmp(&(a.1 - a.0)));
     let mut accepted: Vec<ChainItem> = Vec::new();
+    let mut beside: Vec<ChainItem> = Vec::new();
     for it in items {
         let own = it.1 - it.0;
         let overlaps = accepted
             .iter()
             .any(|a| it.1.min(a.1) - it.0.max(a.0) > (0.5 * own).min(1.0));
-        if !overlaps {
+        if overlaps {
+            beside.push(it);
+        } else {
             accepted.push(it);
         }
     }
@@ -947,8 +957,52 @@ fn chain_trace(
         pts.extend_from_slice(&b.2);
         xys.extend_from_slice(&b.3);
     }
+    let (out, oxy) = merge_close(&pts, &xys);
+    let extent = proj(oxy[oxy.len() - 1]) - proj(oxy[0]);
+    let max = seismira_core::quake::MAX_TRACE_POINTS;
+    if extent < 0.9 * length || out.len() < 3 || out.len() > max {
+        return None;
+    }
+    let mut n = out.len();
+    let mut branches = vec![out];
+    for (_, _, pts, xys) in &beside {
+        let (b, bxy) = merge_close(pts, xys);
+        let short = b.len() < 2 || (bxy[1].0 - bxy[0].0).hypot(bxy[1].1 - bxy[0].1) < 1.0;
+        if !short && n + b.len() <= max {
+            n += b.len();
+            branches.push(b);
+        }
+    }
+    Some(branches)
+}
+
+/// Puts the points of a line that doubles back on itself in order along its main
+/// axis. In the USGS model of Pazarcık 2023 the Narlı splay is listed as middle,
+/// north end, south end: 43 km instead of 32 (same as `unfold` in
+/// scripts/gen_scenarios.py).
+fn unfold(pts: &mut Line, xys: &mut Line) {
+    let folded = xys.windows(3).any(|w| {
+        let (a, b) = (
+            (w[1].0 - w[0].0, w[1].1 - w[0].1),
+            (w[2].0 - w[1].0, w[2].1 - w[1].1),
+        );
+        a.0 * b.0 + a.1 * b.1 < 0.0
+    });
+    if !folded {
+        return;
+    }
+    let (sin, cos) = principal_axis(xys).to_radians().sin_cos();
+    let along = |i: &usize| xys[*i].0 * sin + xys[*i].1 * cos;
+    let mut order: Vec<usize> = (0..xys.len()).collect();
+    order.sort_by(|a, b| along(a).total_cmp(&along(b)));
+    (*pts, *xys) = order.iter().map(|&i| (pts[i], xys[i])).unzip();
+}
+
+/// Merges consecutive points closer than 1 km (`xys`: local km); the end point
+/// is kept.
+fn merge_close(pts: &[(f64, f64)], xys: &[(f64, f64)]) -> (Line, Line) {
     let (mut out, mut oxy) = (vec![pts[0]], vec![xys[0]]);
-    for (p, xy) in pts.iter().zip(&xys).skip(1) {
+    for (p, xy) in pts.iter().zip(xys).skip(1) {
         let l = oxy[oxy.len() - 1];
         if (xy.0 - l.0).hypot(xy.1 - l.1) >= 1.0 {
             out.push(*p);
@@ -960,12 +1014,7 @@ fn chain_trace(
         out[last] = pts[pts.len() - 1];
         oxy[last] = xys[xys.len() - 1];
     }
-    let extent = proj(oxy[oxy.len() - 1]) - proj(oxy[0]);
-    if extent < 0.9 * length || out.len() < 3 || out.len() > seismira_core::quake::MAX_TRACE_POINTS
-    {
-        return None;
-    }
-    Some(out)
+    (out, oxy)
 }
 
 pub fn parse_usgs(text: &str) -> Result<Vec<RealQuake>, String> {
@@ -1280,7 +1329,8 @@ mod tests {
         .unwrap();
         let (g, p) = rupture_geometry(&d.quads, &d.planes, (37.0143, 37.2256), 10.0).unwrap();
         eprintln!("Pazarcık: düzlem {p:?}, {} kuad", d.quads.len());
-        assert!(matches!(g, Geometry::Trace { ref points, .. } if points.len() == 16));
+        assert!(matches!(g, Geometry::Trace { ref branches, .. }
+            if branches.iter().map(Vec::len).collect::<Vec<_>>() == [16, 3]));
         assert!((p.strike - 227.61).abs() < 0.5);
         // Comparison with the ShakeMap stations and the built-in scenario
         // (validate-shakemap C: 192 stations, ΔI −0.02; with the Vs30 map if it
@@ -1348,11 +1398,52 @@ mod tests {
         ];
         let (g, plane) = rupture_geometry(&quads, &planes, (37.0143, 37.2256), 10.0).unwrap();
         assert_eq!(plane.strike, 227.61);
-        let Geometry::Trace { points, width, .. } = g else {
+        let Geometry::Trace {
+            branches, width, ..
+        } = g
+        else {
             panic!("iz bekleniyordu: {g:?}");
         };
-        assert_eq!(points.len(), 16);
+        assert_eq!(branches[0].len(), 16);
+        assert_eq!(branches[1].len(), 3);
         assert!((width - 15.0).abs() < 0.1, "{width}");
+    }
+
+    /// The main fault and the Narlı splay of the USGS model of Pazarcık 2023
+    /// (main fault shortened to a few of its points): the splay becomes a branch
+    /// with its points in order.
+    #[test]
+    fn splay_becomes_a_branch() {
+        let quad = |top: &[(f64, f64)]| Quad {
+            top: top.to_vec(),
+            bottom: top.iter().rev().copied().collect(),
+            ztop: 1.0,
+            zbot: 16.0,
+        };
+        let quads = [
+            quad(&[
+                (36.273, 36.369),
+                (36.646, 37.086),
+                (37.108, 37.501),
+                (37.761, 37.87),
+                (38.435, 38.056),
+            ]),
+            quad(&[(37.141, 37.333), (37.178, 37.431), (37.03, 37.17)]),
+        ];
+        let planes = [NodalPlane {
+            strike: 227.61,
+            dip: 89.18,
+            rake: -1.29,
+        }];
+        let (g, _) = rupture_geometry(&quads, &planes, (37.0143, 37.2256), 10.0).unwrap();
+        let Geometry::Trace { branches, .. } = g else {
+            panic!("iz bekleniyordu: {g:?}");
+        };
+        assert_eq!(branches[0].len(), 5);
+        assert_eq!(
+            branches[1],
+            [(37.178, 37.431), (37.141, 37.333), (37.03, 37.17)]
+        );
     }
 
     /// Two artificial quads (end to end, east-west) → trace; a single (dipping)
@@ -1373,7 +1464,7 @@ mod tests {
         let (g, _) =
             rupture_geometry(&[q(30.0, 30.5), q(30.5, 31.0)], &planes, (30.5, 40.0), 8.0).unwrap();
         assert!(
-            matches!(g, Geometry::Trace { ref points, .. } if points.len() >= 3),
+            matches!(g, Geometry::Trace { ref branches, .. } if branches.len() == 1 && branches[0].len() >= 3),
             "{g:?}"
         );
         let one = Quad {

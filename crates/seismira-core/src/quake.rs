@@ -70,6 +70,8 @@ pub const MAX_TRACE_POINTS: usize = 32;
 
 /// Top edge trace (surface projection) of a multi-segment rupture: every
 /// straight line between consecutive points is a segment ([`crate::rupture`]).
+/// It may consist of several branches (separate lines, e.g. a splay fault next
+/// to the main fault); segments are numbered through all branches in order.
 /// The order of the points determines the strike (Aki & Richards: the fault
 /// dips to the right when looking along strike). Fixed size so that `Quake`
 /// stays copyable.
@@ -77,6 +79,8 @@ pub const MAX_TRACE_POINTS: usize = 32;
 pub struct Trace {
     n: usize,
     points: [(f64, f64); MAX_TRACE_POINTS],
+    /// Bit `i`: point `i` starts a new branch (never set for point 0).
+    starts: u32,
     /// Segment-specific dip (degrees); `None`: the common dip of the
     /// earthquake.
     dips: [Option<f64>; MAX_TRACE_POINTS - 1],
@@ -86,24 +90,82 @@ impl Trace {
     /// Trace from points (at least 2, at most [`MAX_TRACE_POINTS`]); otherwise
     /// `None`.
     pub fn new(points: &[(f64, f64)]) -> Option<Self> {
-        if !(2..=MAX_TRACE_POINTS).contains(&points.len()) {
+        Self::branched(&[points])
+    }
+
+    /// Trace of several branches, each with at least 2 points and at most
+    /// [`MAX_TRACE_POINTS`] points in total; otherwise `None`.
+    pub fn branched<P: AsRef<[(f64, f64)]>>(branches: &[P]) -> Option<Self> {
+        let n: usize = branches.iter().map(|b| b.as_ref().len()).sum();
+        if branches.is_empty()
+            || n > MAX_TRACE_POINTS
+            || branches.iter().any(|b| b.as_ref().len() < 2)
+        {
             return None;
         }
         let mut t = Self {
-            n: points.len(),
+            n: 0,
             points: [(0.0, 0.0); MAX_TRACE_POINTS],
+            starts: 0,
             dips: [None; MAX_TRACE_POINTS - 1],
         };
-        t.points[..points.len()].copy_from_slice(points);
+        for b in branches {
+            let b = b.as_ref();
+            if t.n > 0 {
+                t.starts |= 1 << t.n;
+            }
+            t.points[t.n..t.n + b.len()].copy_from_slice(b);
+            t.n += b.len();
+        }
         Some(t)
     }
 
-    pub fn points(&self) -> &[(f64, f64)] {
-        &self.points[..self.n]
+    /// The branches in order, each as its points.
+    pub fn branches(&self) -> Vec<&[(f64, f64)]> {
+        let mut out = Vec::new();
+        let mut a = 0;
+        for i in 1..=self.n {
+            if i == self.n || self.starts >> i & 1 == 1 {
+                out.push(&self.points[a..i]);
+                a = i;
+            }
+        }
+        out
+    }
+
+    /// Number of points still free for a new branch.
+    pub fn free_points(&self) -> usize {
+        MAX_TRACE_POINTS - self.n
+    }
+
+    /// The trace with one more branch; the segment dips are kept. `None` if it
+    /// does not fit.
+    pub fn with_branch(&self, points: &[(f64, f64)]) -> Option<Self> {
+        let mut b = self.branches();
+        b.push(points);
+        let mut t = Self::branched(&b)?;
+        t.dips = self.dips;
+        Some(t)
+    }
+
+    /// The trace without branch `k`; the dips of the other segments are kept.
+    /// `None` if nothing remains.
+    pub fn without_branch(&self, k: usize) -> Option<Self> {
+        let mut b = self.branches();
+        if k >= b.len() {
+            return Some(*self);
+        }
+        let first: usize = b[..k].iter().map(|b| b.len() - 1).sum();
+        let removed = b.remove(k).len() - 1;
+        let mut t = Self::branched(&b)?;
+        for i in 0..t.segments() {
+            t.dips[i] = self.dips[if i < first { i } else { i + removed }];
+        }
+        Some(t)
     }
 
     pub fn segments(&self) -> usize {
-        self.n - 1
+        self.n - 1 - self.starts.count_ones() as usize
     }
 
     /// Own dip of the `i`-th segment (the common dip is used if there is none).
@@ -270,7 +332,7 @@ pub enum Issue {
     TraceInvalid { max_l: f64 },
     /// The epicentre is farther than [`limits::EPICENTER_TRACE_NOTE_KM`] from
     /// the fault trace (Rjb, km): the rupture is assumed to start at the
-    /// nearest point of the trace (GC2 U projection, [`crate::rupture`]).
+    /// nearest point of the trace ([`crate::rupture`]).
     /// Information; does not block.
     EpicenterOffTrace { km: f64 },
 }
@@ -392,15 +454,17 @@ pub fn validate(q: &Quake) -> Vec<Issue> {
 
 /// Fault trace: segments ≥ 1 km, total ≤ limit, points are numbers, dips 1–90°.
 fn trace_valid(t: &Trace) -> bool {
-    let pts = t.points();
-    let finite = pts
+    let branches = t.branches();
+    let finite = branches
         .iter()
+        .flat_map(|b| b.iter())
         .all(|p| p.0.is_finite() && p.1.is_finite() && (-90.0..=90.0).contains(&p.1));
     if !finite {
         return false;
     }
-    let lens: Vec<f64> = pts
-        .windows(2)
+    let lens: Vec<f64> = branches
+        .iter()
+        .flat_map(|b| b.windows(2))
         .map(|w| crate::geo::distance_azimuth(w[0], w[1]).0)
         .collect();
     let dips_ok =
@@ -678,5 +742,39 @@ mod tests {
         let mut q = quake();
         q.mw = f64::NAN;
         assert!(validate(&q).iter().any(|i| i.blocks()));
+    }
+
+    /// Branched trace: segment numbering, limits, adding and removing a branch
+    /// with the dips of the other segments kept.
+    #[test]
+    fn trace_branches() {
+        let a = [(37.0, 37.0), (37.5, 37.5), (38.0, 37.8)];
+        let b = [(37.1, 37.3), (37.2, 37.4)];
+        let mut t = Trace::new(&a).unwrap();
+        assert_eq!((t.segments(), t.branches().len()), (2, 1));
+        t.set_segment_dip(1, Some(70.0));
+        let two = t.with_branch(&b).unwrap();
+        assert_eq!((two.segments(), two.branches().len()), (3, 2));
+        assert_eq!(two.branches(), [&a[..], &b[..]]);
+        assert_eq!(two.segment_dip(1), Some(70.0));
+        assert_eq!(two.segment_dip(2), None);
+        // Removing either branch; the dip moves with its segment.
+        assert_eq!(two.without_branch(1), Some(t));
+        let swapped = Trace::branched(&[&b[..], &a[..]]).unwrap();
+        let mut swapped = swapped;
+        swapped.set_segment_dip(2, Some(70.0));
+        assert_eq!(swapped.without_branch(0), Some(t));
+        assert_eq!(t.without_branch(0), None);
+        // Limits: 2 points per branch, 32 in total.
+        assert!(Trace::branched(&[&a[..], &b[..1]]).is_none());
+        let long: Vec<_> = (0..30).map(|i| (30.0 + 0.1 * f64::from(i), 40.0)).collect();
+        let full = Trace::new(&long).unwrap().with_branch(&b).unwrap();
+        assert_eq!(full.free_points(), 0);
+        assert!(full.with_branch(&b).is_none());
+        // The gap between two branches is not a segment: no length limit on it.
+        let mut q = Quake::new((37.0, 37.0));
+        q.mw = 7.6;
+        q.trace = Some(two);
+        assert!(validate(&q).iter().all(|i| !i.blocks()));
     }
 }

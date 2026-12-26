@@ -150,7 +150,8 @@ açılışta yeniden görünür ve Görünüm menüsünden geri açılır.
   değerlerle birim testi yazılır.
 - Referans uygulamalar yalnızca sonuç karşılaştırmak içindir;
   OpenQuake (AGPL) kodu KOPYALANMAZ.
-- Özet: sonlu fay (tek dikdörtgen düzlem), ak135 seyahat süreleri
+- Özet: sonlu fay (tek dikdörtgen düzlem ya da çok parçalı iz; kollar
+  2026-12-26), ak135 seyahat süreleri
   (tek model), sığ kabukta dört NGA-West2 modelinin (ASK14, BSSA14,
   CB14, CY14) bölgesel eşit ağırlıklı ortalaması (2026-11-24 kullanıcı
   kararı; varsayılan bu, kullanıcı panelden ağırlıkları değiştirip

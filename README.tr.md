@@ -54,10 +54,11 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
 ### Deprem kaynağı ve yer hareketi
 
 - **Sonlu fay modeli:** tek dikdörtgen düzlem ya da haritada çizilen çok
-  parçalı fay izi (en çok 31 parça; NGA-West2 GC2 mesafeleri). Sığ
+  parçalı, gerekirse dallanan fay izi (en çok 32 nokta; NGA-West2 GC2
+  mesafeleri). Sığ
   kabuk, dalma-batma arayüzü ve levha içi depremler; Slab2 ile levha
   geometrisi önerisi. Kahramanmaraş, İzmit ve Ridgecrest senaryoları
-  USGS'in çok parçalı kırılma izini kullanır.
+  USGS'in çok parçalı kırılma izini kollarıyla kullanır.
 - **Yer hareketi modelleri:** sığ kabukta dört NGA-West2 modelinin (ASK14,
   BSSA14, CB14, CY14) eşit ağırlıklı ortalaması; dalma-batmada bölgesel
   katsayılarla Parker vd. (2020). Model ağırlıkları sağ panelden

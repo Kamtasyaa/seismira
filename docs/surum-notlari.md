@@ -3,6 +3,31 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## v0.3.3 (taslak)
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
+
+**Değişiklikler (v0.3.2'den bu yana)**
+- Dallanan faylar: fay izine kol eklenebilir (Fay geometrisi → "Fay izine kol
+  ekle"); birden çok çizgili GeoJSON kollarıyla yüklenir. Kahramanmaraş
+  senaryosunda artık depremin başladığı Narlı kolu, Ridgecrest'te yan kollar
+  var. Kahramanmaraş'ta fay yakınındaki şiddetler (ilk 25 km) kayıtlara daha
+  yakın; Gaziantep'te hesaplanan hasar arttı ve gözlenenin üstünde.
+- Erken uyarı ağı seçimi (İleri seviye): yoğun ağ, seyrek ağ ya da sistem yok.
+- Tek kollu fayların sonuçları değişmedi.
+
+**Changes since v0.3.2**
+- Branched faults: branches can be added to a fault trace (Fault geometry →
+  "Add a branch to the fault"); a GeoJSON file with several lines loads with
+  its branches. The Kahramanmaraş scenario now includes the Narlı splay, where
+  the earthquake started, and Ridgecrest its side branches. In the
+  Kahramanmaraş scenario the intensities within 25 km of the fault are closer
+  to the records; the estimated damage in Gaziantep increased and is above the
+  observed level.
+- Early warning network (Advanced): dense network, sparse network or no system.
+- Results for faults without branches are unchanged.
+
 ## v0.3.2
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

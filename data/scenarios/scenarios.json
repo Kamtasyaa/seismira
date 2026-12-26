@@ -22,7 +22,7 @@
     "rupture": "USGS ShakeMap (us v19) rupture.json: Source: Wald Finite Fault Model (surface trace, FF model, known faults)Event ID: us6000jllzModel created: 2023-02-09 19:17 MST",
     "dip_from": "Mww",
     "skipped_quads": 0,
-    "trace": "15 parça, 285 km (1 kuad uç uca, 1 kol/dallanma kuadı atlandı)"
+    "trace": "15 parça, 285 km (1 kuad uç uca); 1 kol, 32 km"
    },
    "trace": [
     [
@@ -88,6 +88,22 @@
     [
      36.273,
      36.369
+    ]
+   ],
+   "branches": [
+    [
+     [
+      37.178,
+      37.431
+     ],
+     [
+      37.141,
+      37.333
+     ],
+     [
+      37.03,
+      37.17
+     ]
     ]
    ]
   },
@@ -226,7 +242,7 @@
     "rupture": "USGS ShakeMap (atlas v1) rupture.json: ARIA Coseismic Interferogram from ALOS-2",
     "dip_from": "Mww",
     "skipped_quads": 0,
-    "trace": "25 parça, 51 km (7 kuad uç uca, 4 kol/dallanma kuadı atlandı)"
+    "trace": "25 parça, 51 km (7 kuad uç uca); 2 kol, 9 km; 2 kol kuadı atlandı (< 1 km ya da 32 nokta sınırı)"
    },
    "trace": [
     [
@@ -332,6 +348,32 @@
     [
      -117.7361,
      35.9077
+    ]
+   ],
+   "branches": [
+    [
+     [
+      -117.6424,
+      35.8109
+     ],
+     [
+      -117.6537,
+      35.832
+     ],
+     [
+      -117.672,
+      35.8547
+     ]
+    ],
+    [
+     [
+      -117.5372,
+      35.7177
+     ],
+     [
+      -117.5703,
+      35.7384
+     ]
     ]
    ]
   },

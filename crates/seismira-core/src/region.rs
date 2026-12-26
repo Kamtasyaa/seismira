@@ -124,7 +124,7 @@ pub fn country_near<B: AsRef<[u8]>>(
 /// `max_km`; 0 if the point is on land. Searched in 2 km rings at 5° directions
 /// (point spacing on the ring is ~9 km at 100 km: small islets may be missed).
 /// `None` if not found. Used in early warning for the first station of offshore
-/// earthquakes ([`crate::warning::first_station_km`]).
+/// earthquakes ([`crate::warning::Network::first_station_km`]).
 pub fn nearest_land_km<B: AsRef<[u8]>>(
     map: &RegionMap<B>,
     lonlat: (f64, f64),

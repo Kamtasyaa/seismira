@@ -90,8 +90,20 @@ Erken uyarı (VARSAYIMSAL sistem; arayüzde böyle etiketlenir, çünkü
   +30,7 s): en yakın kara 118 km → model uyarısı ~25 s (eski: ~9 s,
   gerçekten 20 s erken). Büyüklük doygunluğu (büyük depremde ilk
   raporların büyüklüğü düşük tahmin etmesi) MODELLENMEDİ: uyarı kapsamı
-  nihai tahminle. İleri seviyede:
-  yoğun ağ / seyrek ağ / sistem yok (henüz yok).
+  nihai tahminle.
+- Ağ seçimi (2026-12-26, panelde İleri seviye; `warning::Network`; sarsıntı
+  yeniden hesaplanmaz):
+  - Yoğun (varsayılan): istasyon aralığı 20 km; yukarıdaki değerler.
+  - Seyrek: 40 km. KAYNAK: ShakeAlert planı (Given vd. 2018, USGS OFR
+    2018-1155, "Seismic Stations"): şehirde 10, nüfusu tehdit eden kaynak
+    bölgelerinde 20, düşük riskli yerlerde 40 km hedef. İlk istasyon yine
+    aralığın yarısında (20 km). 4,5 s, 20 km'lik ağda ikinci istasyonu
+    beklemeyi zaten içerir; yalnızca FARK eklenir: ikinci istasyon ilkinden
+    ortalama 0,317 × aralık daha uzakta (kare ağ geometrisi, testte
+    sayısal integral). İşlem süresi iki ağda eşit VARSAYILDI.
+  - Sistem yok: uyarı yayımlanmaz.
+  - 10 km derinlikte uyarı: yoğun ağda 6,9 s, seyrek ağda 9,4 s; kör bölge yarıçapı
+    ~22 km ve ~31 km.
 - Bölge değeri: bölgenin yerleşim hücrelerindeki en yüksek tahmini Shindo
   (docs/arayuz.md "İl değeri").
 - Her şehir için iki değer gösterilir: "S − P" ve "erken uyarı
@@ -904,13 +916,12 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   şimdi 251 × 82 km. Mw 8.2: ~180 × 66 km (2017 Chiapas Mw 8.2 ~180 ×
   60 km, hafızadan, doğrula). Elle genişlik kırpılmaz.
 - Çok parçalı kırılma (2026-11-25, çekirdek; `rupture.rs`): kullanıcı
-  izi (en çok 12 parça) üst kenar izidir; parçalar üst kenarlarından
+  izi (en çok 32 nokta) üst kenar izidir; parçalar üst kenarlarından
   birleşik dikdörtgenler (ortak genişlik ve Ztor, parçaya özel eğim
   isteğe bağlı). Tanımlar PEER 2013/03 (Ancheta vd.) Bölüm 2.3 ve 4.2:
   uzunluk ve alan toplam, genişlik en büyük, doğrultu uzunlukla ve eğim
   genişlikle ağırlıklı, Ztor en sığ; Rrup ve Rjb en yakın parçaya, Rx
-  GC2 T'ye göre (Spudich & Chiou 2015, USGS OFR 2015-1028, Eş. 1–10, tek
-  kesintisiz iz). Genişlik: elle verilmişse o, değilse tek düzlemdeki gibi
+  GC2 T'ye göre (Spudich & Chiou 2015, USGS OFR 2015-1028, Eş. 1–10). Genişlik: elle verilmişse o, değilse tek düzlemdeki gibi
   √A_WC94, tabana kırpılmış (2026-11-25 düzeltme: önce A / L idi, Mw 7 ve
   326 km izde 3 km genişlik ve uyarısız sonuç verdi). İz uzunluğu
   kullanıcınındır: ekstrapolasyon uyarısı yerine alan oranı (L·W / A_WC94,
@@ -920,6 +931,17 @@ Kod: `seismira_core::roads`. Veri: OSM yol ağı (docs/veri.md "Yol ağı").
   ortalama kaymayla ayrı Okada kaynağı, toplam. BASİTLEŞTİRME: dirseklerde
   derinde boşluk/örtüşme kalır (NGA-West2 yamukla birleştirdi, s. 68).
   Test: düz izi parçalara bölmek tek düzlemle aynı sonucu verir (0,05 km).
+- Dallanan fay (2026-12-26, `rupture.rs`, `quake::Trace::branched`): iz
+  birden çok koldan oluşabilir (toplam en çok 32 nokta). Rrup ve Rjb tüm
+  kolların en yakın parçasına; uzunluk, alan ve tsunami kaynağı kolların
+  toplamı. Rx: aynı raporun çok izli GC2 yöntemi (s. 5–6, Eş. 11–12,
+  "GC2T"): genel yöne ters çizilen kol çevrilir, boşlukların ağırlığı sıfır.
+  Raporun sayısal örneği (Şekil 3) birim testidir. VARSAYIMLAR (yayımlanmış
+  kural yok): (1) kırılma merkez üssüne en yakın kolda başlar, kollar
+  arasında en yakın iki noktadan, aynı kırılma hızıyla atlar; (2) yönelim
+  (CY14 ΔDPP) yalnızca en uzun kolda, kırılmanın o kola ulaştığı noktadan
+  hesaplanır; çünkü DPP bitişik parça zinciri için tanımlıdır. Toplu senaryo
+  da en uzun kolu kullanır. Tek kollu izlerde sonuç değişmedi.
 - Yönelim (directivity, 2026-11-26): CY14 Eş. 3.6–3.8 (PEER 2013/07
   s. 24) f_D = c8 f_R f_M exp(−c8a (M − c8b)²) ΔDPP, ln y_ref'e (zemin
   teriminden önce; pygmm ile aynı yer); katsayılar nshmp CY14.csv'den

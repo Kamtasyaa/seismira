@@ -158,20 +158,35 @@ impl SeismiraApp {
                 }
                 self.user.msgs.push((false, text));
             }
-            Ok(Loaded::Fault(pts)) => {
-                // The same path as finishing a drawing: it becomes a trace,
-                // with the epicentre in the middle if there is none.
+            Ok(Loaded::Fault(f)) => {
+                // Like finishing a drawing: it becomes a trace, with the
+                // epicentre in the middle if there is none.
                 self.cancel_sim();
-                self.draft.drawing = Some(pts.clone());
-                self.draft.finish_drawing();
+                self.draft.set_trace(f.trace);
                 self.map.center_on(self.draft.quake.epicenter);
-                self.user.msgs.push((
-                    true,
-                    lang.t_args(
-                        "user-ok-fault",
-                        &[("file", name), ("n", lang.num((pts.len() - 1) as f64, 0))],
-                    ),
-                ));
+                let mut text = lang.t_args(
+                    "user-ok-fault",
+                    &[
+                        ("file", name),
+                        ("n", lang.num(f.trace.segments() as f64, 0)),
+                    ],
+                );
+                let branches = f.trace.branches().len();
+                if branches > 1 {
+                    text.push(' ');
+                    text.push_str(&lang.t_args(
+                        "user-fault-branches",
+                        &[("n", lang.num(branches as f64, 0))],
+                    ));
+                }
+                if f.skipped > 0 {
+                    text.push(' ');
+                    text.push_str(&lang.t_args(
+                        "user-fault-skipped",
+                        &[("n", lang.num(f.skipped as f64, 0))],
+                    ));
+                }
+                self.user.msgs.push((true, text));
             }
             Ok(Loaded::Vs30(v)) => {
                 let text = lang.t_args(
@@ -747,8 +762,21 @@ fn fault_geojson(q: &seismira_core::quake::Quake, r: &seismira_core::rupture::Ru
             .collect::<Vec<_>>()
             .join(",")
     };
+    // One line, or a MultiLineString for a fault with branches (the format the
+    // application reads back).
+    let traces = r.traces_lonlat();
+    let geometry = match &traces[..] {
+        [t] => format!(r#"{{"type":"LineString","coordinates":[{}]}}"#, coords(t)),
+        all => format!(
+            r#"{{"type":"MultiLineString","coordinates":[{}]}}"#,
+            all.iter()
+                .map(|t| format!("[{}]", coords(t)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+    };
     let mut feats = vec![format!(
-        r#"{{"type":"Feature","properties":{{"part":"top_edge_trace","mw":{},"depth_km":{},"rake":{},"segments":{},"length_km":{:.1},"width_km":{:.1},"ztor_km":{:.2},"dip":{:.1},"epicenter":[{:.5},{:.5}]}},"geometry":{{"type":"LineString","coordinates":[{}]}}}}"#,
+        r#"{{"type":"Feature","properties":{{"part":"top_edge_trace","mw":{},"depth_km":{},"rake":{},"segments":{},"length_km":{:.1},"width_km":{:.1},"ztor_km":{:.2},"dip":{:.1},"epicenter":[{:.5},{:.5}]}},"geometry":{}}}"#,
         q.mw,
         q.depth_km,
         q.rake,
@@ -759,7 +787,7 @@ fn fault_geojson(q: &seismira_core::quake::Quake, r: &seismira_core::rupture::Ru
         r.dip,
         q.epicenter.0,
         q.epicenter.1,
-        coords(&r.trace_lonlat())
+        geometry
     )];
     for (i, f) in r.segments.iter().enumerate() {
         let mut c = f.surface_outline_lonlat().to_vec();

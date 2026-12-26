@@ -10,15 +10,18 @@
 //!   (longitude/latitude, e.g. EPSG:4326); cells with values outside 100–3000
 //!   m/s count as no data. Where the file covers, it replaces the application's
 //!   Vs30.
-//! - Fault trace: LineString / MultiLineString (the longest line) / Feature /
-//!   FeatureCollection; with more than 32 points it is reduced to 32 with the
-//!   least loss of shape (Visvalingam).
+//! - Fault trace: LineString / MultiLineString / Feature / FeatureCollection.
+//!   The longest line is the main fault; the lines connected to it by gaps of at
+//!   most [`BRANCH_GAP_KM`] are its branches, the others are left out (and the
+//!   user is told). With more than 32 points in total it is reduced to 32 with
+//!   the least loss of shape (Visvalingam).
 //! - Inventory: CSV with a header; longitude, latitude and building count
 //!   columns.
 
 use std::path::{Path, PathBuf};
 
 use seismira_core::geo;
+use seismira_core::quake::Trace;
 
 /// Read error: translation key and detail (file, row, etc.).
 #[derive(Clone, Debug, PartialEq)]
@@ -56,7 +59,7 @@ impl Kind {
 
 /// A loaded file.
 pub enum Loaded {
-    Fault(Vec<(f64, f64)>),
+    Fault(Box<UserFault>),
     Vs30(UserVs30),
     Inventory(Inventory),
 }
@@ -64,7 +67,7 @@ pub enum Loaded {
 /// Reads the file according to its extension (called on a background thread).
 pub fn load(path: &Path) -> Result<Loaded, LoadError> {
     match Kind::of(path) {
-        Some(Kind::Fault) => load_fault(path).map(Loaded::Fault),
+        Some(Kind::Fault) => load_fault(path).map(|f| Loaded::Fault(Box::new(f))),
         Some(Kind::Vs30) => load_vs30(path).map(Loaded::Vs30),
         Some(Kind::Inventory) => load_inventory(path).map(Loaded::Inventory),
         None => Err(err("user-err-ext", file_name(path))),
@@ -73,41 +76,74 @@ pub fn load(path: &Path) -> Result<Loaded, LoadError> {
 
 // ------------------------------------------------------------ fault trace
 
-/// Fault trace points (longitude, latitude) from GeoJSON, at most
-/// [`seismira_core::quake::MAX_TRACE_POINTS`].
-pub fn load_fault(path: &Path) -> Result<Vec<(f64, f64)>, LoadError> {
+/// Largest gap between a branch and the rest of the fault (km): the step the
+/// ShakeMap rupture models are bridged over (scripts/gen_scenarios.py).
+pub const BRANCH_GAP_KM: f64 = 10.0;
+
+/// Fault trace read from a file.
+#[derive(Clone, Copy, Debug)]
+pub struct UserFault {
+    pub trace: Trace,
+    /// Lines left out: far from the main fault, shorter than 1 km or beyond the
+    /// point limit.
+    pub skipped: usize,
+}
+
+/// Fault trace from GeoJSON, at most
+/// [`seismira_core::quake::MAX_TRACE_POINTS`] points.
+pub fn load_fault(path: &Path) -> Result<UserFault, LoadError> {
     let text = std::fs::read_to_string(path).map_err(|e| err("user-err-read", e.to_string()))?;
     parse_fault(&text)
 }
 
-pub fn parse_fault(text: &str) -> Result<Vec<(f64, f64)>, LoadError> {
+pub fn parse_fault(text: &str) -> Result<UserFault, LoadError> {
     let v: serde_json::Value =
         serde_json::from_str(text).map_err(|e| err("user-err-json", e.to_string()))?;
     let mut lines = Vec::new();
     collect_lines(&v, &mut lines);
-    let longest = lines
-        .into_iter()
-        .max_by(|a, b| line_km(a).total_cmp(&line_km(b)))
-        .ok_or_else(|| err("user-err-no-line", ""))?;
     // Coordinate check first (a distance is meaningless for coordinates in
     // metres).
-    if longest
+    if lines
         .iter()
+        .flatten()
         .any(|p| !(-180.0..=360.0).contains(&p.0) || !(-90.0..=90.0).contains(&p.1))
     {
         return Err(err("user-err-not-lonlat", ""));
     }
     // Drop consecutive duplicate points.
-    let mut pts: Vec<(f64, f64)> = Vec::with_capacity(longest.len());
-    for p in longest {
-        if pts.last().is_none_or(|&q| geo::distance_km(q, p) > 1e-3) {
-            pts.push(p);
-        }
+    for l in &mut lines {
+        let mut last = None;
+        l.retain(|&p| {
+            let keep = last.is_none_or(|q| geo::distance_km(q, p) > 1e-3);
+            if keep {
+                last = Some(p);
+            }
+            keep
+        });
     }
-    if pts.len() < 2 {
+    lines.retain(|l| l.len() >= 2);
+    lines.sort_by(|a, b| line_km(b).total_cmp(&line_km(a)));
+    let total = lines.len();
+    if total == 0 {
         return Err(err("user-err-no-line", ""));
     }
-    Ok(simplify(pts, seismira_core::quake::MAX_TRACE_POINTS))
+    // The main fault, then the lines within the gap of what is already taken.
+    let mut rest = lines.split_off(1);
+    rest.retain(|l| line_km(l) >= 1.0);
+    let max = seismira_core::quake::MAX_TRACE_POINTS;
+    while lines.len() < max / 2
+        && let Some(i) = rest.iter().position(|r| {
+            lines
+                .iter()
+                .any(|l| seismira_core::rupture::gap_km(l, r) <= BRANCH_GAP_KM)
+        })
+    {
+        lines.push(rest.remove(i));
+    }
+    let skipped = total - lines.len();
+    let lines = simplify(lines, max);
+    let trace = Trace::branched(&lines).ok_or_else(|| err("user-err-no-line", ""))?;
+    Ok(UserFault { trace, skipped })
 }
 
 fn collect_lines(v: &serde_json::Value, out: &mut Vec<Vec<(f64, f64)>>) {
@@ -143,24 +179,27 @@ fn line_km(l: &[(f64, f64)]) -> f64 {
     l.windows(2).map(|w| geo::distance_km(w[0], w[1])).sum()
 }
 
-/// Visvalingam–Whyatt: reduces to `max` points by dropping the interior point
-/// with the smallest triangle area (the ends are kept). Area in the local plane
-/// (km²).
-fn simplify(mut pts: Vec<(f64, f64)>, max: usize) -> Vec<(f64, f64)> {
-    while pts.len() > max.max(2) {
-        let area = |i: usize| {
-            let (a, b, c) = (pts[i - 1], pts[i], pts[i + 1]);
-            let k = a.1.to_radians().cos() * 111.195;
-            let (bx, by) = ((b.0 - a.0) * k, (b.1 - a.1) * 111.195);
-            let (cx, cy) = ((c.0 - a.0) * k, (c.1 - a.1) * 111.195);
-            (bx * cy - by * cx).abs() / 2.0
-        };
-        let i = (1..pts.len() - 1)
-            .min_by(|&i, &j| area(i).total_cmp(&area(j)))
-            .expect("en az 3 nokta");
-        pts.remove(i);
+/// Visvalingam–Whyatt: reduces the lines to `max` points in total by dropping
+/// the interior point with the smallest triangle area (the ends are kept). Area
+/// in the local plane (km²).
+fn simplify(mut lines: Vec<Vec<(f64, f64)>>, max: usize) -> Vec<Vec<(f64, f64)>> {
+    let area = |pts: &[(f64, f64)], i: usize| {
+        let (a, b, c) = (pts[i - 1], pts[i], pts[i + 1]);
+        let k = a.1.to_radians().cos() * 111.195;
+        let (bx, by) = ((b.0 - a.0) * k, (b.1 - a.1) * 111.195);
+        let (cx, cy) = ((c.0 - a.0) * k, (c.1 - a.1) * 111.195);
+        (bx * cy - by * cx).abs() / 2.0
+    };
+    while lines.iter().map(Vec::len).sum::<usize>() > max {
+        let smallest = lines
+            .iter()
+            .enumerate()
+            .flat_map(|(l, pts)| (1..pts.len() - 1).map(move |i| (area(pts, i), l, i)))
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, l, i)) = smallest else { break };
+        lines[l].remove(i);
     }
-    pts
+    lines
 }
 
 // ---------------------------------------------------------------- Vs30
@@ -493,13 +532,22 @@ mod tests {
     #[test]
     fn geojson_fault_trace() {
         let fc = r#"{"type":"FeatureCollection","features":[
-          {"type":"Feature","geometry":{"type":"LineString","coordinates":[[36.0,36.5],[36.5,37.0]]}},
+          {"type":"Feature","geometry":{"type":"LineString","coordinates":[[36.3,36.7],[36.5,36.6]]}},
           {"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[
              [[36.2,36.4],[36.6,36.9],[37.2,37.4],[38.0,37.9]]]}}]}"#;
-        let p = parse_fault(fc).unwrap();
-        // The longest line is chosen.
-        assert_eq!(p.len(), 4);
-        assert_eq!(p[3], (38.0, 37.9));
+        let f = parse_fault(fc).unwrap();
+        // The longest line is the main fault; the other one crosses it: a
+        // branch.
+        let b = f.trace.branches();
+        assert_eq!((b.len(), f.skipped), (2, 0));
+        assert_eq!(b[0].len(), 4);
+        assert_eq!(b[0][3], (38.0, 37.9));
+        // A line far away is left out, one 500 m long too.
+        let far = r#"{"type":"MultiLineString","coordinates":[
+          [[30.0,40.0],[31.0,40.0]], [[30.0,42.0],[30.5,42.0]],
+          [[30.5,40.01],[30.5,40.0145]], [[30.4,40.05],[30.6,40.2]]]}"#;
+        let f = parse_fault(far).unwrap();
+        assert_eq!((f.trace.branches().len(), f.skipped), (2, 2));
         assert_eq!(
             parse_fault(r#"{"type":"Point","coordinates":[1,2]}"#)
                 .unwrap_err()
@@ -521,10 +569,13 @@ mod tests {
                 (30.0 + x, 40.0 + 0.05 * (x * 3.0).sin())
             })
             .collect();
-        let s = simplify(pts.clone(), 32);
+        let s = simplify(vec![pts.clone()], 32).remove(0);
         assert_eq!(s.len(), 32);
         assert_eq!(s[0], pts[0]);
         assert_eq!(s[31], pts[99]);
+        // With a branch the limit is for both together.
+        let two = simplify(vec![pts, vec![(30.5, 40.2), (30.6, 40.3)]], 32);
+        assert_eq!((two[0].len(), two[1].len()), (30, 2));
     }
 
     #[test]

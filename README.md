@@ -53,10 +53,11 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 ### Earthquake source and ground motion
 
 - **Finite-fault source:** a single rectangular plane, or a multi-segment
-  fault trace drawn on the map (up to 31 segments, NGA-West2 GC2
-  distances). Crustal, subduction-interface and intraslab earthquakes;
+  fault trace drawn on the map, with branches if needed (up to 32 points,
+  NGA-West2 GC2 distances). Crustal, subduction-interface and intraslab earthquakes;
   Slab2-based slab geometry suggestions. The Kahramanmaraş, İzmit and
-  Ridgecrest scenarios use USGS multi-segment rupture traces.
+  Ridgecrest scenarios use USGS multi-segment rupture traces, including
+  their branches.
 - **Ground-motion models:** equal-weight average of four NGA-West2 models
   (ASK14, BSSA14, CB14, CY14) for shallow crustal events; Parker et al.
   (2020) with regional coefficients for subduction. Model weights are

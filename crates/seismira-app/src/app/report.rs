@@ -283,6 +283,14 @@ impl SeismiraApp {
                 "report-warning-text",
                 &[("t", n1(a.t)), ("n", n0(a.regions.len() as f64))],
             )));
+            b.push(Block::P(format!(
+                "{}: {}",
+                t("eew-network"),
+                t(crate::panel::network_key(self.draft.network))
+            )));
+        } else if self.draft.network == seismira_core::warning::Network::Off {
+            b.push(Block::H2(t("report-warning")));
+            b.push(Block::P(t("eew-none-note")));
         }
 
         // Regions: at most 25 by extensive damage (otherwise by highest
