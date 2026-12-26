@@ -27,12 +27,24 @@ pub enum Lang {
     En,
     De,
     Es,
+    Fr,
+    It,
+    Id,
     Ja,
 }
 
 impl Lang {
     /// In the order of the language menu.
-    pub const ALL: [Lang; 5] = [Lang::Tr, Lang::En, Lang::De, Lang::Es, Lang::Ja];
+    pub const ALL: [Lang; 8] = [
+        Lang::Tr,
+        Lang::En,
+        Lang::De,
+        Lang::Es,
+        Lang::Fr,
+        Lang::It,
+        Lang::Id,
+        Lang::Ja,
+    ];
 
     /// BCP 47 code ("tr", "en", …).
     pub fn code(self) -> &'static str {
@@ -41,6 +53,9 @@ impl Lang {
             Lang::En => "en",
             Lang::De => "de",
             Lang::Es => "es",
+            Lang::Fr => "fr",
+            Lang::It => "it",
+            Lang::Id => "id",
             Lang::Ja => "ja",
         }
     }
@@ -54,6 +69,9 @@ impl Lang {
             Lang::En => "English",
             Lang::De => "Deutsch",
             Lang::Es => "Español",
+            Lang::Fr => "Français",
+            Lang::It => "Italiano",
+            Lang::Id => "Bahasa Indonesia",
             Lang::Ja => "日本語",
         }
     }
@@ -76,6 +94,9 @@ impl Lang {
             Lang::En => langid!("en"),
             Lang::De => langid!("de"),
             Lang::Es => langid!("es"),
+            Lang::Fr => langid!("fr"),
+            Lang::It => langid!("it"),
+            Lang::Id => langid!("id"),
             Lang::Ja => langid!("ja"),
         }
     }
@@ -127,9 +148,9 @@ impl Lang {
     /// "12,000").
     pub fn count(self, v: f64) -> String {
         let sep = match self {
-            Lang::Tr | Lang::De => '.',
-            // The Spanish standard (RAE) separates groups with a space; no-break.
-            Lang::Es => '\u{a0}',
+            Lang::Tr | Lang::De | Lang::It | Lang::Id => '.',
+            // Spanish (RAE) and French separate groups with a space; no-break.
+            Lang::Es | Lang::Fr => '\u{a0}',
             Lang::En | Lang::Ja => ',',
         };
         let digits = format!("{}", v.round().max(0.0) as u64);
@@ -242,7 +263,13 @@ mod tests {
         assert_eq!(Lang::from_code("de-DE"), Some(Lang::De));
         assert_eq!(Lang::from_code("es_MX.UTF-8"), Some(Lang::Es));
         assert_eq!(Lang::from_code("ja-JP"), Some(Lang::Ja));
-        assert_eq!(Lang::from_code("fr-FR"), None);
+        assert_eq!(Lang::from_code("fr_CA.UTF-8"), Some(Lang::Fr));
+        assert_eq!(Lang::from_code("it-IT"), Some(Lang::It));
+        assert_eq!(Lang::from_code("id-ID"), Some(Lang::Id));
+        assert_eq!(Lang::from_code("pt-BR"), None);
+        for lang in Lang::ALL {
+            assert_eq!(Lang::from_code(lang.code()), Some(lang));
+        }
     }
 
     #[test]
@@ -255,6 +282,9 @@ mod tests {
             "35,846° G, 72,733° B"
         );
         assert_eq!(Lang::Es.lonlat(-70.6, -33.45), "33,45° S, 70,60° O");
+        assert_eq!(Lang::Fr.lonlat(-61.0, 14.6), "14,60° N, 61,00° O");
+        assert_eq!(Lang::It.lonlat(13.38, 42.35), "42,35° N, 13,38° E");
+        assert_eq!(Lang::Id.lonlat(107.6, -6.9), "6,90° LS, 107,60° BT");
         assert_eq!(Lang::Ja.lonlat(139.7, 35.68), "35.68° N, 139.70° E");
     }
 

@@ -590,7 +590,7 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 ## Kendi verin ve dışa aktarma (2026-11-26, README kritik listesi)
 
-- Menü "Veri": "Kendi verini yükle…" ve "Sonuçları dışa aktar…" pencereleri
+- Menü "Veri": "Kendi verinizi yükleyin…" ve "Sonuçları dışa aktar…" pencereleri
   (`app/user_ui.rs`, `userdata.rs`, `export.rs`).
 - Dosya seçme: yol kutusu (her platform) + pencereye sürükle-bırak. winit
   0.30.13'te dosya bırakma yalnızca X11, Windows, macOS'ta var; Wayland'de
@@ -953,17 +953,20 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
 
 ## Arayüz dilleri (2026-12-22)
 
-- Türkçe, İngilizce, Almanca, İspanyolca, Japonca (`Lang::ALL`, `i18n.rs`);
+- Türkçe, İngilizce, Almanca, İspanyolca, Japonca; 2026-12-26'dan beri
+  Fransızca, İtalyanca, Endonezce (`Lang::ALL`, `i18n.rs`);
   metinler `locales/<dil>/main.ftl`. Test bütün dillerde aynı anahtar ve
   değişkenleri ister; `panel_content_fits` sağ paneli her dilde 260 ve 300 px
   genişlikte dener.
-- Almanca, İspanyolca ve Japonca çeviriler anadili olan biri tarafından
+- Türkçe ve İngilizce dışındaki çeviriler anadili olan biri tarafından
   KONTROL EDİLMEDİ (sürüm notunda yazılır).
-- Şehir, il ve ülke adları bu üç dilde İngilizce kaynaktaki biçimiyle görünür
+- Türkçe metinler kullanıcıya "siz" diye seslenir; düğme ve menü adları kısa
+  emir kipindedir ("Başlat", "Dosya seç…").
+- Şehir, il ve ülke adları bu dillerde İngilizce kaynaktaki biçimiyle görünür
   (veride yalnızca Türkçe ve İngilizce il adı var). Shindo 5- / 5+ yazımı
   Japoncada da aynıdır (5弱 / 5強 değil).
-- Binlik ayırıcı: Türkçe / Almanca nokta, İspanyolca bölünmez boşluk (RAE),
-  İngilizce / Japonca virgül (`Lang::count`).
+- Binlik ayırıcı: Türkçe / Almanca / İtalyanca / Endonezce nokta, İspanyolca
+  (RAE) ve Fransızca bölünmez boşluk, İngilizce / Japonca virgül (`Lang::count`).
 - Geliştirme: `SEISMIRA_LANG=<kod>`. Ekran görüntüsü alırken ayar dosyasını
   bozmamak için `XDG_DATA_HOME` ayrı bir klasöre verilir.
 - Görsel düzeltmeler (2026-12-22): şehir adlarının çevresinde ince hâle;

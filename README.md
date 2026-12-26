@@ -124,7 +124,7 @@ Click anywhere on the map (or pick one of 12 real earthquakes), press
 
 The last 30 days from USGS, EMSC and AFAD, the latest 500 events from
 Kandilli Observatory (KOERI), and Kandilli's catalogue of earthquakes in and
-around Turkey since 1900 (by year range). Any event can be loaded as a scenario (for
+around Türkiye since 1900 (by year range). Any event can be loaded as a scenario (for
 USGS: a multi-segment trace or fault plane from the ShakeMap rupture
 model, the moment-tensor plane that fits the rupture, Slab2-based tectonic
 setting) and compared with ShakeMap station records. The app connects
@@ -132,8 +132,8 @@ only when you ask it to.
 
 ### Interface
 
-- Turkish, English, German, Spanish and Japanese UI (the last three not yet
-  checked by native speakers); dark and light themes or follow the system;
+- UI in Turkish, English, German, Spanish, French, Italian, Indonesian and
+  Japanese (all but the first two not yet checked by native speakers); dark and light themes or follow the system;
   text in many writing systems (embedded Noto fonts), WCAG AA contrast, a
   "reduce motion" setting and quality presets.
 - Detailed coastline when zoomed in (OpenStreetMap, worldwide).

@@ -109,7 +109,7 @@ seçin), **Başlat**'a basın ve depremi canlı izleyin:
   ayrı klasörde).
 - **Toplu senaryo:** bir fay üzerinde büyüklük aralığında çok sayıda
   deprem, ortalama ve en kötü şiddet haritası.
-- **Kendi verin:** fay izi (GeoJSON), Vs30 zemin haritası (GeoTIFF) ve
+- **Kendi veriniz:** fay izi (GeoJSON), Vs30 zemin haritası (GeoTIFF) ve
   bina envanteri (CSV) Veri menüsünden, dosya yoluyla ya da
   sürükle-bırakla yüklenebilir.
 - **Dışa aktarma:** sarsıntı haritaları GeoTIFF (JMA şiddeti, PGV, PGA),
@@ -131,8 +131,9 @@ internete bağlanır.
 
 ### Arayüz
 
-- Türkçe, İngilizce, Almanca, İspanyolca ve Japonca arayüz (son üçü anadili
-  olan biri tarafından henüz kontrol edilmedi); koyu, açık ya da sistemi
+- Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, İtalyanca, Endonezce ve
+  Japonca arayüz (ilk ikisi dışındakiler anadili olan biri tarafından henüz
+  kontrol edilmedi); koyu, açık ya da sistemi
   izleyen tema; çok yazı sistemli metin
   (gömülü Noto yazı tipleri), WCAG AA kontrastı, "hareketi azalt" ayarı,
   kalite ayarı.

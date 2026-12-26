@@ -68,7 +68,7 @@ fn cjk_order(lang: Lang) -> [&'static str; 4] {
     // come first: Japanese itself, and in the others the JMA Shindo scale and
     // the Japanese scenarios are prominent.
     match lang {
-        Lang::Tr | Lang::En | Lang::Es | Lang::De | Lang::Ja => [
+        Lang::Tr | Lang::En | Lang::De | Lang::Es | Lang::Fr | Lang::It | Lang::Id | Lang::Ja => [
             "cjk/NotoSansJP-Regular.otf",
             "cjk/NotoSansKR-Regular.otf",
             "cjk/NotoSansSC-Regular.otf",

@@ -456,7 +456,7 @@ real-rupture-used = Fault geometry from the USGS ShakeMap rupture model ({ $n } 
 real-credit-usgs = Source: U.S. Geological Survey (USGS), earthquake.usgs.gov (public domain).
 real-credit-emsc = Source: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu (CC BY 4.0).
 real-none-found = No earthquakes match these criteria. Try a lower magnitude threshold.
-real-credit-afad = Source: Republic of Türkiye Ministry of Interior, Disaster and Emergency Management Authority (AFAD), Earthquake Department, https://deprem.afad.gov.tr; Turkey and surroundings.
+real-credit-afad = Source: Republic of Türkiye Ministry of Interior, Disaster and Emergency Management Authority (AFAD), Earthquake Department, https://deprem.afad.gov.tr; Türkiye and surroundings.
 real-credit-kandilli = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), Regional Earthquake-Tsunami Monitoring Center; last 500 earthquakes, rapid (preliminary) solutions.
 real-credit-kandilli-cat = Source: Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI), earthquake catalog (www.koeri.boun.edu.tr/sismo/zeqdb).
 real-years = Years
@@ -464,7 +464,7 @@ real-waiting = { $s } s
 real-cancel = Cancel
 real-cached = From cache (fetched from the server { $date }).
 real-refresh = Fetch again
-real-catalog-note = Turkey and surroundings (25–46° E, 34–43° N). The catalog is updated with a 2–3 month delay; choose "Kandilli" for recent earthquakes. Long ranges can take up to half a minute; the result is kept on this computer, so the same or a narrower search is instant afterwards. At most { $n } earthquakes are listed (the most recent).
+real-catalog-note = Türkiye and surroundings (25–46° E, 34–43° N). The catalog is updated with a 2–3 month delay; choose "Kandilli" for recent earthquakes. Long ranges can take up to half a minute; the result is kept on this computer, so the same or a narrower search is instant afterwards. At most { $n } earthquakes are listed (the most recent).
 real-disclaimer = This list is for information and education. For real earthquake information follow official agencies such as AFAD, Kandilli, JMA or USGS.
 
 ## Automatic report

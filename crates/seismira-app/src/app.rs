@@ -3248,6 +3248,9 @@ mod damage_fmt_tests {
         assert_eq!(fmt_count(Lang::En, 1_234_567.0), "1,200,000");
         assert_eq!(fmt_count(Lang::De, 12_345.0), "12.000");
         assert_eq!(fmt_count(Lang::Es, 12_345.0), "12\u{a0}000");
+        assert_eq!(fmt_count(Lang::Fr, 12_345.0), "12\u{a0}000");
+        assert_eq!(fmt_count(Lang::It, 12_345.0), "12.000");
+        assert_eq!(fmt_count(Lang::Id, 12_345.0), "12.000");
         assert_eq!(fmt_count(Lang::Ja, 12_345.0), "12,000");
         assert_eq!(fmt_count(Lang::Tr, 87.4), "87");
         assert_eq!(fmt_count(Lang::Tr, 156.0), "160");
