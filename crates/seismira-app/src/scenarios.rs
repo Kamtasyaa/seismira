@@ -71,8 +71,8 @@ mod tests {
     use super::*;
 
     /// The file in the repository is read, each scenario passes the validity
-    /// check without being blocked, and its translation exists in both
-    /// languages.
+    /// check without being blocked, and its translation exists in every
+    /// language.
     #[test]
     fn repository_scenarios_are_valid() {
         let path = std::path::Path::new(concat!(

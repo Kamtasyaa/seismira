@@ -564,7 +564,7 @@ mod tests {
     }
 
     /// Interface earthquake similar to 2011 Tōhoku (Mw 9.0, hypocentre at 24
-    /// km, strike 195°, dip 10°; geometry is rough until the Phase 5 scaling).
+    /// km, strike 195°, dip 10°).
     /// Parker et al. (2020) applies: strong at the coast, computed up to ~1000
     /// km, outside the model beyond.
     #[test]

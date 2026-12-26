@@ -322,14 +322,12 @@ mod tests {
         );
     }
 
-    /// At Vs30 1500, ASK14 takes part clamped to 1000.
+    /// Above 1000 m/s ASK14 takes part with Vs30 clamped to 1000.
     #[test]
     fn ask14_vs30_is_clamped() {
-        let i = Input {
-            vs30: 1400.0,
-            ..input()
-        };
-        assert!(predict_one(Model::Ask14, Imt::Pga, &i).is_some());
+        let at = |vs30| predict_one(Model::Ask14, Imt::Pga, &Input { vs30, ..input() }).unwrap();
+        assert_eq!(at(1400.0), at(1000.0));
+        assert_ne!(at(900.0), at(1000.0));
     }
 
     /// Weights: full weight on one model gives that model; adding ASB14 shifts

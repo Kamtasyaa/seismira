@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(map.site(1.5, 6.5).unwrap().source, Vs30Source::Nearby);
         // 2 cells offshore: found.
         assert_eq!(map.site(5.5, 4.5).unwrap().source, Vs30Source::Nearby);
-        // Scale: none within 4 cells → reference.
+        // No land within reach: reference.
         let far = map.site(7.5, 4.5).unwrap();
         assert_eq!(far.source, Vs30Source::Reference);
         assert_eq!(far.vs30, REFERENCE_VS30);

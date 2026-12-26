@@ -666,7 +666,7 @@ mod tests {
                 assert!(f.ztor <= crate::gmpe::cy14::ZTOR_MAX_KM, "{mw} {depth}");
             }
         }
-        // There is no such check in the slab (there is no model anyway).
+        // There is no such check in the slab (Parker et al. do not use Ztor).
         q.mw = 5.0;
         q.depth_km = 60.0;
         q.setting = Setting::Intraslab;

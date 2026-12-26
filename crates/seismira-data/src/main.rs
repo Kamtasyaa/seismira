@@ -1331,9 +1331,8 @@ mod tests {
     }
 
     /// Section 14 regression: 1999 İzmit (Mw 7.6), USGS ShakeMap stations (in
-    /// the repository: data/validation/izmit1999). Recorded result
-    /// (docs/dogrulama.md, 2026-11-14): A mean ΔI −0.24, 87%; B −0.39, 84% (31
-    /// stations). If the ground motion, the intensity conversion or the source
+    /// the repository: data/validation/izmit1999). The recorded
+    /// results are in docs/dogrulama.md (31 stations). If the ground motion, the intensity conversion or the source
     /// geometry changes, this test fails: if the change is deliberate, the new
     /// numbers are written to the document and the expected values here are
     /// updated.

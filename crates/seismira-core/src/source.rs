@@ -835,7 +835,6 @@ mod tests {
         let f = Fault::from_quake(&q);
         assert_eq!(f.ztor, 0.0);
         let cos_d = 40f64.to_radians().cos();
-        let tan_d = 40f64.to_radians().tan();
         // A site on the hanging wall, between the trace and the bottom edge of
         // the projection: Rjb = 0, Rx = x, Rrup = x·sin δ (distance
         // perpendicular to the plane).
@@ -851,7 +850,6 @@ mod tests {
                 && (d.rrup - 10.0).abs() < 1e-9
                 && (d.rx + 10.0).abs() < 1e-9
         );
-        let _ = tan_d;
     }
 
     #[test]

@@ -450,6 +450,30 @@ files = "Uygulamayla gelmez; Veri → Gerçek depremler penceresi istek üzerine
 note = "Kullanıcı kararı 2026-12-23 (docs/veri.md); AFAD itiraz ederse kaldırılır."
 
 [[dataset]]
+id = "koeri-events"
+name = "Kandilli son depremler ve tarihsel deprem kataloğu (isteğe bağlı, internet)"
+name_en = "Kandilli recent earthquakes and historical catalogue (optional, internet)"
+url = "http://www.koeri.boun.edu.tr/sismo/zeqdb/"
+license = "Atıfla kullanım (KOERI e-posta yanıtı, 2026-11-30); veri dağıtılmaz, yalnızca kullanıcının isteğiyle gösterilir"
+license_en = "Use with attribution (KOERI e-mail reply, 2026-11-30); the data is not redistributed, only shown at the request of the user"
+attribution = "Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI)"
+attribution_en = "Boğaziçi University Kandilli Observatory and Earthquake Research Institute (KOERI)"
+modified = false
+license_checked = "2026-11-30"
+files = "Uygulamayla gelmez; Veri → Gerçek depremler penceresi istek üzerine indirir (son 500 deprem: scripts/lst0.asp; katalog 1900–: sismo/zeqdb)"
+
+[[dataset]]
+id = "koeri-validation"
+validation_only = true     # not shipped with the application; not shown on the Data Sources page
+name = "KOERI ivme kayıtlarından PGV: Kahramanmaraş 2023, Sisam 2020, Elazığ 2020 (yalnızca doğrulama)"
+url = "https://eida.koeri.boun.edu.tr"
+license = "Atıfla kullanım (KOERI e-posta yanıtı, 2026-11-30); ham kayıt depoda değil"
+attribution = "Boğaziçi Üniversitesi Kandilli Rasathanesi ve Deprem Araştırma Enstitüsü (KOERI)"
+modified = true            # response removed, PGV and PGA read (scripts/fetch_koeri_validation.py)
+license_checked = "2026-11-30"
+files = "data/validation/*/koeri_stationlist.json, data/validation/*/koeri_pgv.csv"
+
+[[dataset]]
 id = "etopo-2022-60s"
 name = "ETOPO 2022 Global Relief Model, 60″ yüzey yüksekliği (EGM2008)"
 name_en = "ETOPO 2022 Global Relief Model, 60″ surface elevation (EGM2008)"
@@ -480,7 +504,7 @@ url = "https://earthquake.usgs.gov/earthquakes/search/"
 license = "Public Domain (USGS)"
 attribution = "U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog (ComCat) ve ShakeMap kırılma modelleri; her modelin yayımlanmış kaynağı data/scenarios/scenarios.json içinde."
 attribution_en = "U.S. Geological Survey, ANSS Comprehensive Earthquake Catalog (ComCat) and ShakeMap rupture models; the published source of each model is in data/scenarios/scenarios.json."
-modified = true            # rupture models reduced to a single rectangular plane (scripts/gen_scenarios.py)
+modified = true            # rupture models reduced to a multi-segment trace or a single rectangular plane (scripts/gen_scenarios.py)
 license_checked = "2026-11-23"
 files = "data/scenarios/scenarios.json (scripts/gen_scenarios.py)"
 
@@ -495,7 +519,7 @@ attribution_en = "Hartmann, J., Moosdorf, N. (2012). Global Lithological Map Dat
 modified = true            # nearest neighbour on the 30″ grid, coastal gaps filled with the nearest class, class codes reordered
 license_checked = "2026-11-23"
 snapshot = "hartmann-moosdorf_2012.zip sha256 43b4ce3276b155d804db8ff9fb227d620b4c35015a4cf564eac4d06d2b69d88e"
-files = "data/ground/lith.sras yerine (scripts/gen_glim05.py; dağıtılan pakete alınması karara bağlı)"
+files = "data/ground/lith.sras yerine (scripts/gen_glim05.py; dağıtılan pakette)"
 
 [[dataset]]
 id = "openstreetmap-infra"
