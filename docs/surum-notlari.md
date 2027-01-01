@@ -10,11 +10,15 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
   (önceden yalnızca sarsıntı ve hasarı değiştiriyordu). Uygulamanın kendi
   haritasında sert zemin (620 m/s üstü) olan yerlerde sıvılaşma yine
   hesaplanmaz.
+- Linux: masaüstü haberleşme kitaplıklarındaki (zbus, zvariant) dört güvenlik
+  açığı, düzeltilmiş sürümlere geçilerek kapatıldı.
 
 **Changes since v0.3.3**
 - A Vs30 site map you load is now also used for liquefaction (before, it only
   changed the shaking and the damage). Where the application's own map has hard
   ground (above 620 m/s), liquefaction is still not computed.
+- Linux: four security advisories in the desktop messaging libraries (zbus,
+  zvariant) are fixed by moving to the patched versions.
 
 ## v0.3.3
 

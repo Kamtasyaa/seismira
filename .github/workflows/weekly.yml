@@ -1,0 +1,46 @@
+name: Weekly checks
+
+# Things that can break without a commit: the live earthquake services (USGS,
+# AFAD, Kandilli; a changed reply format) and newly published security
+# advisories for the dependencies. GitHub e-mails the owner when a scheduled run
+# fails. Not part of ci.yml: a service being down must not turn a commit red.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Monday 05:17 UTC
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Live earthquake data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo test -p seismira-app --locked --no-run
+      # roads_dl::live downloads ~1 GB: not here. A second try after a minute,
+      # because the services are sometimes unreachable for a moment.
+      - name: Live tests
+        run: |
+          t() { cargo test -p seismira-app --locked live -- --ignored --skip roads_dl --nocapture; }
+          t || { sleep 60; t; }
+
+  audit:
+    name: Security advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo install cargo-audit --locked
+      # Fails on vulnerabilities; "unmaintained" notices are only listed.
+      - run: cargo audit
