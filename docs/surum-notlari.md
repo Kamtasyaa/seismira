@@ -3,7 +3,10 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
-## Sonraki sürüm / Next release
+## v0.3.4
+
+İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.
+Unsigned build; see KURULUM.txt in the archive.
 
 **Değişiklikler (v0.3.3'ten bu yana)**
 - Yüklediğiniz Vs30 zemin haritası artık sıvılaşma hesabında da kullanılır

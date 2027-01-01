@@ -3419,7 +3419,7 @@ dependencies = [
 
 [[package]]
 name = "seismira-app"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -3455,7 +3455,7 @@ dependencies = [
 
 [[package]]
 name = "seismira-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "bytemuck",
  "earcut",
@@ -3466,7 +3466,7 @@ dependencies = [
 
 [[package]]
 name = "seismira-data"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "anyhow",
  "csv",
