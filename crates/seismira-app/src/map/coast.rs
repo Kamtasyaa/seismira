@@ -1,8 +1,9 @@
-//! High-resolution land tiles (`data/coast/osm_land.scoast`; land polygons from
-//! the OpenStreetMap coastline, ODbL; format [`seismira_core::coast`]).
+//! High-resolution land and lake tiles (`data/coast/osm_land.scoast`: land
+//! polygons from the OpenStreetMap coastline, ODbL; `data/lakes/lakes.scoast`:
+//! HydroLAKES, CC BY 4.0; both in the format [`seismira_core::coast`]).
 //!
 //! Natural Earth 1:10m is coarse at close range; once the scale passes the
-//! [`FROM_SCALE`] thresholds the land fill is drawn from these tiles. Only the
+//! [`FROM_SCALE`] thresholds the land and lake fills are drawn from these tiles. Only the
 //! visible tiles (and a thin margin around them) are decoded and triangulated
 //! in the background and uploaded to the GPU; unused ones are dropped when the
 //! memory budget is exceeded (CLAUDE.md Section 11: data is not loaded as a
@@ -18,19 +19,38 @@ use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex};
 
-pub const FILE: &str = "osm_land.scoast";
+/// The tile sets: one file each, drawn instead of the Natural Earth layer of
+/// the same kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Set {
+    Land,
+    Lakes,
+}
 
-/// Each level in the file is drawn from this scale (world width, points)
-/// onwards. The level tolerance (seismira-data coast.rs `LEVELS`) reaches ~0.7
+impl Set {
+    pub const ALL: [Set; 2] = [Set::Land, Set::Lakes];
+
+    /// Path in the data directory.
+    fn file(self) -> &'static str {
+        match self {
+            Set::Land => "coast/osm_land.scoast",
+            Set::Lakes => "lakes/lakes.scoast",
+        }
+    }
+}
+
+/// Each level in the file (the lake file has only the first two) is drawn from
+/// this scale (world width, points)
+/// onwards. The land tolerance (seismira-data coast.rs `LAND`) reaches ~0.7
 /// points at the next threshold; the first threshold is the scale at which
 /// Natural Earth 1:10m becomes coarse (visual setting).
 const FROM_SCALE: [f64; 3] = [25_000.0, 70_000.0, 470_000.0];
 
-/// Memory budget of the tiles kept on the GPU (bytes).
+/// Memory budget of the tiles of a set kept on the GPU (bytes).
 const GPU_BUDGET: usize = 256 << 20;
 
-/// Number of background decoder threads.
-const WORKERS: usize = 3;
+/// Number of background decoder threads of a set.
+const WORKERS: usize = 2;
 
 /// Tile key: (level in the file, tx, ty).
 pub type Key = (u8, u32, u32);
@@ -40,13 +60,15 @@ type Queue = Arc<(Mutex<Vec<Key>>, Condvar)>;
 enum Slot {
     /// Queued or being decoded.
     Requested,
-    Sea,
+    /// Nothing to draw (all sea, or no lake).
+    Empty,
     /// On the GPU; frame in which it was last used.
     Gpu(u64),
 }
 
 /// CPU side of the tiles: file, job queue, states.
 pub struct CoastTiles {
+    set: Set,
     file: Arc<CoastFile<memmap2::Mmap>>,
     queue: Queue,
     results: Option<Receiver<(Key, Option<Mesh>)>>,
@@ -55,10 +77,10 @@ pub struct CoastTiles {
     gpu_bytes: usize,
 }
 
-/// Tiles on the GPU; lives in egui-wgpu's `CallbackResources`.
+/// Tiles of all sets on the GPU; lives in egui-wgpu's `CallbackResources`.
 #[derive(Default)]
 pub struct CoastGpu {
-    tiles: HashMap<Key, GpuTile>,
+    tiles: [HashMap<Key, GpuTile>; Set::ALL.len()],
 }
 
 struct GpuTile {
@@ -73,11 +95,12 @@ impl CoastGpu {
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass<'static>,
+        set: Set,
         keys: &[Key],
         copies: std::ops::Range<u32>,
     ) {
         for k in keys {
-            if let Some(t) = self.tiles.get(k) {
+            if let Some(t) = self.tiles[set as usize].get(k) {
                 pass.set_vertex_buffer(0, t.vertices.slice(..));
                 pass.set_index_buffer(t.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..t.count, 0, copies.clone());
@@ -88,12 +111,12 @@ impl CoastGpu {
 
 impl CoastTiles {
     /// Opens the file (`None` if absent: continue with Natural Earth).
-    pub fn open(data_dir: &Path) -> Option<Self> {
-        let path = data_dir.join("coast").join(FILE);
+    pub fn open(data_dir: &Path, set: Set) -> Option<Self> {
+        let path = data_dir.join(set.file());
         let file = match std::fs::File::open(&path) {
             Ok(f) => f,
             Err(e) => {
-                log::info!("yüksek çözünürlüklü kıyı yok ({}): {e}", path.display());
+                log::info!("yüksek çözünürlüklü karolar yok ({}): {e}", path.display());
                 return None;
             }
         };
@@ -108,8 +131,9 @@ impl CoastTiles {
         };
         match CoastFile::open(map) {
             Ok(f) => {
-                log::info!("yüksek çözünürlüklü kıyı: {} düzey", f.levels().len());
+                log::info!("{}: {} düzey", path.display(), f.levels().len());
                 Some(Self {
+                    set,
                     file: Arc::new(f),
                     queue: Arc::new((Mutex::new(Vec::new()), Condvar::new())),
                     results: None,
@@ -137,7 +161,7 @@ impl CoastTiles {
                 ctx.clone(),
             );
             let spawned = std::thread::Builder::new()
-                .name(format!("kıyı-{i}"))
+                .name(format!("karo-{:?}-{i}", self.set))
                 .spawn(move || {
                     loop {
                         let key = {
@@ -153,7 +177,7 @@ impl CoastTiles {
                         let mesh = match file.mesh(usize::from(key.0), key.1, key.2) {
                             Ok(m) => m.filter(|m| !m.indices.is_empty()),
                             Err(e) => {
-                                log::error!("kıyı karosu {key:?}: {e}");
+                                log::error!("karo {key:?}: {e}");
                                 None
                             }
                         };
@@ -164,13 +188,13 @@ impl CoastTiles {
                     }
                 });
             if let Err(e) = spawned {
-                log::error!("kıyı çözücüsü başlatılamadı: {e}");
+                log::error!("karo çözücüsü başlatılamadı: {e}");
             }
         }
         self.results = Some(rx);
     }
 
-    /// Tiles to draw in this frame (`None`: draw the Natural Earth land).
+    /// Tiles to draw in this frame (`None`: draw the Natural Earth layer).
     /// Queues the missing tiles; requests left over from the previous view that
     /// have not started are dropped.
     pub fn plan(
@@ -224,7 +248,7 @@ impl CoastTiles {
             };
             let complete = ks
                 .iter()
-                .all(|k| matches!(self.slots.get(k), Some(Slot::Sea | Slot::Gpu(_))));
+                .all(|k| matches!(self.slots.get(k), Some(Slot::Empty | Slot::Gpu(_))));
             if complete {
                 let frame = self.frame;
                 let mut draw = Vec::new();
@@ -279,26 +303,27 @@ impl CoastTiles {
     /// the budget is exceeded.
     pub fn upload(&mut self, device: &wgpu::Device, gpu: &mut CoastGpu) {
         let Some(rx) = &self.results else { return };
+        let tiles = &mut gpu.tiles[self.set as usize];
         while let Ok((key, mesh)) = rx.try_recv() {
             // Even if the request was dropped in the meantime the result is
             // used (its cost has been paid).
             let Some(mesh) = mesh else {
-                self.slots.insert(key, Slot::Sea);
+                self.slots.insert(key, Slot::Empty);
                 continue;
             };
             let vertices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("kıyı karosu"),
+                label: Some("harita karosu"),
                 contents: bytemuck::cast_slice(&mesh.vertices),
                 usage: wgpu::BufferUsages::VERTEX,
             });
             let indices = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("kıyı karosu"),
+                label: Some("harita karosu"),
                 contents: bytemuck::cast_slice(&mesh.indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
             let bytes = mesh.vertices.len() * 8 + mesh.indices.len() * 4;
             self.gpu_bytes += bytes;
-            if let Some(old) = gpu.tiles.insert(
+            if let Some(old) = tiles.insert(
                 key,
                 GpuTile {
                     vertices,
@@ -325,15 +350,15 @@ impl CoastTiles {
                 if self.gpu_bytes <= GPU_BUDGET * 3 / 4 {
                     break;
                 }
-                if let Some(t) = gpu.tiles.remove(&k) {
+                if let Some(t) = tiles.remove(&k) {
                     self.gpu_bytes -= t.bytes;
                 }
                 self.slots.remove(&k);
             }
         }
-        // Sea tiles are cheap but must not accumulate without limit.
+        // Empty tiles are cheap but must not accumulate without limit.
         if self.slots.len() > 200_000 {
-            self.slots.retain(|_, s| !matches!(s, Slot::Sea));
+            self.slots.retain(|_, s| !matches!(s, Slot::Empty));
         }
     }
 }

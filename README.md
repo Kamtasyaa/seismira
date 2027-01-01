@@ -137,7 +137,8 @@ only when you ask it to.
   Japanese (all but the first two not yet checked by native speakers); dark and light themes or follow the system;
   text in many writing systems (embedded Noto fonts), WCAG AA contrast, a
   "reduce motion" setting and quality presets.
-- Detailed coastline when zoomed in (OpenStreetMap, worldwide).
+- Detailed coastline (OpenStreetMap) and lakes (HydroLAKES) when zoomed in,
+  worldwide; rivers.
 - Türkiye base map: railways when zoomed in (OpenStreetMap); the region
   card shows the district of the clicked point.
 - Recording of a simulation as an animated GIF, or as MP4 if `ffmpeg` is

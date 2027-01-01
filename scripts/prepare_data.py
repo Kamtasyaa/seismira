@@ -80,6 +80,10 @@ data/exposure/esrm20.sexp`.
     `seismira-data coast` → data/coast/osm_land.scoast (~10 min). Drawn instead of
     the Natural Earth land at close range.
 
+14. Lakes and rivers: scripts/fetch_hydrolakes.py (HydroLAKES, CC BY 4.0, ~820 MB) +
+    `seismira-data lakes` → data/lakes/lakes.scoast; Natural Earth river centre
+    lines + `seismira-data rivers` → data/lakes/rivers.smap.
+
 Each step can be repeated; correct existing files are not downloaded again.
 """
 
@@ -255,6 +259,20 @@ def main() -> int:
             "cargo", "run", "--release", "-q", "-p", "seismira-data", "--",
             "coast", "data/raw/osm_land/2026-12-13/land-polygons-split-4326/land_polygons.shp",
             str(land.relative_to(ROOT)),
+        )
+    lakes = ROOT / "data" / "lakes" / "lakes.scoast"
+    if not lakes.exists():
+        run(py, "scripts/fetch_hydrolakes.py")
+        run(
+            "cargo", "run", "--release", "-q", "-p", "seismira-data", "--",
+            "lakes", "data/raw/hydrolakes/HydroLAKES_polys_v10.shp", str(lakes.relative_to(ROOT)),
+        )
+    rivers = ROOT / "data" / "lakes" / "rivers.smap"
+    if not rivers.exists():
+        run(py, "scripts/fetch_natural_earth.py")
+        run(
+            "cargo", "run", "--release", "-q", "-p", "seismira-data", "--",
+            "rivers", "data/raw/natural-earth/v5.1.2", str(rivers.relative_to(ROOT)),
         )
     if "--infra" in sys.argv[1:]:
         infra = ROOT / "data" / "infra" / "infra.sinf"

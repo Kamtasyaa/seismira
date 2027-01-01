@@ -30,6 +30,10 @@ env:
   # a separate asset in the same release, goes into the platform package.
   COAST_FILE: seismira-coast-20261213.scoast
   COAST_SHA256: a61bfb45c51a860f108ddb3e86bbcdd270493c19773194feba2ea3e96a45d918
+  # Lakes (HydroLAKES, CC BY 4.0) and rivers (Natural Earth): data/lakes/ with its
+  # licence note (2027-01-02), also a separate asset.
+  LAKES_FILE: seismira-lakes-20270102.tar.zst
+  LAKES_SHA256: 411fc9f6030b9e2b295276689acd1565bdc507b494526f69a7ea7e3f4b964edb
 
 permissions:
   contents: write
@@ -116,6 +120,14 @@ jobs:
           mv "dist/$COAST_FILE" dist/common/data/coast/osm_land.scoast
           cp packaging/data-notices/coast-LISANS.txt dist/common/data/coast/LISANS.txt
           for f in data/coast/osm_land.scoast data/coast/LISANS.txt; do
+            (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
+              && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
+          done
+          gh release download "$DATA_TAG" --pattern "$LAKES_FILE" --dir dist
+          echo "$LAKES_SHA256  dist/$LAKES_FILE" | sha256sum --check
+          tar --zstd -xf "dist/$LAKES_FILE" -C dist/common
+          rm "dist/$LAKES_FILE"
+          for f in data/lakes/lakes.scoast data/lakes/rivers.smap data/lakes/LISANS.txt; do
             (cd dist/common && { grep -v "  $f\$" data/MANIFEST.sha256 || true; } > m \
               && sha256sum "$f" >> m && mv m data/MANIFEST.sha256)
           done

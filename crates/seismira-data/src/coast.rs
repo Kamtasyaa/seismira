@@ -1,6 +1,7 @@
-//! `seismira-data coast`: tiled high-resolution land file (`.scoast`, format:
-//! [`seismira_core::coast`]) from the OSM land polygons
-//! (osmdata.openstreetmap.de `land-polygons-split-4326`, ODbL).
+//! `seismira-data coast` / `lakes`: tiled high-resolution land or lake file
+//! (`.scoast`, format: [`seismira_core::coast`]) from the OSM land polygons
+//! (osmdata.openstreetmap.de `land-polygons-split-4326`, ODbL) or the HydroLAKES
+//! v1.0 polygons (CC BY 4.0).
 //!
 //! At each level the polygons are projected to the Web Mercator unit square,
 //! simplified with the tolerance of the level (Douglas–Peucker, per ring),
@@ -16,18 +17,42 @@ use shapefile::{Polygon, PolygonRing, ShapeReader};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-/// Levels: tile level z and simplification tolerance (unit square; at the
-/// equator 1 unit = 40,075 km). The tolerance is chosen to stay below half a
+/// Equator length (km): 1 unit of the Web Mercator unit square.
+const EQUATOR_KM: f64 = 40_075.016_7;
+
+/// A level of the file.
+#[derive(Clone, Copy)]
+pub struct Level {
+    /// Tile level.
+    z: u32,
+    /// Simplification tolerance (unit square).
+    tol: f64,
+    /// Polygons with a smaller area (km²) are left out.
+    min_km2: f64,
+}
+
+const fn level(z: u32, tol: f64, min_km2: f64) -> Level {
+    Level { z, tol, min_km2 }
+}
+
+/// Levels of the land (at the equator 1 unit = 40,075 km). The tolerance is chosen to stay below half a
 /// point at the closest scale at which the level is drawn (thresholds:
 /// seismira-app map/coast.rs).
-pub const LEVELS: [(u32, f64); 3] = [
+pub const LAND: [Level; 3] = [
     // ~400 m: scale 30,000 – 150,000 points
-    (6, 1.0e-5),
+    level(6, 1.0e-5, 0.0),
     // ~60 m
-    (8, 1.5e-6),
+    level(8, 1.5e-6, 0.0),
     // ~8 m: closest scale 2,097,152 points (1 point ≈ 19 m)
-    (10, 2.0e-7),
+    level(10, 2.0e-7, 0.0),
 ];
+
+/// Levels of the lakes. HydroLAKES shorelines come from rasters of tens of
+/// metres (more in Mercator units at high latitudes, where most lakes are): a
+/// third level finer than ~40 m would only store the raster steps and triple
+/// the file, so the second one is also drawn at the closest scale. Lakes about a
+/// point wide or less at the scale of the first level are left out of it.
+pub const LAKES: [Level; 2] = [level(6, 1.0e-5, 1.0), level(8, 1.0e-6, 0.0)];
 
 /// Number of shapes read at a time (to keep memory bounded).
 const CHUNK: usize = 20_000;
@@ -40,14 +65,14 @@ enum Piece {
     Poly(QPolygon),
 }
 
-pub fn run(shp: &Path, output: &Path) -> Result<()> {
+pub fn run(shp: &Path, output: &Path, levels: &[Level]) -> Result<()> {
     let mut reader =
         ShapeReader::from_path(shp).with_context(|| format!("{} okunamadı", shp.display()))?;
     let total = reader.shape_count()?;
     println!("{total} şekil");
-    let mut tiles: Vec<HashMap<u32, Vec<QPolygon>>> = vec![HashMap::new(); LEVELS.len()];
-    let mut full: Vec<HashSet<u32>> = vec![HashSet::new(); LEVELS.len()];
-    let mut stats = [[0usize; 2]; LEVELS.len()];
+    let mut tiles: Vec<HashMap<u32, Vec<QPolygon>>> = vec![HashMap::new(); levels.len()];
+    let mut full: Vec<HashSet<u32>> = vec![HashSet::new(); levels.len()];
+    let mut stats = vec![[0usize; 2]; levels.len()];
     let mut input_pts = 0usize;
     let mut iter = reader.iter_shapes_as::<Polygon>();
     let mut done = 0usize;
@@ -61,8 +86,10 @@ pub fn run(shp: &Path, output: &Path) -> Result<()> {
             .iter()
             .map(|p| p.rings().iter().map(|r| r.points().len()).sum::<usize>())
             .sum::<usize>();
-        let pieces: Vec<(usize, u32, Piece)> =
-            chunk.par_iter().flat_map_iter(shape_pieces).collect();
+        let pieces: Vec<(usize, u32, Piece)> = chunk
+            .par_iter()
+            .flat_map_iter(|s| shape_pieces(s, levels))
+            .collect();
         for (level, key, piece) in pieces {
             match piece {
                 Piece::Full => {
@@ -81,7 +108,7 @@ pub fn run(shp: &Path, output: &Path) -> Result<()> {
     println!("girdi: {input_pts} köşe");
 
     let mut packed = Vec::new();
-    for (level, &(z, tol)) in LEVELS.iter().enumerate() {
+    for (level, &Level { z, tol, .. }) in levels.iter().enumerate() {
         let mut keys: Vec<u32> = tiles[level]
             .keys()
             .chain(full[level].iter())
@@ -105,7 +132,7 @@ pub fn run(shp: &Path, output: &Path) -> Result<()> {
             .sum();
         println!(
             "z={z} tolerans {:.0} m: {} karo ({} tam kara), {} parça, {} köşe, {:.1} MB",
-            tol * 40_075_016.7,
+            tol * EQUATOR_KM * 1000.0,
             entries.len(),
             full[level].len(),
             stats[level][0],
@@ -127,10 +154,14 @@ pub fn run(shp: &Path, output: &Path) -> Result<()> {
 }
 
 /// Tile pieces of a shape at all levels.
-fn shape_pieces(shape: &Polygon) -> Vec<(usize, u32, Piece)> {
+fn shape_pieces(shape: &Polygon, levels: &[Level]) -> Vec<(usize, u32, Piece)> {
     let mut out = Vec::new();
     for group in group_rings(shape) {
-        for (level, &(z, tol)) in LEVELS.iter().enumerate() {
+        let km2 = area_km2(&group[0]);
+        for (level, &Level { z, tol, min_km2 }) in levels.iter().enumerate() {
+            if km2 < min_km2 {
+                continue;
+            }
             let rings: Vec<Vec<Pt>> = group
                 .iter()
                 .map(|r| simplify_ring(r, tol))
@@ -148,6 +179,22 @@ fn shape_pieces(shape: &Polygon) -> Vec<(usize, u32, Piece)> {
         }
     }
     out
+}
+
+/// Area of a ring in the unit square (km²), with the Mercator scale at its
+/// middle latitude (enough for the small polygons the limit is about).
+fn area_km2(ring: &[Pt]) -> f64 {
+    let (mut s, mut y0, mut y1) = (0.0, f64::MAX, f64::MIN);
+    let Some(mut prev) = ring.last() else {
+        return 0.0;
+    };
+    for p in ring {
+        s += prev[0] * p[1] - p[0] * prev[1];
+        (y0, y1) = (y0.min(p[1]), y1.max(p[1]));
+        prev = p;
+    }
+    let lat = mercator::from_unit(0.5, (y0 + y1) / 2.0).1;
+    (s / 2.0).abs() * (EQUATOR_KM * lat.to_radians().cos()).powi(2)
 }
 
 /// Splits the rings into polygons (outer ring + the holes inside it), projected
@@ -424,6 +471,24 @@ mod tests {
         // 32,767.5.
         let half = i64::from(QMAX) * i64::from(QMAX);
         assert!((area2(&p[0]).abs() - half).abs() <= 2 * i64::from(QMAX));
+    }
+
+    #[test]
+    fn area_in_km2() {
+        // 0.1° × 0.1° at 60° N: 111.3195² · 0.01 · cos 60° ≈ 61.96 km² (sphere
+        // with the equator length above).
+        let p = |lon, lat| {
+            let (x, y) = mercator::to_unit(lon, lat);
+            [x, y]
+        };
+        let ring = [
+            p(30.0, 59.95),
+            p(30.1, 59.95),
+            p(30.1, 60.05),
+            p(30.0, 60.05),
+        ];
+        let a = area_km2(&ring);
+        assert!((a - 61.96).abs() < 0.1, "{a}");
     }
 
     #[test]

@@ -39,8 +39,8 @@ files = "assets/fonts/cjk/*.otf (depoda değil; scripts/fetch_fonts.py ile indir
 
 [[dataset]]
 id = "natural-earth"
-name = "Natural Earth v5.1.2 (kara, göller, ülke ve Admin-1 sınırları; 1:110m, 1:50m, 1:10m)"
-name_en = "Natural Earth v5.1.2 (land, lakes, country and Admin-1 borders; 1:110m, 1:50m, 1:10m)"
+name = "Natural Earth v5.1.2 (kara, göller, nehirler, ülke ve Admin-1 sınırları; 1:110m, 1:50m, 1:10m)"
+name_en = "Natural Earth v5.1.2 (land, lakes, rivers, country and Admin-1 borders; 1:110m, 1:50m, 1:10m)"
 url = "https://www.naturalearthdata.com/"
 license = "Public Domain"
 license_url = "https://www.naturalearthdata.com/about/terms-of-use/"
@@ -48,7 +48,7 @@ attribution = "Made with Natural Earth. Free vector and raster map data @ natura
 modified = true            # projected to Web Mercator, triangulated, binary format
 license_checked = "2026-11-14"
 note = "Sınırlar Natural Earth'ün varsayılan gösterimidir; siyasi görüş bildirmez."
-files = "data/map/ne_*.smap (scripts/prepare_data.py ile üretilir); data/regions/admin1.sras + admin1.sreg (Admin-1 çokgenleri → bölge kimliği rasterı, seismira-data regions); data/ground/inputs30.sras dr_km (ne_10m_rivers_lake_centerlines, seismira-data ground-inputs)"
+files = "data/map/ne_*.smap (scripts/prepare_data.py ile üretilir); data/regions/admin1.sras + admin1.sreg (Admin-1 çokgenleri → bölge kimliği rasterı, seismira-data regions); data/ground/inputs30.sras dr_km (ne_10m_rivers_lake_centerlines, seismira-data ground-inputs); data/lakes/rivers.smap (1:10m nehir orta hatları + Avrupa ve Kuzey Amerika ekleri, seismira-data rivers)"
 
 [[dataset]]
 id = "ak135-traveltimes"
@@ -581,6 +581,19 @@ modified = true            # Web Mercator projection, Douglas–Peucker (~400 / 
 license_checked = "2026-12-13"
 snapshot = "land-polygons-split-4326.zip, Last-Modified 2026-12-13 01:49:15 GMT (veri tarihi 2026-12-12T21:00Z), 933 092 495 bayt, SHA256 64c867aac8999eac317bac087ab2f1cfc2d1cc683165975a0bbbe59771aa1519 (scripts/fetch_osm_land.py); 878 663 çokgen, 79,9 milyon köşe → 42,3 milyon köşe, 130 155 189 bayt"
 files = "data/coast/osm_land.scoast"
+
+[[dataset]]
+id = "hydrolakes"
+name = "HydroLAKES v1.0 (göl ve baraj gölü çokgenleri, ≥ 10 ha)"
+name_en = "HydroLAKES v1.0 (lake and reservoir polygons, ≥ 10 ha)"
+url = "https://www.hydrosheds.org/products/hydrolakes"
+license = "CC-BY-4.0"
+license_url = "https://creativecommons.org/licenses/by/4.0/"
+attribution = "Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016). Estimating the volume and age of water stored in global lakes using a geo-statistical approach. Nature Communications 7: 13603. doi:10.1038/ncomms13603"
+modified = true            # Web Mercator projection, Douglas–Peucker (~400 / 40 m), lakes below 1 km² left out of the coarse level, clipped to z6 / z8 tiles, u16 quantization; attributes dropped
+license_checked = "2027-01-02"
+snapshot = "HydroLAKES_polys_v10_shp.zip, 820 295 132 bayt, SHA256 9ef63498569dd7ccd0b8d8852da026e009a75f42d293f00e483f3b9fcfe8e1f9 (scripts/fetch_hydrolakes.py); 1 427 688 göl, 64,5 milyon köşe"
+files = "data/lakes/lakes.scoast"
 
 [[dataset]]
 id = "geoboundaries-tur-adm2"

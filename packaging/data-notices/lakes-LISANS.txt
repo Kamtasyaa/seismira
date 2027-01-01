@@ -1,0 +1,28 @@
+Seismira — data/lakes/ (göller ve nehirler / lakes and rivers)
+
+TÜRKÇE
+lakes.scoast: HydroLAKES v1.0 göl ve baraj gölü çokgenlerinden türetilmiştir.
+Lisans: Creative Commons Attribution 4.0 (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+Kaynak: Messager, M.L., Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016).
+Estimating the volume and age of water stored in global lakes using a
+geo-statistical approach. Nature Communications 7: 13603.
+https://doi.org/10.1038/ncomms13603
+https://www.hydrosheds.org/products/hydrolakes
+Değişiklikler: çokgenler Web Mercator'a izdüşürüldü, iki ayrıntı düzeyi için
+Douglas–Peucker ile sadeleştirildi (~400 m ve ~40 m; ekvatorda; kaba düzeyde
+1 km²'den küçük göller çıkarıldı), karolara kırpıldı ve Seismira'nın ikili biçimine (.scoast) çevrildi. Öznitelikler
+(derinlik, hacim vb.) alınmadı.
+rivers.smap: Natural Earth 1:10m nehir orta hatları (kamu malı),
+https://www.naturalearthdata.com/
+
+ENGLISH
+lakes.scoast: derived from the HydroLAKES v1.0 lake and reservoir polygons.
+Licence: Creative Commons Attribution 4.0 (CC BY 4.0), see above for the source
+and the citation.
+Changes: polygons were projected to Web Mercator, simplified with
+Douglas–Peucker for two levels of detail (~400 m and ~40 m at the equator; lakes
+below 1 km² left out of the coarser level), clipped to tiles and converted to Seismira's binary format (.scoast).
+The attributes (depth, volume etc.) were not taken over.
+rivers.smap: Natural Earth 1:10m river centre lines (public domain),
+https://www.naturalearthdata.com/

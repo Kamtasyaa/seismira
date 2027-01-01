@@ -89,6 +89,16 @@ pub fn admin1() -> Color32 {
     }
 }
 
+/// Rivers (hairline on the land): closer to the land than the sea is, so that
+/// they stay behind the borders.
+pub fn map_river() -> Color32 {
+    if light() {
+        Color32::from_rgb(0xBF, 0xD6, 0xE1)
+    } else {
+        Color32::from_rgb(0x12, 0x1A, 0x26)
+    }
+}
+
 /// Background of the boxes on the map (legend, tooltip); `alpha` 0–1 opacity.
 pub fn box_bg(alpha: f32) -> Color32 {
     if light() {

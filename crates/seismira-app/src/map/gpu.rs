@@ -11,20 +11,28 @@ use eframe::wgpu::{self, util::DeviceExt as _};
 use seismira_core::mapfile::{Layer, LayerKind, MapFile};
 use std::ops::Range;
 
+use super::coast::Set;
+
 /// Levels of detail (Natural Earth scales), coarse to fine.
 pub const LOD_FILES: [&str; 3] = ["ne_110m", "ne_50m", "ne_10m"];
+
+/// River centre lines (Natural Earth 1:10m), path in the data directory.
+pub const RIVERS_FILE: &str = "lakes/rivers.smap";
 
 /// Layers that are drawn; [`LayerId::name`] is the layer name in the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayerId {
     Land,
+    /// Separate file ([`RIVERS_FILE`]), the same at every level of detail.
+    Rivers,
     Lakes,
     Admin0,
     Admin1,
 }
 
 impl LayerId {
-    const ALL: [LayerId; 4] = [
+    /// Layers of the level of detail files.
+    const LOD: [LayerId; 4] = [
         LayerId::Land,
         LayerId::Lakes,
         LayerId::Admin0,
@@ -34,6 +42,7 @@ impl LayerId {
     fn name(self) -> &'static str {
         match self {
             LayerId::Land => "land",
+            LayerId::Rivers => "rivers",
             LayerId::Lakes => "lakes",
             LayerId::Admin0 => "admin0",
             LayerId::Admin1 => "admin1",
@@ -71,6 +80,7 @@ pub struct MapGpu {
     uniforms: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     lods: [Vec<(LayerId, GpuLayer)>; 3],
+    rivers: Option<GpuLayer>,
 }
 
 impl MapGpu {
@@ -166,13 +176,14 @@ impl MapGpu {
             uniforms,
             bind_group,
             lods: Default::default(),
+            rivers: None,
         }
     }
 
     /// Uploads the layers of a level of detail to the GPU.
     pub fn upload(&mut self, device: &wgpu::Device, lod: usize, map: &MapFile) {
         let mut layers = Vec::new();
-        for id in LayerId::ALL {
+        for id in LayerId::LOD {
             let Some(layer) = map.layer(id.name()) else {
                 log::warn!("{}: '{}' katmanı yok", LOD_FILES[lod], id.name());
                 continue;
@@ -182,6 +193,12 @@ impl MapGpu {
             }
         }
         self.lods[lod] = layers;
+    }
+
+    pub fn upload_rivers(&mut self, device: &wgpu::Device, map: &MapFile) {
+        self.rivers = map
+            .layer(LayerId::Rivers.name())
+            .and_then(|l| upload_layer(device, l));
     }
 
     pub fn has_lod(&self, lod: usize) -> bool {
@@ -260,8 +277,9 @@ pub struct MapPaint {
     pub region_copies: Range<u32>,
     /// Tsunami waves: drawn first, below the land.
     pub waves: Option<super::waves_gpu::WaveUniforms>,
-    /// Land is drawn from these high-resolution tiles instead of Natural Earth.
-    pub coast: Option<Vec<super::coast::Key>>,
+    /// Land and lakes are drawn from these high-resolution tiles instead of
+    /// Natural Earth (by [`super::coast::Set`]).
+    pub tiles: [Option<Vec<super::coast::Key>>; Set::ALL.len()],
 }
 
 impl CallbackTrait for MapPaint {
@@ -327,18 +345,25 @@ impl CallbackTrait for MapPaint {
             {
                 lines.draw_fills(pass, &self.fills, self.region_copies.clone());
             }
-            if draw.layer == LayerId::Land
-                && let Some(keys) = &self.coast
+            let set = match draw.layer {
+                LayerId::Land => Some(Set::Land),
+                LayerId::Lakes => Some(Set::Lakes),
+                LayerId::Rivers | LayerId::Admin0 | LayerId::Admin1 => None,
+            };
+            if let Some(set) = set
+                && let Some(keys) = &self.tiles[set as usize]
                 && let Some(coast) = resources.get::<super::coast::CoastGpu>()
             {
                 pass.set_pipeline(&gpu.fill);
                 pass.set_bind_group(0, &gpu.bind_group, &[(i as u64 * SLOT) as u32]);
-                coast.draw(pass, keys, draw.copies.clone());
+                coast.draw(pass, set, keys, draw.copies.clone());
                 continue;
             }
-            let Some((_, layer)) = layers.iter().find(|(id, _)| *id == draw.layer) else {
-                continue;
+            let layer = match draw.layer {
+                LayerId::Rivers => gpu.rivers.as_ref(),
+                id => layers.iter().find(|(l, _)| *l == id).map(|(_, g)| g),
             };
+            let Some(layer) = layer else { continue };
             pass.set_pipeline(match layer.kind {
                 LayerKind::Triangles => &gpu.fill,
                 LayerKind::LineStrips => &gpu.line,

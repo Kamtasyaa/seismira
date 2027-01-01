@@ -10,6 +10,9 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
   (önceden yalnızca sarsıntı ve hasarı değiştiriyordu). Uygulamanın kendi
   haritasında sert zemin (620 m/s üstü) olan yerlerde sıvılaşma yine
   hesaplanmaz.
+- Yakınlaşınca ayrıntılı göller ve baraj gölleri (HydroLAKES, dünyada 1,4
+  milyon göl) ve nehirler.
+- Linux: uygulama kapanırken ara sıra oluşan çökme düzeltildi (Wayland).
 - Linux: masaüstü haberleşme kitaplıklarındaki (zbus, zvariant) dört güvenlik
   açığı, düzeltilmiş sürümlere geçilerek kapatıldı.
 
@@ -17,6 +20,9 @@ sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 - A Vs30 site map you load is now also used for liquefaction (before, it only
   changed the shaking and the damage). Where the application's own map has hard
   ground (above 620 m/s), liquefaction is still not computed.
+- Detailed lakes and reservoirs when zoomed in (HydroLAKES, 1.4 million lakes
+  worldwide), and rivers.
+- Linux: fixed an occasional crash while closing the application (Wayland).
 - Linux: four security advisories in the desktop messaging libraries (zbus,
   zvariant) are fixed by moving to the patched versions.
 

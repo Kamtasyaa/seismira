@@ -38,7 +38,9 @@ use view::MapView;
 
 /// Map colours (dark theme). The ocean is darker than the panel background.
 mod colors {
-    pub use crate::theme::{admin0 as ADMIN0, admin1 as ADMIN1, map_bg as OCEAN, map_land as LAND};
+    pub use crate::theme::{
+        admin0 as ADMIN0, admin1 as ADMIN1, map_bg as OCEAN, map_land as LAND, map_river as RIVER,
+    };
     use eframe::egui::Color32;
     pub const EPICENTER: Color32 = Color32::from_rgb(0xFF, 0x4D, 0x4D);
 }
@@ -51,10 +53,20 @@ const LOD_10M_FROM: f64 = 5_000.0;
 /// Province/state borders are drawn from this scale onwards (at world scale
 /// only the affected regions are drawn, CLAUDE.md Section 9).
 const ADMIN1_FROM: f64 = 5_000.0;
+/// Rivers are drawn from this scale onwards (visual setting: farther out the
+/// 1:10m network is a tangle).
+const RIVERS_FROM: f64 = 9_000.0;
+
+/// A file read by the loader thread.
+#[derive(Clone, Copy)]
+enum Part {
+    Lod(usize),
+    Rivers,
+}
 
 enum Load {
     /// A background thread is reading the files.
-    Loading(Receiver<(usize, Result<MapFile, String>)>),
+    Loading(Receiver<(Part, Result<MapFile, String>)>),
     Done,
 }
 
@@ -93,7 +105,7 @@ pub struct MapWidget {
     zoom_anchor: Option<Pos2>,
     load: Load,
     /// Which levels of detail are in memory, waiting to be uploaded to the GPU.
-    pending: Vec<(usize, MapFile)>,
+    pending: Vec<(Part, MapFile)>,
     loaded: [bool; 3],
     errors: Vec<String>,
     gpu_ready: bool,
@@ -117,8 +129,8 @@ pub struct MapWidget {
     fill_ranges: std::collections::HashMap<seismira_core::region::RegionId, std::ops::Range<u32>>,
     /// Regions to highlight in this frame (in drawing order).
     region_styles: Vec<RegionStyle>,
-    /// High-resolution land tiles (`None` if the file is absent).
-    coast: Option<coast::CoastTiles>,
+    /// High-resolution land and lake tiles (`None` if the file is absent).
+    tiles: [Option<coast::CoastTiles>; coast::Set::ALL.len()],
     /// Tsunami waves; `waves_pending`: to be handed to the GPU.
     waves: Option<Arc<Waves>>,
     waves_pending: bool,
@@ -163,21 +175,28 @@ pub const WAVE_HIGH_M: f32 = 2.0;
 
 impl MapWidget {
     pub fn new(data_dir: PathBuf, view: MapView) -> Self {
-        let coast = coast::CoastTiles::open(&data_dir);
+        let tiles = coast::Set::ALL.map(|s| coast::CoastTiles::open(&data_dir, s));
         let (tx, rx) = channel();
         std::thread::Builder::new()
             .name("harita-yükle".into())
             .spawn(move || {
                 // Coarse to fine: the world view should be ready first.
-                for (lod, name) in LOD_FILES.iter().enumerate() {
-                    let path = data_dir.join("map").join(format!("{name}.smap"));
-                    let result = std::fs::File::open(&path)
+                let read = |path: &std::path::Path| {
+                    std::fs::File::open(path)
                         .map(std::io::BufReader::new)
                         .and_then(|mut f| MapFile::read(&mut f))
-                        .map_err(|e| format!("{}: {e}", path.display()));
-                    if tx.send((lod, result)).is_err() {
+                        .map_err(|e| format!("{}: {e}", path.display()))
+                };
+                for (lod, name) in LOD_FILES.iter().enumerate() {
+                    let path = data_dir.join("map").join(format!("{name}.smap"));
+                    if tx.send((Part::Lod(lod), read(&path))).is_err() {
                         return;
                     }
+                }
+                // Optional: without it the map has no rivers.
+                let path = data_dir.join(gpu::RIVERS_FILE);
+                if path.exists() {
+                    let _ = tx.send((Part::Rivers, read(&path)));
                 }
             })
             .expect("iş parçacığı başlatılamadı");
@@ -199,7 +218,7 @@ impl MapWidget {
             line_ranges: Default::default(),
             fill_ranges: Default::default(),
             region_styles: Vec::new(),
-            coast,
+            tiles,
             waves: None,
             waves_pending: false,
             waves_time: None,
@@ -274,7 +293,7 @@ impl MapWidget {
         if let Load::Loading(rx) = &self.load {
             loop {
                 match rx.try_recv() {
-                    Ok((lod, Ok(map))) => self.pending.push((lod, map)),
+                    Ok((part, Ok(map))) => self.pending.push((part, map)),
                     Ok((_, Err(e))) => {
                         log::error!("harita verisi okunamadı: {e}");
                         self.errors.push(e);
@@ -301,10 +320,18 @@ impl MapWidget {
         }
         self.gpu_ready = true;
         let gpu = resources.get_mut::<MapGpu>().expect("az önce eklendi");
-        for (lod, map) in self.pending.drain(..) {
-            gpu.upload(&rs.device, lod, &map);
-            self.loaded[lod] = gpu.has_lod(lod);
-            log::info!("harita yüklendi: {}", LOD_FILES[lod]);
+        for (part, map) in self.pending.drain(..) {
+            match part {
+                Part::Lod(lod) => {
+                    gpu.upload(&rs.device, lod, &map);
+                    self.loaded[lod] = gpu.has_lod(lod);
+                    log::info!("harita yüklendi: {}", LOD_FILES[lod]);
+                }
+                Part::Rivers => {
+                    gpu.upload_rivers(&rs.device, &map);
+                    log::info!("nehirler yüklendi");
+                }
+            }
         }
         if let Some(grid) = self.grid_pending.take() {
             if resources.get::<grid_gpu::GridGpu>().is_none() {
@@ -334,7 +361,7 @@ impl MapWidget {
         {
             g.show(&rs.queue, a, b);
         }
-        if let Some(c) = &mut self.coast {
+        for c in self.tiles.iter_mut().flatten() {
             if resources.get::<coast::CoastGpu>().is_none() {
                 resources.insert(coast::CoastGpu::default());
             }
@@ -521,11 +548,12 @@ impl MapWidget {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, colors::OCEAN());
         if let Some(lod) = self.pick_lod() {
-            let coast = self
-                .coast
-                .as_mut()
-                .and_then(|c| c.plan(ui.ctx(), self.view.center, self.view.scale, rect.size()));
-            painter.add(gpu::paint_callback(rect, self.paint(rect, lod, coast)));
+            let (center, scale) = (self.view.center, self.view.scale);
+            let tiles = self.tiles.each_mut().map(|t| {
+                t.as_mut()
+                    .and_then(|c| c.plan(ui.ctx(), center, scale, rect.size()))
+            });
+            painter.add(gpu::paint_callback(rect, self.paint(rect, lod, tiles)));
         }
 
         let to_lonlat = |p: Pos2| {
@@ -548,7 +576,12 @@ impl MapWidget {
         }
     }
 
-    fn paint(&self, rect: Rect, lod: usize, coast: Option<Vec<coast::Key>>) -> MapPaint {
+    fn paint(
+        &self,
+        rect: Rect,
+        lod: usize,
+        tiles: [Option<Vec<coast::Key>>; coast::Set::ALL.len()],
+    ) -> MapPaint {
         let v = &self.view;
         let (first_copy, n_copies) = v.copies(rect);
         let uniforms = |color: Color32| Uniforms {
@@ -561,28 +594,30 @@ impl MapWidget {
             first_copy: first_copy as f32,
             _pad: [0.0; 3],
         };
-        let mut layers = vec![
-            (LayerId::Land, colors::LAND()),
-            (LayerId::Lakes, colors::OCEAN()),
-        ];
+        let mut layers = vec![(LayerId::Land, colors::LAND())];
+        if v.scale >= RIVERS_FROM {
+            layers.push((LayerId::Rivers, colors::RIVER()));
+        }
+        layers.push((LayerId::Lakes, colors::OCEAN()));
+        // The grid and the region fill come after the ground layers.
+        let ground = layers.len();
         if v.scale >= ADMIN1_FROM {
             layers.push((LayerId::Admin1, colors::ADMIN1()));
         }
         layers.push((LayerId::Admin0, colors::ADMIN0()));
-        // The grid comes after land and lakes (below the borders).
         let grid = self
             .grid_spec
             .zip(self.grid_time)
-            .map(|(spec, t)| (self.grid_uniforms(rect, &spec, t), 2));
+            .map(|(spec, t)| (self.grid_uniforms(rect, &spec, t), ground));
         let (regions, fills) = self.region_draws(rect);
         MapPaint {
             lod,
             waves: self.wave_uniforms(rect),
-            coast,
+            tiles,
             regions,
             fills,
-            // The fill comes after the grid (land, lakes, grid, fill, borders).
-            fills_before: 2,
+            // Order: land, rivers, lakes, grid, fill, borders.
+            fills_before: ground,
             region_copies: 0..n_copies + 2,
             grid,
             // The grid can extend outside [0, 1): also one copy before and

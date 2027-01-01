@@ -50,3 +50,7 @@ __pycache__/
 # High-resolution coast (OSM, ODbL): scripts/fetch_osm_land.py + seismira-data
 # coast.
 /data/coast/
+
+# Lakes (HydroLAKES, CC BY 4.0) and rivers (Natural Earth):
+# scripts/fetch_hydrolakes.py + seismira-data lakes / rivers.
+/data/lakes/

@@ -32,7 +32,8 @@
 | Meksika konut verisi | INEGI | Kaynak göstererek serbest |
 | Yazı tipleri | Noto | SIL OFL |
 | Yüksek çözünürlüklü kıyı | OpenStreetMap kara çokgenleri (osmdata.openstreetmap.de land-polygons-split-4326, 2026-12-13 anlık görüntüsü; scripts/fetch_osm_land.py) | ODbL 1.0 (osmdata lisans sayfası, DOĞRULANDI 2026-12-13); ayrı dosya data/coast/osm_land.scoast (130 MB) + LISANS.txt, temel pakette (sürüm iş akışı data-v0.3.0'daki ayrı ekten alır) |
-| Diğer ayrıntı (göller, nehirler vb. yüksek çözünürlük) | OpenStreetMap | ODbL; henüz yok |
+| Göller (yakın ölçek) | HydroLAKES v1.0 (Messager vd. 2016; ≥ 10 ha, 1,43 milyon göl; scripts/fetch_hydrolakes.py) | CC BY 4.0 (ürün sayfası, DOĞRULANDI 2027-01-02); data/lakes/lakes.scoast (134 MB) + LISANS.txt |
+| Nehir çizgileri (harita) | Natural Earth 1:10m + Avrupa ve Kuzey Amerika ekleri | Kamu malı; data/lakes/rivers.smap (6,4 MB) |
 
 Paketler:
 - Temel paket (uygulamayla gelir; boyut sınırı yok, 2026-11-27 kullanıcı
@@ -249,6 +250,10 @@ Yalnızca bilgi ve sayılar kullanıldı; PDF'ler depoda ve pakette yok.
   benzer; eşik ve sapma belgelenir, USGS Ground Failure ile karşılaştırılır.
   Aynı akış birikimi heyelan modelinin CTI girdisi için de kullanılır
   (HYDRO1k CTI'nin USGS adresi 404).
+  HydroLAKES (2027-01-02) AYRI bir üründür ve HydroSHEDS lisansına tabi
+  değildir: ürün sayfası CC BY 4.0 yazar. Yalnızca haritada göl dolgusu için
+  kullanılır; sıvılaşma girdilerine girmez. Sunucu Python urllib'e 403
+  verir, betik curl ile indirir.
 - Fan vd. yeraltı su seviyesi: `http://thredds-gfnl.usc.es/thredds/catalog/
   GLOBALWTDFTP/annualmeans/` (https çalışmıyor), 5 kıta NetCDF, ~340 MB.
   Dosyadaki sürüm Fan vd. (2017, PNAS 114(40), 10572–10577) "annual mean";

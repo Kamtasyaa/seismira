@@ -190,13 +190,22 @@ ekstrapolasyon yapılmaz.
   düzey, Web Mercator karoları: z6 (~400 m sadeleştirme), z8 (~60 m),
   z10 (~8 m); dünya genişliği 25 000 / 70 000 / 470 000 point'ten
   itibaren kara dolgusu Natural Earth yerine bunlardan çizilir
-  (map/coast.rs). Yalnızca görünen karolar (+ pay) arka planda 3 iş
+  (map/coast.rs). Yalnızca görünen karolar (+ pay) arka planda 2 iş
   parçacığıyla çözülüp üçgenlenir; GPU bütçesi 256 MB, en eski
   kullanılan karo atılır. Düzeyin görünen karoları tamamlanmadan bir
   kaba düzey, o da yoksa Natural Earth çizilir (yarım kıyı görünmez).
-  Göller ve sınır çizgileri Natural Earth'te kalır: yakın ölçekte kıyıda
-  birkaç yüz metrelik uyumsuzluk olabilir. Tsunami kıyı noktaları
-  (data/tsunami/coast.bin) bundan bağımsızdır.
+  Sınır çizgileri Natural Earth'te kalır: yakın ölçekte kıyıda birkaç yüz
+  metrelik uyumsuzluk olabilir.
+- Göller (2027-01-02): aynı karo yapısıyla HydroLAKES (CC BY 4.0, ≥ 10 ha),
+  `data/lakes/lakes.scoast`; iki düzey: z6 (~400 m, ≥ 1 km²) 25 000'den,
+  z8 (~40 m) 70 000'den itibaren. Daha ince düzey yok: kaynağın kendi
+  çözünürlüğü onlarca metre. Kara ile göl ayrı hazırlanır; biri eksikse
+  yalnızca onun yerine Natural Earth çizilir.
+- Nehirler (2027-01-02): Natural Earth 1:10m orta hatları
+  (`data/lakes/rivers.smap`), 9 000 point'ten itibaren ince, sönük çizgi;
+  göllerin altında. Dosya yoksa nehir çizilmez.
+- Tsunami kıyı noktaları (data/tsunami/coast.bin) bu çizimlerden
+  bağımsızdır.
 - Izgara katmanları enlem/boylam ızgarasında hesaplanır, Mercator'a
   göre yeniden örneklenerek tek doku olarak çizilir.
 - Sınırlar Natural Earth'ün varsayılan gösterimidir, siyasi görüş

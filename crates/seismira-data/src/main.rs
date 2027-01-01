@@ -158,7 +158,13 @@ fn main() -> Result<()> {
         [cmd, usgs, ground] if cmd == "validate-landslide-scenario" => {
             validate_landslide::run_scenario(Path::new(usgs), Path::new(ground))
         }
-        [cmd, shp, output] if cmd == "coast" => coast::run(Path::new(shp), Path::new(output)),
+        [cmd, shp, output] if cmd == "coast" => {
+            coast::run(Path::new(shp), Path::new(output), &coast::LAND)
+        }
+        [cmd, shp, output] if cmd == "lakes" => {
+            coast::run(Path::new(shp), Path::new(output), &coast::LAKES)
+        }
+        [cmd, input, output] if cmd == "rivers" => rivers(Path::new(input), Path::new(output)),
         [cmd, bathy, cities, output] if cmd == "coast-points" => {
             coast_points::run(Path::new(bathy), Path::new(cities), Path::new(output))
         }
@@ -273,6 +279,8 @@ fn main() -> Result<()> {
              seismira-data validate-landslide-scenario <jessee_2018_model.tif> <data/ground>\n  \
              seismira-data bathy <bathy_1m.i16> <çıktı.sras>\n  \
              seismira-data coast <land_polygons.shp> <çıktı.scoast>\n  \
+             seismira-data lakes <HydroLAKES_polys_v10.shp> <çıktı.scoast>\n  \
+             seismira-data rivers <natural-earth klasörü> <çıktı.smap>\n  \
              seismira-data coast-points <bathy.sras> <cities15000.scty> <çıktı.bin>\n  \
              seismira-data tsunami-eta <bathy.sras> <boylam,enlem> <k> <boylam,enlem>...\n  \
              seismira-data tsunami-scenario <boylam,enlem> <Mw> <derinlik> <doğrultu> <eğim> <kayma açısı> <crust|interface|intraslab> <yarıçap°> <k>\n  \
@@ -1065,6 +1073,44 @@ fn natural_earth(input: &Path, output: &Path) -> Result<()> {
         let size = std::fs::metadata(&path)?.len();
         println!("→ {} ({:.1} MB)", path.display(), size as f64 / 1e6);
     }
+    Ok(())
+}
+
+/// Natural Earth 1:10m river centre lines (world + the supplements for Europe
+/// and North America) → one `.smap` file with the single layer `rivers`.
+fn rivers(input: &Path, output: &Path) -> Result<()> {
+    let mut all = Layer {
+        name: "rivers".into(),
+        kind: LayerKind::LineStrips,
+        vertices: Vec::new(),
+        indices: Vec::new(),
+    };
+    for name in [
+        "rivers_lake_centerlines",
+        "rivers_europe",
+        "rivers_north_america",
+    ] {
+        let layer = lines(name, &input.join(format!("ne_10m_{name}.shp")))?;
+        if !all.indices.is_empty() {
+            all.indices.push(RESTART);
+        }
+        let base = all.vertices.len() as u32;
+        all.vertices.extend(layer.vertices);
+        all.indices.extend(
+            layer
+                .indices
+                .iter()
+                .map(|&i| if i == RESTART { i } else { base + i }),
+        );
+    }
+    if let Some(dir) = output.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut file = std::io::BufWriter::new(std::fs::File::create(output)?);
+    MapFile { layers: vec![all] }.write(&mut file)?;
+    drop(file);
+    let size = std::fs::metadata(output)?.len();
+    println!("→ {} ({:.1} MB)", output.display(), size as f64 / 1e6);
     Ok(())
 }
 
