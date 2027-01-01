@@ -198,6 +198,7 @@ fn coverage(
             x: &x,
             fine: fine.as_deref(),
             cls: &cls,
+            vs30: None,
         }),
         &no,
     )

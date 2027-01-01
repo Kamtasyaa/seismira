@@ -392,6 +392,7 @@ user-fault-skipped = { $n } garis tidak dipakai (lebih dari 10 km dari sesar, le
 user-ok-vs30 = { $file }: { $w } × { $h } sel, { $valid } nilai Vs30 yang valid dimuat.
 user-ok-inventory = { $file }: { $n } titik, total { $b } bangunan dimuat ({ $skipped } baris dilewati).
 user-vs30-loaded = Peta Vs30: { $file }, { $valid } sel valid; cakupan { $sw } – { $ne } (bingkai biru putus-putus di peta).
+user-vs30-liq = Likuefaksi juga dihitung dengan peta ini. Pengecualian: di tempat yang menurut peta aplikasi bertanah keras (di atas 620 m/s), likuefaksi tetap tidak dihitung.
 user-vs30-none = Tidak ada peta Vs30 yang dimuat (peta USGS milik aplikasi digunakan).
 user-remove = Hapus
 user-inv-loaded = Inventaris bangunan: { $file }, { $n } titik, { $b } bangunan (kotak biru di peta).

@@ -69,21 +69,28 @@ pub mod zhu2017 {
         }
     }
 
+    /// Coefficient of the −ln(Vs30) term (used to move the precomputed soil
+    /// part to another Vs30, [`super::liquefaction_grid::Vs30Change`]).
+    pub fn vs30_coef(v: Variant) -> f64 {
+        match v {
+            Variant::General => 1.918,
+            Variant::Coastal => 2.615,
+        }
+    }
+
     /// Part of the logistic variable that does NOT depend on shaking
     /// (constant + soil terms; `pgv_cms`, `pga_g`, `mw` are not used). Can be precomputed
     /// once per cell (package size, docs/bilim.md 7.9).
     pub fn static_logit(v: Variant, i: &Inputs) -> f64 {
         let pr = i.precip_mm.clamp(0.0, 2500.0);
-        let vs = i.vs30.ln();
+        let vs = vs30_coef(v) * i.vs30.ln();
         match v {
             Variant::General => {
-                8.801 - 1.918 * vs + 0.0005408 * pr
-                    - 0.2054 * i.dc_km.min(i.dr_km)
-                    - 0.0333 * i.wtd_m
+                8.801 - vs + 0.0005408 * pr - 0.2054 * i.dc_km.min(i.dr_km) - 0.0333 * i.wtd_m
             }
             Variant::Coastal => {
                 let sdc = i.dc_km.sqrt();
-                12.435 - 2.615 * vs + 0.0005556 * pr - 0.0287 * sdc + 0.0666 * i.dr_km
+                12.435 - vs + 0.0005556 * pr - 0.0287 * sdc + 0.0666 * i.dr_km
                     - 0.0369 * sdc * i.dr_km
             }
         }
@@ -627,6 +634,34 @@ pub mod liquefaction_grid {
         pub x: &'a [u8],
         pub fine: Option<&'a [u8]>,
         pub cls: &'a [u8],
+        /// A Vs30 other than the one the layer was computed with.
+        pub vs30: Option<Vs30Change<'a>>,
+    }
+
+    /// Replaces the Vs30 inside the precomputed soil part. Static X is linear
+    /// in ln Vs30 (Zhu et al. 2017), so adding −b·ln(new / base) gives the same
+    /// value as computing the cell from the raw inputs with the new Vs30. The
+    /// mask Vs30 > 620 m/s is applied to the new value. A cell masked in the
+    /// layer stays masked even if the new Vs30 is ≤ 620 m/s: its other soil
+    /// terms are not stored.
+    #[derive(Clone, Copy)]
+    pub struct Vs30Change<'a> {
+        /// Vs30 the layer was computed with (m/s; window on the base grid).
+        pub base: &'a [f32],
+        /// Vs30 to be used (same window).
+        pub new: &'a [f32],
+    }
+
+    impl Vs30Change<'_> {
+        /// Change of static X in a base cell; `None` if the new Vs30 is masked
+        /// or there is no value.
+        fn shift(&self, i: usize, v: Variant) -> Option<f64> {
+            let (b, n) = (f64::from(*self.base.get(i)?), f64::from(*self.new.get(i)?));
+            if !(b > 0.0 && n > 0.0) || n > zhu2017::MAX_VS30 {
+                return None;
+            }
+            Some(-zhu2017::vs30_coef(v) * (n / b).ln())
+        }
     }
 
     pub enum Inputs<'a> {
@@ -646,11 +681,18 @@ pub mod liquefaction_grid {
         /// an input is missing (coverage 0).
         fn base(&self, i: usize) -> Option<(f64, u8, Variant)> {
             match self {
-                Inputs::Static(s) => super::static_layer::decode(
-                    *s.x.get(i)?,
-                    s.fine.and_then(|f| f.get(i).copied()),
-                    *s.cls.get(i)?,
-                ),
+                Inputs::Static(s) => {
+                    let (x, flat, v) = super::static_layer::decode(
+                        *s.x.get(i)?,
+                        s.fine.and_then(|f| f.get(i).copied()),
+                        *s.cls.get(i)?,
+                    )?;
+                    let dx = match &s.vs30 {
+                        Some(c) => c.shift(i, v)?,
+                        None => 0.0,
+                    };
+                    Some((x + dx, flat, v))
+                }
                 Inputs::Raw(r) => raw_base(r, i),
             }
         }
@@ -1104,6 +1146,7 @@ mod tests {
                 x: &xs,
                 fine,
                 cls: &cs,
+                vs30: None,
             });
             let h = compute(
                 &shake,
@@ -1121,6 +1164,47 @@ mod tests {
                 assert!(rel < tol, "hücre {k} (+1τ): göreli fark {rel}");
             }
             assert_eq!((h.general, h.coastal), (0, 2));
+        }
+
+        // Another Vs30 on top of the layer (250 → 180 m/s) gives the same
+        // result as the raw path computed with 180 m/s; above 620 m/s the cell
+        // is masked; the same Vs30 changes nothing.
+        let run = |inputs: &Inputs| {
+            let no = std::sync::atomic::AtomicBool::new(false);
+            compute(&shake, &domain, 1, 7.4, inputs, &no).unwrap()
+        };
+        let changed = |new: &[f32]| {
+            run(&Inputs::Static(StaticInputs {
+                x: &xs,
+                fine: Some(&fs),
+                cls: &cs,
+                vs30: Some(Vs30Change { base: &vs30, new }),
+            }))
+        };
+        let soft = [180.0f32; 2];
+        let want = run(&Inputs::Raw(RawInputs {
+            vs30: &soft,
+            ..*raw
+        }));
+        let got = changed(&soft);
+        for k in 0..2 {
+            assert!(got.coverage[k] > g.coverage[k]);
+            let rel = (got.coverage[k] / want.coverage[k] - 1.0).abs();
+            assert!(rel < 1e-4, "hücre {k}: göreli fark {rel}");
+        }
+        let mixed = changed(&[250.0, 621.0]);
+        assert!((mixed.coverage[0] / g.coverage[0] - 1.0).abs() < 1e-4);
+        assert_eq!(mixed.coverage[1], 0.0);
+    }
+
+    #[test]
+    fn vs30_change_matches_static_logit() {
+        use zhu2017::*;
+        let i = zhu_in();
+        let j = Inputs { vs30: 410.0, ..i };
+        for v in [Variant::General, Variant::Coastal] {
+            let dx = -vs30_coef(v) * (j.vs30 / i.vs30).ln();
+            close(static_logit(v, &i) + dx, static_logit(v, &j), 1e-12);
         }
     }
 

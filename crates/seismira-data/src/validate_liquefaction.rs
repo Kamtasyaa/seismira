@@ -488,6 +488,7 @@ pub fn run_scenario(usgs_tif: &Path, ground: &Path) -> Result<()> {
                     x: &x.0,
                     fine: f.map(|f| &f.0[..]),
                     cls: &cls.0,
+                    vs30: None,
                 }),
                 &cancel,
             )

@@ -534,6 +534,12 @@ geçişinde kullanılır (doğrula: makalenin veri aralığı).
     oranı 1,00026, tek hücrede en büyük göreli fark %10,6 (düşük X'li
     hücreler; sınıf sınırları ve model belirsizliği yanında küçük).
     Kahramanmaraş uçtan uca: 1177,93 / 1177,81 km² (oran 1,0001).
+  - Kullanıcının Vs30'u (2027-01-02): statik X, ln Vs30'da doğrusal olduğundan
+    X' = X − b·ln(Vs30_yeni / Vs30_harita) (b: genel 1,918, kıyı 2,615;
+    `Vs30Change`). Ham girdiden yeni Vs30 ile hesaplamaya eşdeğerdir (birim
+    testi); veri paketi değişmez. Vs30_yeni > 620 m/s maskelenir. Haritada
+    > 620 m/s olan hücrenin öteki terimleri katmanda yok: maskeli kalır.
+    X < −9'da kırpılmış hücrelerde kaydırma kırpılmış değerden başlar.
   - Lisans: wtd'li (genel model) dosya Fan WTD'den türetilmiştir, yalnızca
     yereldir. Dağıtılacak paket `--coastal` ile (her hücre kıyı modeli)
     üretilir; prepare_data.py wtd.sras yoksa bunu kendiliğinden seçer.

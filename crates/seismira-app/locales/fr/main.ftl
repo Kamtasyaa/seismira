@@ -392,6 +392,7 @@ user-fault-skipped = { $n } lignes ont été ignorées (à plus de 10 km de la f
 user-ok-vs30 = { $file } : { $w } × { $h } cellules, { $valid } valeurs Vs30 valides chargées.
 user-ok-inventory = { $file } : { $n } points, { $b } bâtiments au total chargés ({ $skipped } lignes ignorées).
 user-vs30-loaded = Carte Vs30 : { $file }, { $valid } cellules valides ; étendue { $sw } – { $ne } (cadre bleu en tirets sur la carte).
+user-vs30-liq = La liquéfaction utilise aussi cette carte. Exception : là où la carte de l’application indique un sol dur (plus de 620 m/s), la liquéfaction n’est toujours pas calculée.
 user-vs30-none = Aucune carte Vs30 chargée (la carte de l’USGS de l’application est utilisée).
 user-remove = Retirer
 user-inv-loaded = Inventaire de bâtiments : { $file }, { $n } points, { $b } bâtiments (carrés bleus sur la carte).

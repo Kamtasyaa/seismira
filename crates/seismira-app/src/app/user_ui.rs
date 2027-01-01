@@ -305,6 +305,7 @@ impl SeismiraApp {
                                 ("ne", lang.lonlat(e, n)),
                             ],
                         ));
+                        ui.label(RichText::new(t("user-vs30-liq")).small().weak());
                         if ui.button(t("user-remove")).clicked() {
                             remove_vs30 = true;
                         }

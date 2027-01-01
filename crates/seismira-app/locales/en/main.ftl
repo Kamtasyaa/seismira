@@ -392,6 +392,7 @@ user-fault-skipped = { $n } lines were left out (more than 10 km from the fault,
 user-ok-vs30 = { $file }: { $w } × { $h } cells, { $valid } valid Vs30 values loaded.
 user-ok-inventory = { $file }: { $n } points, { $b } buildings in total loaded ({ $skipped } rows skipped).
 user-vs30-loaded = Vs30 map: { $file }, { $valid } valid cells; extent { $sw } – { $ne } (blue dashed frame on the map).
+user-vs30-liq = Liquefaction also uses this map. Exception: where the application's own map has hard ground (above 620 m/s), liquefaction is still not computed.
 user-vs30-none = No Vs30 map loaded (the application's USGS map is used).
 user-remove = Remove
 user-inv-loaded = Building inventory: { $file }, { $n } points, { $b } buildings (blue squares on the map).

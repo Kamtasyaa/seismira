@@ -392,6 +392,7 @@ user-fault-skipped = Se omitieron { $n } líneas (a más de 10 km de la falla, d
 user-ok-vs30 = { $file }: { $w } × { $h } celdas, { $valid } valores Vs30 válidos cargados.
 user-ok-inventory = { $file }: { $n } puntos con { $b } edificios en total cargados ({ $skipped } filas omitidas).
 user-vs30-loaded = Mapa Vs30: { $file }, { $valid } celdas válidas; extensión { $sw } – { $ne } (marco azul discontinuo en el mapa).
+user-vs30-liq = La licuefacción también usa este mapa. Excepción: donde el mapa propio de la aplicación indica suelo duro (más de 620 m/s), la licuefacción sigue sin calcularse.
 user-vs30-none = No hay ningún mapa Vs30 cargado (se usa el mapa del USGS de la aplicación).
 user-remove = Quitar
 user-inv-loaded = Inventario de edificios: { $file }, { $n } puntos, { $b } edificios (cuadrados azules en el mapa).

@@ -356,13 +356,15 @@ impl Ground {
     }
 
     /// Liquefaction coverage in the domain window; `None` on a read error
-    /// (logged).
+    /// (logged). `vs30`: given if the user's Vs30 map replaces the Vs30 the
+    /// layer was computed with.
     fn liquefaction(
         &self,
         shake: &seismira_core::grid::ShakeGrid,
         domain: &seismira_core::grid::Domain,
         step: u32,
         mw: f64,
+        vs30: Option<seismira_core::groundfailure::liquefaction_grid::Vs30Change>,
         cancel: &AtomicBool,
     ) -> Option<seismira_core::groundfailure::liquefaction_grid::LiquefactionGrid> {
         use seismira_core::groundfailure::liquefaction_grid::{Inputs, StaticInputs, compute};
@@ -384,6 +386,7 @@ impl Ground {
             x: &x,
             fine: fine.as_deref(),
             cls: &cls,
+            vs30,
         });
         compute(shake, domain, step, mw, &inputs, cancel)
     }
@@ -1051,39 +1054,50 @@ pub fn vs30_window(
     user_vs30: Option<&crate::userdata::UserVs30>,
     domain: &seismira_core::grid::Domain,
 ) -> Option<Vec<f32>> {
+    let map = map_window(vs30, domain);
+    match user_vs30 {
+        Some(u) => Some(overlay_user(map, u, domain)),
+        None => map,
+    }
+}
+
+/// Vs30 window of the application's own map.
+fn map_window(vs30: Option<&Vs30>, domain: &seismira_core::grid::Domain) -> Option<Vec<f32>> {
+    vs30?
+        .window(domain.col0, domain.row0, domain.w, domain.h)
+        .inspect_err(|e| log::error!("Vs30 penceresi okunamadı: {e}"))
+        .ok()
+}
+
+/// The user's Vs30 over the map window.
+fn overlay_user(
+    window: Option<Vec<f32>>,
+    u: &crate::userdata::UserVs30,
+    domain: &seismira_core::grid::Domain,
+) -> Vec<f32> {
     let base = domain.base;
-    let mut window = match vs30.map(|m| m.window(domain.col0, domain.row0, domain.w, domain.h)) {
-        Some(Ok(w)) => Some(w),
-        Some(Err(e)) => {
-            log::error!("Vs30 penceresi okunamadı: {e}");
-            None
-        }
-        None => None,
-    };
     // The user's Vs30 map: in the land cells it covers (sea stays NaN; without
     // a map everything starts from the reference soil).
-    if let Some(u) = user_vs30 {
-        let win = window.get_or_insert_with(|| {
-            vec![seismira_core::site::REFERENCE_VS30 as f32; domain.w as usize * domain.h as usize]
-        });
-        let mut n = 0usize;
-        for r in 0..domain.h as usize {
-            let lat = base.north - (domain.row0 as f64 + r as f64 + 0.5) * base.cell;
-            for c in 0..domain.w as usize {
-                let k = r * domain.w as usize + c;
-                if win[k].is_nan() {
-                    continue;
-                }
-                let lon = base.west + (domain.col0 as f64 + c as f64 + 0.5) * base.cell;
-                if let Some(v) = u.sample(lon, lat) {
-                    win[k] = v as f32;
-                    n += 1;
-                }
+    let mut win = window.unwrap_or_else(|| {
+        vec![seismira_core::site::REFERENCE_VS30 as f32; domain.w as usize * domain.h as usize]
+    });
+    let mut n = 0usize;
+    for r in 0..domain.h as usize {
+        let lat = base.north - (domain.row0 as f64 + r as f64 + 0.5) * base.cell;
+        for c in 0..domain.w as usize {
+            let k = r * domain.w as usize + c;
+            if win[k].is_nan() {
+                continue;
+            }
+            let lon = base.west + (domain.col0 as f64 + c as f64 + 0.5) * base.cell;
+            if let Some(v) = u.sample(lon, lat) {
+                win[k] = v as f32;
+                n += 1;
             }
         }
-        log::info!("kullanıcı Vs30: {n} hücre ({})", u.name);
     }
-    window
+    log::info!("kullanıcı Vs30: {n} hücre ({})", u.name);
+    win
 }
 
 /// Shaking grid: the Vs30 window is read once, then the coarse pass and the
@@ -1121,7 +1135,15 @@ fn shake_grid(
         }
     });
     let domain = Domain::for_scenario(scenario, base);
-    let window = vs30_window(vs30, user_vs30, &domain);
+    // With a user Vs30 map the map's own window is kept too: the precomputed
+    // liquefaction layer contains that Vs30 and is moved to the user's.
+    let (map_vs30, window) = match user_vs30 {
+        Some(u) => {
+            let map = map_window(vs30, &domain);
+            (map.clone(), Some(overlay_user(map, u, &domain)))
+        }
+        None => (None, map_window(vs30, &domain)),
+    };
     let step = domain.fine_step_for(quality.max_dim());
     // Combined ground failure coverage (liquefaction + landslide; for road
     // closure): grid and 1 − (1 − c_liq)(1 − c_ls).
@@ -1191,7 +1213,15 @@ fn shake_grid(
         }
         if fine && let Some(gr) = ground {
             let t0 = std::time::Instant::now();
-            let Some(liq) = gr.liquefaction(&g, &domain, s, scenario.quake.mw, cancel) else {
+            let change =
+                map_vs30
+                    .as_deref()
+                    .zip(window.as_deref())
+                    .map(|(base, new)| {
+                        seismira_core::groundfailure::liquefaction_grid::Vs30Change { base, new }
+                    });
+            let Some(liq) = gr.liquefaction(&g, &domain, s, scenario.quake.mw, change, cancel)
+            else {
                 return; // cancelled or read error (logged)
             };
             log::info!(
@@ -1615,6 +1645,77 @@ mod tests {
         };
         let v = drawn_edges(&[st(0.9), st(0.1), st(0.3), st(0.5), st(0.2)]);
         assert_eq!(v, [2, 4, 0, 3]);
+    }
+
+    /// The user's Vs30 on the real liquefaction layer (data/ground and
+    /// data/vs30 are not in the repository: skipped if absent), with the same
+    /// shaking in every run.
+    #[test]
+    fn user_vs30_changes_liquefaction() {
+        use seismira_core::groundfailure::liquefaction_grid::Vs30Change;
+        let data = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"));
+        let Ok(vs30) = load_vs30(&data.join("vs30/vs30.sras")) else {
+            eprintln!("vs30.sras yok, atlandı");
+            return;
+        };
+        let Ok(ground) = Ground::load(&data.join("ground"), &vs30) else {
+            eprintln!("zemin katmanı yok, atlandı");
+            return;
+        };
+        let g = vs30.grid();
+        // Amik plain and Antakya: 1° × 1°, step 1.
+        let domain = Domain {
+            base: Base {
+                west: g.west,
+                north: g.north,
+                cell: g.cell,
+            },
+            col0: ((35.9 - g.west) / g.cell) as i64,
+            row0: ((g.north - 36.8) / g.cell) as i64,
+            w: 120,
+            h: 120,
+        };
+        let n = 120 * 120;
+        let shake = ShakeGrid {
+            spec: GridSpec {
+                west: 35.9,
+                north: 36.8,
+                cell: g.cell,
+                width: 120,
+                height: 120,
+            },
+            class: vec![6; n],
+            jma: vec![5.6; n],
+            t_p: vec![1.0; n],
+            t_s: vec![2.0; n],
+            t_end: vec![30.0; n],
+            rise: vec![0.4; n],
+            pgv: vec![60.0; n],
+            pga: vec![0.4; n],
+            pgv_tau: vec![0.3; n],
+            pga_tau: vec![0.3; n],
+        };
+        let base = map_window(Some(&vs30), &domain).unwrap();
+        let run = |new: Option<&[f32]>| {
+            let change = new.map(|new| Vs30Change { base: &base, new });
+            ground
+                .liquefaction(&shake, &domain, 1, 7.8, change, &AtomicBool::new(false))
+                .unwrap()
+                .coverage
+        };
+        let sum = |c: &[f32]| c.iter().map(|&x| f64::from(x)).sum::<f64>();
+        let plain = run(None);
+        assert!(sum(&plain) > 0.0);
+        // The same Vs30: nothing changes.
+        assert_eq!(run(Some(&base)), plain);
+        // 20% softer: every computed cell rises; 700 m/s: nothing is left.
+        let soft: Vec<f32> = base.iter().map(|v| v * 0.8).collect();
+        let soft = run(Some(&soft));
+        for (a, b) in soft.iter().zip(&plain) {
+            assert!(if *b > 0.0 { a > b } else { *a == 0.0 }, "{a} {b}");
+        }
+        eprintln!("kaplama toplamı: {:.1} → {:.1}", sum(&plain), sum(&soft));
+        assert_eq!(sum(&run(Some(&vec![700.0; n]))), 0.0);
     }
 
     /// User data enters the computation (end to end, without opening a window):

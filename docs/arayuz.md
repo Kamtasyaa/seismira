@@ -61,7 +61,8 @@ formülüyle hesaplandı, egui 0.37 koyu tema değerleri kaynağından).
   kutularında etiket; zemin karelerinde S / H harfi.
 - Klavye: merkez üssü enlem / boylam kutularıyla girilebilir (fare
   gerekmez); menüler egui + AccessKit (eframe `accesskit` özelliği açık).
-  Harita gezinmesi fare / dokunmatik ister (bilinen sınır).
+  Harita klavyeyle gezilir: + / − yakınlaştırır, Ctrl + ok tuşları kaydırır
+  (2026-11-30).
 - Yazı boyutu: eframe Ctrl + / Ctrl − ile yakınlaştırma (varsayılan açık).
 - Test: `shindo_style::tests::box_text_is_readable` (tüm Shindo ve MMI
   kutularında ≥ 4,5:1).
@@ -610,8 +611,12 @@ okunur. Kart, kutunun ya da noktanın üstüne gelince açılır.
   `file://` yolundaki %20 gibi kodlar çözülür.
 - Vs30 kapsadığı KARA hücrelerinde (deniz NaN kalır) ve şehirlerde
   uygulamanın Vs30'u yerine geçer (şehir kartında "senin yüklediğin
-  harita"); bina hasarı da bunu kullanır. Sıvılaşma / heyelan statik
-  katmanları önceden hesaplı olduğundan DEĞİŞMEZ (bilinen sınır).
+  harita"); bina hasarı da bunu kullanır. 2027-01-02: sıvılaşma da
+  kullanır (hazır katman yeni Vs30'a taşınır, docs/bilim.md 7.9). Bilinen
+  sınır: uygulamanın haritasında Vs30 > 620 m/s olan hücre katmanda maskeli
+  olduğundan, yüklenen harita orada yumuşak zemin gösterse de sıvılaşma
+  hesaplanmaz (pencerede yazar). Heyelan modelinin girdileri arasında Vs30
+  yok; yalnızca sarsıntı üzerinden etkilenir.
 - Envanter: her nokta için şiddet ve beklenen ağır hasar + göçme =
   bina sayısı × noktanın ilindeki ESRM20 karışımının oranı (şehirlerle
   aynı yöntem; yalnızca Türkiye ve Avrupa). Haritada mavi kareler (≤ 5 000

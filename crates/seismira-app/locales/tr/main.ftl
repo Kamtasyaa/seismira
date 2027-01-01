@@ -392,6 +392,7 @@ user-fault-skipped = { $n } çizgi alınmadı (faya 10 km'den uzak, 1 km'den kı
 user-ok-vs30 = { $file }: { $w } × { $h } hücre, { $valid } geçerli Vs30 değeri yüklendi.
 user-ok-inventory = { $file }: { $n } nokta, toplam { $b } bina yüklendi ({ $skipped } satır atlandı).
 user-vs30-loaded = Vs30 haritası: { $file }, { $valid } geçerli hücre; kapsam { $sw } – { $ne } (haritada mavi kesikli çerçeve).
+user-vs30-liq = Sıvılaşma hesabı da bu haritayı kullanır. İstisna: uygulamanın kendi haritasında sert zemin (620 m/s üstü) olan yerlerde sıvılaşma yine hesaplanmaz.
 user-vs30-none = Vs30 haritası yüklenmedi (uygulamanın USGS haritası kullanılıyor).
 user-remove = Kaldır
 user-inv-loaded = Bina envanteri: { $file }, { $n } nokta, { $b } bina (haritada mavi kareler).

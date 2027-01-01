@@ -392,6 +392,7 @@ user-fault-skipped = { $n } Linien wurden ausgelassen (mehr als 10 km von der Ve
 user-ok-vs30 = { $file }: { $w } × { $h } Zellen, { $valid } gültige Vs30-Werte geladen.
 user-ok-inventory = { $file }: { $n } Punkte mit insgesamt { $b } Gebäuden geladen ({ $skipped } Zeilen übersprungen).
 user-vs30-loaded = Vs30-Karte: { $file }, { $valid } gültige Zellen; Ausdehnung { $sw } – { $ne } (blauer gestrichelter Rahmen auf der Karte).
+user-vs30-liq = Auch die Bodenverflüssigung wird mit dieser Karte berechnet. Ausnahme: Wo die eigene Karte der Anwendung harten Untergrund (über 620 m/s) zeigt, wird sie weiterhin nicht berechnet.
 user-vs30-none = Keine Vs30-Karte geladen (die USGS-Karte der Anwendung wird verwendet).
 user-remove = Entfernen
 user-inv-loaded = Gebäudebestand: { $file }, { $n } Punkte, { $b } Gebäude (blaue Quadrate auf der Karte).

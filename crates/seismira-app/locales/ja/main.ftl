@@ -392,6 +392,7 @@ user-fault-skipped = { $n } 本の線は使われませんでした（断層か�
 user-ok-vs30 = { $file }: { $w } × { $h } セル、有効な Vs30 の値 { $valid } 個を読み込みました。
 user-ok-inventory = { $file }: { $n } 地点、合計 { $b } 棟を読み込みました（{ $skipped } 行を省略）。
 user-vs30-loaded = Vs30 地図: { $file }、有効セル { $valid } 個。範囲 { $sw } – { $ne }（地図上の青い破線の枠）。
+user-vs30-liq = 液状化の計算にもこの地図を使います。ただし、アプリの地盤図で硬い地盤（620 m/s 超）の場所では、液状化は計算されません。
 user-vs30-none = Vs30 地図は読み込まれていません（アプリの USGS 地図を使用）。
 user-remove = 削除
 user-inv-loaded = 建物台帳: { $file }、{ $n } 地点、{ $b } 棟（地図上の青い四角）。

@@ -3,6 +3,19 @@
 Yayımlanmış sürümlerin notları GitHub Releases sayfasındadır. Bu dosya bir
 sonraki sürümün TASLAĞIDIR; yayımlarken GitHub'a aynen aktarılır.
 
+## Sonraki sürüm / Next release
+
+**Değişiklikler (v0.3.3'ten bu yana)**
+- Yüklediğiniz Vs30 zemin haritası artık sıvılaşma hesabında da kullanılır
+  (önceden yalnızca sarsıntı ve hasarı değiştiriyordu). Uygulamanın kendi
+  haritasında sert zemin (620 m/s üstü) olan yerlerde sıvılaşma yine
+  hesaplanmaz.
+
+**Changes since v0.3.3**
+- A Vs30 site map you load is now also used for liquefaction (before, it only
+  changed the shaking and the damage). Where the application's own map has hard
+  ground (above 620 m/s), liquefaction is still not computed.
+
 ## v0.3.3
 
 İmzasız derleme; kurulum ve ilk açılış uyarısı için arşivdeki KURULUM.txt.

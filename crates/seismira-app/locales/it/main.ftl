@@ -392,6 +392,7 @@ user-fault-skipped = { $n } linee sono state escluse (a più di 10 km dalla fagl
 user-ok-vs30 = { $file }: { $w } × { $h } celle, caricati { $valid } valori Vs30 validi.
 user-ok-inventory = { $file }: caricati { $n } punti, { $b } edifici in totale ({ $skipped } righe ignorate).
 user-vs30-loaded = Mappa Vs30: { $file }, { $valid } celle valide; estensione { $sw } – { $ne } (cornice blu tratteggiata sulla mappa).
+user-vs30-liq = Anche la liquefazione usa questa mappa. Eccezione: dove la mappa dell’applicazione indica suolo duro (oltre 620 m/s), la liquefazione continua a non essere calcolata.
 user-vs30-none = Nessuna mappa Vs30 caricata (si usa la mappa USGS dell’applicazione).
 user-remove = Rimuovi
 user-inv-loaded = Inventario di edifici: { $file }, { $n } punti, { $b } edifici (quadrati blu sulla mappa).
