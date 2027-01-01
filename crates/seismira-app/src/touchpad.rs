@@ -54,6 +54,12 @@ pub fn pinch_active() -> bool {
     false
 }
 
+/// Called in `App::on_exit`, before the window is closed.
+#[cfg(target_os = "linux")]
+pub use imp::shutdown;
+#[cfg(not(target_os = "linux"))]
+pub fn shutdown() {}
+
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn init(_cc: &eframe::CreationContext<'_>) {}
 #[cfg(not(any(windows, target_os = "linux")))]

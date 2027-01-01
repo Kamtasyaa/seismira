@@ -61,6 +61,9 @@ winit = "0.30.13"
 # those winit already pulls in (no new download).
 raw-window-handle = "0.6.2"
 wayland-client = { version = "0.31.15", features = ["system"] }
+# poll(2) on the Wayland socket and the stop signal (already in the tree through
+# wayland-client).
+rustix = { version = "1.1", default-features = false, features = ["std", "event"] }
 wayland-protocols = { version = "0.32.13", features = ["client", "unstable"] }
 # Desktop light / dark setting (system_theme.rs). The version is the same as the
 # one accesskit already pulls in (no new download).

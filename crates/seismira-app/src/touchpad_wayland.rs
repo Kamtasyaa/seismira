@@ -12,7 +12,10 @@
 //! separate event queue a second wl_pointer and its pinch object are created
 //! for the same seat. The queue waits in its own thread (libwayland supports
 //! multi-threaded reading with prepare_read), so the interface thread is not
-//! blocked.
+//! blocked. The thread is stopped in `App::on_exit` ([`shutdown`]), before winit
+//! closes the connection: otherwise it touched a display that no longer existed
+//! and the application crashed while closing (2027-01-02, about one exit in
+//! three).
 //!
 //! A pinch is applied to the map only if it starts while the cursor is over the
 //! map. The scale in the `update` event is cumulative over the gesture
@@ -33,13 +36,16 @@
 use super::Gesture;
 use eframe::egui;
 use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+use std::io::Write as _;
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
-use wayland_client::backend::Backend;
+use wayland_client::backend::{Backend, WaylandError};
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_pointer, wl_registry, wl_seat};
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use wayland_protocols::wp::pointer_gestures::zv1::client::{
     zwp_pointer_gesture_pinch_v1::{self, ZwpPointerGesturePinchV1},
     zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
@@ -60,6 +66,9 @@ struct Shared {
 const PINCH_GRACE: Duration = Duration::from_millis(150);
 
 static SHARED: OnceLock<Arc<Shared>> = OnceLock::new();
+
+/// To stop the thread: wakes it up, and says when it has finished.
+static STOP: Mutex<Option<(UnixStream, Receiver<()>)>> = Mutex::new(None);
 
 /// Called once after the window is created.
 pub fn init(cc: &eframe::CreationContext<'_>) {
@@ -83,15 +92,45 @@ pub fn init(cc: &eframe::CreationContext<'_>) {
     if SHARED.set(shared.clone()).is_err() {
         return;
     }
+    let (wake, stop) = match UnixStream::pair() {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("sıkıştırma: {e}");
+            return;
+        }
+    };
+    let (done, finished) = channel();
     let spawned = std::thread::Builder::new()
         .name("wayland-pinch".into())
         .spawn(move || {
-            if let Err(e) = run(display, shared) {
+            if let Err(e) = run(display, shared, &stop) {
                 log::warn!("sıkıştırma: {e}");
             }
+            // Everything that uses the display has been dropped by now.
+            let _ = done.send(());
         });
-    if let Err(e) = spawned {
-        log::warn!("sıkıştırma: iş parçacığı açılamadı: {e}");
+    match spawned {
+        Ok(_) => {
+            if let Ok(mut s) = STOP.lock() {
+                *s = Some((wake, finished));
+            }
+        }
+        Err(e) => log::warn!("sıkıştırma: iş parçacığı açılamadı: {e}"),
+    }
+}
+
+/// Stops the thread and waits for it; called while the window still exists.
+pub fn shutdown() {
+    let Some((mut wake, finished)) = STOP.lock().ok().and_then(|mut s| s.take()) else {
+        return;
+    };
+    let _ = wake.write_all(&[1]);
+    // Disconnected = the thread is gone too. The limit is only there so that
+    // closing can never hang.
+    if finished.recv_timeout(Duration::from_secs(1))
+        == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+    {
+        log::warn!("sıkıştırma: iş parçacığı kapanmadı");
     }
 }
 
@@ -142,10 +181,9 @@ impl State {
     }
 }
 
-fn run(display: usize, shared: Arc<Shared>) -> Result<(), String> {
-    // SAFETY: the wl_display belongs to winit and is valid as long as the
-    // window (application) lives; this thread ends together with the
-    // application.
+fn run(display: usize, shared: Arc<Shared>, stop: &UnixStream) -> Result<(), String> {
+    // SAFETY: the wl_display belongs to winit and is valid until the event loop
+    // is dropped; `shutdown` ends this thread before that (App::on_exit).
     #[allow(unsafe_code)]
     let backend = unsafe { Backend::from_foreign_display(display as *mut _) };
     let conn = Connection::from_backend(backend);
@@ -168,10 +206,54 @@ fn run(display: usize, shared: Arc<Shared>) -> Result<(), String> {
         logged: false,
     };
     log::info!("sıkıştırma: Wayland dokunmatik yüzey hareketleri hazır");
+    let result = dispatch_until_stopped(&mut queue, &mut state, stop);
+    if result.is_err() {
+        // The connection is broken (e.g. the compositor is gone) and winit may
+        // be closing it at this moment: our objects on it are left alone, since
+        // destroying them would touch the display.
+        std::mem::forget(conn);
+    }
+    result
+}
+
+/// Delivers the events until something arrives on `stop`.
+fn dispatch_until_stopped(
+    queue: &mut EventQueue<State>,
+    state: &mut State,
+    stop: &UnixStream,
+) -> Result<(), String> {
+    use rustix::event::{PollFd, PollFlags, poll};
+    let err = |e: &dyn std::fmt::Display| format!("olay kuyruğu: {e}");
     loop {
-        queue
-            .blocking_dispatch(&mut state)
-            .map_err(|e| format!("olay kuyruğu: {e}"))?;
+        queue.dispatch_pending(state).map_err(|e| err(&e))?;
+        queue.flush().map_err(|e| err(&e))?;
+        // None: there are events to deliver already.
+        let Some(guard) = queue.prepare_read() else {
+            continue;
+        };
+        let (readable, stopped) = {
+            let fd = guard.connection_fd();
+            let mut fds = [
+                PollFd::new(&fd, PollFlags::IN),
+                PollFd::new(stop, PollFlags::IN),
+            ];
+            match poll(&mut fds, None) {
+                Ok(_) => (!fds[0].revents().is_empty(), !fds[1].revents().is_empty()),
+                Err(rustix::io::Errno::INTR) => (false, false),
+                Err(e) => return Err(err(&e)),
+            }
+        };
+        if stopped {
+            return Ok(());
+        }
+        if readable {
+            match guard.read() {
+                Ok(_) => {}
+                // Another thread (winit) read the socket first.
+                Err(WaylandError::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(err(&e)),
+            }
+        }
     }
 }
 

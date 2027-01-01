@@ -2820,6 +2820,10 @@ impl SeismiraApp {
 }
 
 impl eframe::App for SeismiraApp {
+    fn on_exit(&mut self) {
+        crate::touchpad::shutdown();
+    }
+
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         if self.recording() {
             // The map must not move or show cards under the pointer while it is

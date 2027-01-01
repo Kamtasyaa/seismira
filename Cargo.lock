@@ -3435,6 +3435,7 @@ dependencies = [
  "raw-window-handle",
  "rayon",
  "rfd",
+ "rustix 1.1.6",
  "seismira-core",
  "serde_json",
  "sha2",
